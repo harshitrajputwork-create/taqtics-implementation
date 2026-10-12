@@ -11,11 +11,15 @@ Updated 12 October 2026.
 - Vercel team: Taqtics (`taqtics`), existing Hobby plan.
 - Vercel project: `taqtics-implementation`.
 - Vercel functions region: Singapore (`sin1`).
-- Live application URL: https://taqtics-implementation.vercel.app.
-- Ready production deployment: `dpl_3gkHqZqHXQn3DQUzqZiWLuP7W6Jh`.
+- Live application URL: https://implementation.taqtics.in.
+- Alternate application URL: https://taqtics-implementation.vercel.app.
+- Private source repository: https://github.com/taqtics-work/taqtics-implementation, production branch `main`.
+- Initial Git-sourced production deployment: `dpl_Es1FsZZednqzYQm4tgDx4CNU5dMX`, commit `0e426448d725fafd38a6878b5fa0472fc7b6393e`.
 - Google Cloud project: `taqtics-implementation`, in the `taqtics.co` organization, created with Sales.
 
-The Supabase project is dedicated to Implementation. Sign Swiftly and the earlier onboarding deployment are separate resources. No simulated signing, fee or demo client records were copied into production.
+The Supabase project is dedicated to Implementation. Sign Swiftly is a separate resource. No simulated signing, fee or demo client records were copied into production.
+
+Vercel is connected to the private GitHub repository with the application at the repository root. Push changes to `main` to deploy. The custom domain was moved from the retired Vercel project without changing its authoritative DNS record.
 
 ## Database
 
@@ -33,21 +37,28 @@ Vercel Production and Preview contain only these application variables:
 
 Local development credentials and demo flags are excluded from deployment. The Implementation application is the repository root; build from its source rather than uploading prebuilt local `.next` output. Production COF uploads are limited to 4 MB.
 
-Supabase's Site URL and redirect allowlist use the application URL and `/auth/callback`. Configure additional exact callback URLs before using alternate domains.
+Supabase's Site URL is `https://implementation.taqtics.in`. Its redirect allowlist contains the exact `/auth/callback` URLs for both the custom domain and alternate Vercel URL. Configure additional exact callback URLs before using other domains.
 
 Google's OAuth audience is Internal to `taqtics.co`. The dedicated web OAuth client uses `https://srxmvuzgyfyunjzzurpj.supabase.co/auth/v1/callback` as its only redirect URI. Its secret is configured in Supabase Auth, not application source or Vercel's public environment variables. Google provider is enabled with nonce checks retained. Login requests only basic identity (name, profile picture and email).
 
 ## Verification
 
 - The remote Vercel production build passed using Next.js 16.3.8; the canonical URL serves the hydrated Google login screen.
-- Google login completed in the browser, the administrator dashboard loaded, and New client showed the COF upload and Proposal import controls.
+- Google login completed in the browser on both application domains. The administrator dashboard loaded at `implementation.taqtics.in/dashboard`; New client showed the COF upload and Proposal import controls on the alternate domain.
 - Anonymous dashboard, new-client, COF parsing and sandbox requests redirect to login.
 - All 119 local regression checks passed. The production dependency audit has zero findings; seven findings remain in Tailwind 3's development/build dependency chain and require a separately reviewed major upgrade.
 - Supabase security advisors report zero findings after all 25 migrations. Performance advisors have four warnings and 30 informational index findings.
 
+## Legacy retirement
+
+The old `taqtics-work/taqtics-onboarding` GitHub repository and Vercel `taqtics-onboarding` project have been deleted. The old Cloudflare `taqtics-onboarding` Worker, D1 database and `taqtics-onboarding-files` R2 bucket have also been removed after backup. The new project owns `implementation.taqtics.in`; the earlier onboarding application is retired.
+
+Legacy source, complete Git history, local data, Worker source/settings and the D1 export were saved outside the active workspace under the local `Codex/ImplementationBackups/2026-10-12-replace-legacy` recovery folder. The active Git repository contains only the new Implementation application. Recovery files and credentials are excluded from Git.
+
 ## Remaining activation
 
 - Direct Proposal popup import is pending a deployment permission fix on the existing, separate Proposal project (`ritiksharma-9793s-projects/taqtics-proposal`). Its production `IMPLEMENTATION_APP_ORIGINS` now contains `https://taqtics-implementation.vercel.app`; its other 16 variables were retained.
+- Before activating the Proposal handoff on the custom domain, add `https://implementation.taqtics.in` to Proposal's existing origin allowlist and deploy the pending handoff changes there.
 - The handoff package and production build passed locally, and upload exclusions now protect Proposal's local `tmp/` and credential files. Vercel blocked deployment `dpl_AqfxUn1pqbdFwLnZaihVLv65JCVf` before building because Git author `Ritik-Taqtics <Ritik-Taqtics@users.noreply.github.com>` lacks deployment permission. The current CLI owner is `ritiksharma-9793`.
 - `https://sales.trytaqtics.com` still serves its previous deployment; the popup handoff is not active. Resolve the actual account/Git author association using Vercel Account Settings > Login Connections, then redeploy. No author identity, repository visibility, membership or plan was changed to bypass the check. See [Vercel's troubleshooting guidance](https://vercel.com/docs/deployments/troubleshoot-project-collaboration).
 - Client-signed PDF/DOCX upload in Implementation works independently of the Proposal popup. No real signed-client workflow was created in production during deployment verification.
