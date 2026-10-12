@@ -1,0 +1,28 @@
+// Product meanings shared by navigation, page headings, and related actions.
+// Keep low-level controls (close, expand, edit) next to the component using them.
+export {
+  PanelsTopLeft as OverviewIcon,
+  Workflow as ImplementationIcon,
+  Timer as TrialIcon,
+  Building2 as ClientIcon,
+  ListTodo as PlannerIcon,
+  Shapes as UseCasesIcon,
+  SlidersHorizontal as SettingsIcon,
+  UsersRound as TeamIcon,
+  ChartNoAxesCombined as GrowthIcon,
+  ChartGantt as PlanIcon,
+  History as ActivityIcon,
+  StickyNote as NotesIcon,
+  FileClock as JourneyReportIcon,
+  FileChartColumnIncreasing as ClientUpdateIcon,
+  CalendarCheck2 as RolloutIcon,
+  Handshake as HandoverIcon,
+  BellRing as NotificationsIcon,
+  ScrollText as ChangelogIcon,
+  Route as TourIcon,
+  CircleCheckBig as CompleteIcon,
+  TriangleAlert as RiskIcon,
+  OctagonPause as BlockedIcon,
+  ContactRound as ContactsIcon,
+  GitBranchPlus as DeviationIcon,
+} from 'lucide-react'

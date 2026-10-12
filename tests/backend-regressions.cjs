@@ -1,0 +1,388 @@
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const vm = require('node:vm')
+const ts = require('typescript')
+const { PGlite } = require('@electric-sql/pglite')
+const root = path.resolve(__dirname, '..')
+let passed = 0
+function check(name, fn) { fn(); passed++; console.log(`PASS ${name}`) }
+async function test(name, fn) { await fn(); passed++; console.log(`PASS ${name}`) }
+function loadTs(relative, overrides = {}, cache = new Map()) {
+  const file = path.resolve(root, relative)
+  if (cache.has(file)) return cache.get(file).exports
+  const module = { exports: {} }; cache.set(file, module)
+  const js = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText
+  const localRequire = (name) => {
+    if (name in overrides) return overrides[name]
+    if (name.startsWith('@/') || name.startsWith('.')) {
+      let dep = name.startsWith('@/') ? path.join(root, 'src', name.slice(2)) : path.resolve(path.dirname(file), name)
+      if (!path.extname(dep)) dep += '.ts'
+      return loadTs(path.relative(root, dep), overrides, cache)
+    }
+    return require(name)
+  }
+  vm.runInThisContext(`(function(require,module,exports){${js}\n})`, { filename: file })(localRequire, module, module.exports)
+  return module.exports
+}
+
+async function main() {
+  const validation = loadTs('src/lib/validation.ts')
+  const utils = loadTs('src/lib/utils.ts')
+  check('dates reject rolled-over calendar dates', () => {
+    assert.throws(() => validation.dateOnly('2026-02-30', 'Date'), /valid date/)
+    assert.equal(validation.dateOnly('2024-02-29', 'Date'), '2024-02-29')
+  })
+  check('day ranges accept real formats and reject backward/zero/malformed ranges', () => {
+    assert.deepEqual(validation.dayRange('d2 — d5'), { startDay: 2, endDay: 5 })
+    for (const input of ['D0', 'D5-D2', 'D2garbage', 'D1-D4-D8']) assert.equal(validation.dayRange(input), null)
+  })
+  check('return URLs cannot escape the local origin', () => {
+    for (const input of ['//evil.example', '/\\evil.example', 'https://evil.example', '/\n/evil.example']) assert.equal(validation.safeReturnPath(input), '/dashboard')
+    assert.equal(validation.safeReturnPath('/clients/1?tab=plan'), '/clients/1?tab=plan')
+  })
+  check('account links reject script and data URL schemes', () => {
+    assert.throws(() => validation.httpUrl('javascript:alert(1)', 'URL'))
+    assert.throws(() => validation.httpUrl('data:text/html,test', 'URL'))
+    assert.equal(validation.httpUrl('https://example.com', 'URL'), 'https://example.com/')
+  })
+  check('invalid dates and old malformed plan ranges do not poison overdue calculations', () => {
+    assert.equal(utils.daysSince('not-a-date'), null)
+    const steps = [{status:'done', ideated_day_range:'bad'}, {status:'not_started', ideated_day_range:'D2'}]
+    assert.equal(utils.computeOverdueDays('2026-10-01', steps, new Date(2026,9,4)), 2)
+    assert.equal(utils.computeOverdueDays('bad', steps), 0)
+  })
+  check('date-only kickoff remains on the same calendar day west of UTC', () => {
+    const oldTz = process.env.TZ
+    process.env.TZ = 'America/Los_Angeles'
+    try { assert.equal(utils.computeOverdueDays('2026-10-01', [{status:'not_started', ideated_day_range:'D1'}], new Date(2026,9,2)), 1) }
+    finally { if (oldTz === undefined) delete process.env.TZ; else process.env.TZ = oldTz }
+  })
+  check('CSV fields neutralize executable spreadsheet formulas and quote carriage returns', () => {
+    assert.equal(utils.csvCell('=HYPERLINK("evil")'), '"\'=HYPERLINK(""evil"")"')
+    assert.equal(utils.csvCell('normal\rrow'), '"normal\rrow"')
+  })
+  let sessionCalls = 0
+  const mutation = loadTs('src/lib/mutations.ts', { '@/lib/supabase/server': { getSessionUser: async () => { sessionCalls++; return { user:null } } } })
+  await test('preview writes fail before any authentication/database request', async () => {
+    const oldBypass=process.env.DEV_BYPASS, oldEnv=process.env.NODE_ENV
+    process.env.DEV_BYPASS='true'; process.env.NODE_ENV='development'
+    try { await assert.rejects(mutation.requireMutation(), /sample data/); assert.equal(sessionCalls, 0) }
+    finally { if(oldBypass===undefined) delete process.env.DEV_BYPASS; else process.env.DEV_BYPASS=oldBypass; if(oldEnv===undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV=oldEnv }
+  })
+  check('a zero-row or rejected mutation cannot report success', () => {
+    assert.throws(() => mutation.requireSaved({data:null,error:null}, 'save'), /unavailable/)
+    assert.throws(() => mutation.requireSaved({data:[],error:null}, 'save'), /unavailable/)
+    assert.throws(() => mutation.requireSaved({data:null,error:{message:'denied'}}, 'save'), /denied/)
+  })
+  await test('a valid session without a workspace profile fails closed', async () => {
+    const sb = {from:()=>({select(){return this},eq(){return this},single:async()=>({data:null,error:null})})}
+    const guarded = loadTs('src/lib/mutations.ts', { '@/lib/supabase/server': {getSessionUser:async()=>({supabase:sb,user:{id:'removed'}})} })
+    await assert.rejects(guarded.requireMutation(), /does not have workspace access/)
+  })
+  await test('an admin cannot accidentally update a step under a different client ID', async () => {
+    const operations=[]
+    const sb={from(table){
+      const call={table,filters:[],op:'select'}; operations.push(call)
+      return {select(){return this},update(){call.op='update';return this},eq(key,value){call.filters.push([key,value]);return this},async single(){
+        if(table==='profiles') return {data:{role:'admin'},error:null}
+        if(table==='clients') return {data:{id:'client-b',owner_id:'admin'},error:null}
+        if(table==='plan_steps') return {data:call.filters.some(([key,value])=>key==='client_id'&&value==='client-b')?null:{step_name:'Wrong client step'},error:null}
+        throw new Error(`Unexpected ${table}`)
+      }}
+    }}
+    const action=loadTs('src/app/(app)/clients/[id]/actions.ts', {
+      '@/lib/supabase/server':{getSessionUser:async()=>({supabase:sb,user:{id:'admin'}})},
+      'next/cache':{revalidatePath:()=>{}}, 'next/navigation':{redirect:()=>{}}, '@/lib/notify':{notifyMentions:()=>{}},
+    })
+    await assert.rejects(action.updateStepAction('step-a','client-b','done','2026-10-10'), /unavailable/)
+    assert.equal(operations.some(op=>op.table==='activity_log'),false)
+  })
+
+  const db = new PGlite()
+  try {
+    await db.exec(`CREATE ROLE authenticated; CREATE ROLE anon; CREATE SCHEMA auth;
+      CREATE TABLE auth.users(id uuid PRIMARY KEY, email text, raw_user_meta_data jsonb DEFAULT '{}', created_at timestamptz DEFAULT now(), last_sign_in_at timestamptz);
+      CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+      CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT jsonb_build_object('sub',auth.uid()) $$;
+      GRANT USAGE ON SCHEMA auth TO authenticated, anon;
+      ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO authenticated;`)
+    const migrations = fs.readdirSync(path.join(root,'supabase/migrations')).filter(n => n.endsWith('.sql')).sort()
+    for(const file of migrations) {
+      try { await db.exec(fs.readFileSync(path.join(root,'supabase/migrations',file),'utf8')) }
+      catch(error) { throw new Error(`${file}: ${error.message}`) }
+    }
+    passed++; console.log(`PASS all ${migrations.length} migrations execute on disposable PostgreSQL`)
+    await db.exec('GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO authenticated;')
+    const ids = {admin:'10000000-0000-4000-8000-000000000001', member:'10000000-0000-4000-8000-000000000002', other:'10000000-0000-4000-8000-000000000003', visitor:'10000000-0000-4000-8000-000000000004', revoked:'10000000-0000-4000-8000-000000000005'}
+    for (const [name,id] of Object.entries(ids)) {
+      await db.query('INSERT INTO auth.users(id,email) VALUES ($1,$2)',[id,`${name}@taqtics.co`])
+      await db.query('UPDATE public.profiles SET role=$1 WHERE id=$2',[name==='admin'?'admin':name==='visitor'?'visitor':'member',id])
+    }
+    async function as(name) { await db.exec('RESET ROLE'); await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[ids[name]||'']); await db.exec('SET ROLE authenticated') }
+    async function scalar(sql,args=[]) { return Object.values((await db.query(sql,args)).rows[0])[0] }
+    await test('auth trigger functions reject direct application-role execution',async()=>{
+      for (const role of ['anon','authenticated']) {
+        for (const fn of ['handle_new_user','accept_invitation_on_login','enforce_taqtics_domain']) {
+          assert.equal(await scalar('SELECT has_function_privilege($1,$2,\'EXECUTE\')',[role,`public.${fn}()`]),false)
+        }
+      }
+    })
+    await test('restricted auth triggers still create profiles, accept invitations and reject outside domains',async()=>{
+      const invitedId='10000000-0000-4000-8000-000000000006'
+      await db.query('INSERT INTO public.invitations(email,role) VALUES ($1,$2)',['invited@taqtics.co','admin'])
+      await db.query('INSERT INTO auth.users(id,email) VALUES ($1,$2)',[invitedId,'invited@taqtics.co'])
+      assert.equal(await scalar('SELECT role FROM public.profiles WHERE id=$1',[invitedId]),'admin')
+      assert.equal(await scalar('SELECT accepted FROM public.invitations WHERE email=$1',['invited@taqtics.co']),true)
+      await assert.rejects(db.query('INSERT INTO auth.users(id,email) VALUES ($1,$2)',['10000000-0000-4000-8000-000000000007','outside@example.com']),/Access is restricted/)
+      assert.equal(Number(await scalar('SELECT count(*) FROM auth.users WHERE email=$1',['outside@example.com'])),0)
+    })
+    const createFields = {name:'Atomic client',owner_id:ids.member,kickoff_date:'2026-10-01',modules:[]}
+    await as('visitor')
+    await test('visitor cannot promote their own profile', async () => {
+      const res=await db.query("UPDATE public.profiles SET role='admin' WHERE id=$1 RETURNING id",[ids.visitor]); assert.equal(res.rows.length,0)
+      assert.equal(await scalar('SELECT role FROM public.profiles WHERE id=$1',[ids.visitor]),'visitor')
+    })
+    await test('visitor cannot directly insert a client or alter the shared library',async()=>{
+      await assert.rejects(db.query('INSERT INTO public.clients(name,owner_id,created_by) VALUES ($1,$2,$2)',['unauthorized',ids.visitor]), /row-level security/)
+      const res=await db.query("UPDATE public.use_cases SET title='unauthorized' RETURNING id"); assert.equal(res.rows.length,0)
+    })
+    await as('member')
+    const clientId=await scalar('SELECT public.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify(createFields),'[]'])
+    await test('atomic creation inserts the complete configured plan',async()=>{
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.plan_steps WHERE client_id=$1',[clientId])),10)
+    })
+    await as('other')
+    await test('another member cannot change client ownership or its plan steps',async()=>{
+      assert.equal((await db.query('UPDATE public.clients SET name=$1 WHERE id=$2 RETURNING id',['wrong owner',clientId])).rows.length,0)
+      assert.equal((await db.query("UPDATE public.plan_steps SET status='done' WHERE client_id=$1 RETURNING id",[clientId])).rows.length,0)
+    })
+    await test('private notes are permitted without ownership and stay private',async()=>{
+      await db.query("INSERT INTO public.client_notes(client_id,author_id,content,is_personal) VALUES ($1,$2,'private',true)",[clientId,ids.other])
+      await assert.rejects(db.query("UPDATE public.client_notes SET is_personal=false WHERE content='private'"), /permission denied/)
+      await as('member'); assert.equal(Number(await scalar("SELECT count(*) FROM public.client_notes WHERE content='private'")),0)
+    })
+    await test('members cannot reassign their client to another member',async()=>{
+      await assert.rejects(db.query('UPDATE public.clients SET owner_id=$1 WHERE id=$2',[ids.other,clientId]), /row-level security/)
+    })
+    await test('authors can complete their note deadline after client reassignment',async()=>{
+      const noteId=await scalar("INSERT INTO public.client_notes(client_id,author_id,content,deadline) VALUES ($1,$2,'Follow up','2026-10-12') RETURNING id",[clientId,ids.member])
+      await as('admin'); await db.query('UPDATE public.clients SET owner_id=$1 WHERE id=$2',[ids.other,clientId])
+      await as('member'); await db.query('UPDATE public.client_notes SET deadline_done=true WHERE id=$1',[noteId])
+      assert.equal(await scalar('SELECT deadline_done FROM public.client_notes WHERE id=$1',[noteId]),true)
+      await assert.rejects(db.query('UPDATE public.client_notes SET author_id=$1 WHERE id=$2',[ids.other,noteId]),/permission denied/)
+    })
+    const trialId=await scalar("INSERT INTO public.trial_accounts(name,owner_id,created_by) VALUES ('Convert me',$1,$1) RETURNING id",[ids.member])
+    await test('trial conversion links a complete plan and repeated conversion returns the same client',async()=>{
+      const first=await scalar('SELECT public.create_implementation($1::jsonb,$2,$3::jsonb)',[JSON.stringify(createFields),trialId,'[]'])
+      const second=await scalar('SELECT public.create_implementation($1::jsonb,$2,$3::jsonb)',[JSON.stringify(createFields),trialId,'[]'])
+      assert.equal(first,second)
+      assert.equal(await scalar('SELECT converted_client_id FROM public.trial_accounts WHERE id=$1',[trialId]),first)
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.plan_steps WHERE client_id=$1',[first])),10)
+    })
+    const scopedFields = {
+      ...createFields, name:'Scoped client', modules:['Wrong manual selection'],
+      cof_scope: {
+        source:{kind:'upload',fileName:'signed-cof.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',sha256:'a'.repeat(64),annexure:'Annexure III',excerpt:'Tasks & Checklists: Yes. Audit: No.',agreement:{status:'signed',signedOn:'2026-10-01',signerName:'Client signer',documentUrl:'https://example.com/signed-cof.pdf',confirmedBy:ids.member,confirmedAt:new Date().toISOString(),method:'internal_review'}},
+        scope:{version:1,reference:'COF-TEST-001',client:{name:'Scoped client',country:'India',accountUrl:'https://example.taqtics.co',salesSpoc:'Sales owner'},implementationDays:30,
+          contacts:{clientSpoc:'Client lead',projectManager:'Internal lead'},
+          modules:[{id:'tasks',label:'Tasks & Checklists',inScope:'yes',notes:'Up to 5 templates'},{id:'audits',label:'Operational Audit',inScope:'no',notes:''}],
+          volumes:[{key:'locations',label:'Locations',quantity:'12',notes:''},{key:'checklistTemplates',label:'Checklist Templates',quantity:'Up to 5',notes:''}],training:{audience:'Admins',batches:'2',languages:'English',notes:''}},
+        warnings:['Confirm the final training date.'],
+      },
+      scoped_steps:[{step_name:'Configure Tasks & Checklists',description:'Configure 5 templates',ideated_day_range:'D1–D5',step_order:1,scope_item_ids:['module:tasks','locations']},{step_name:'Train admins',description:'Two batches',ideated_day_range:'D6',step_order:2,scope_item_ids:['training']}],
+    }
+    const scopedCreate = (fields, trial=null) => scalar('SELECT public.create_implementation_from_signed_cof($1::jsonb,$2,$3::jsonb)',[JSON.stringify(fields),trial,'[]'])
+    await test('COF-specific endpoint fails closed without scope while legacy creation remains supported',async()=>{
+      await assert.rejects(scopedCreate(createFields),/reviewed COF scope/)
+    })
+    let scopedId
+    await test('COF creation saves reviewed scope, provenance and only scoped tasks atomically',async()=>{
+      scopedId=await scopedCreate(scopedFields)
+      const record=(await db.query('SELECT * FROM public.client_scope WHERE client_id=$1',[scopedId])).rows[0]
+      assert.deepEqual(record.source,scopedFields.cof_scope.source)
+      assert.deepEqual(record.scope,scopedFields.cof_scope.scope)
+      assert.deepEqual(record.warnings,scopedFields.cof_scope.warnings)
+      assert.equal(record.imported_by,ids.member); assert.ok(record.imported_at)
+      assert.deepEqual(await scalar('SELECT modules FROM public.clients WHERE id=$1',[scopedId]),['Tasks & Checklists'])
+      const tasks=(await db.query('SELECT step_name,description,ideated_day_range,step_order,scope_item_ids FROM public.plan_steps WHERE client_id=$1 ORDER BY step_order',[scopedId])).rows
+      assert.deepEqual(tasks,scopedFields.scoped_steps)
+    })
+    await test('COF scopes are readable to members, hidden from visitors and revoked sessions',async()=>{
+      await as('other'); assert.equal(Number(await scalar('SELECT count(*) FROM public.client_scope WHERE client_id=$1',[scopedId])),1)
+      await as('visitor'); assert.equal(Number(await scalar('SELECT count(*) FROM public.client_scope')),0)
+      await assert.rejects(scopedCreate(scopedFields),/Only members and admins/)
+      await as('member')
+    })
+    await test('COF provenance is immutable and another member cannot attach or forge it',async()=>{
+      await assert.rejects(db.query("UPDATE public.client_scope SET warnings='[]' WHERE client_id=$1",[scopedId]),/permission denied/)
+      await assert.rejects(db.query('DELETE FROM public.client_scope WHERE client_id=$1',[scopedId]),/permission denied/)
+      await assert.rejects(db.query('INSERT INTO public.client_scope(client_id,source,scope,imported_by) VALUES ($1,$2,$3,$4)',[clientId,JSON.stringify(scopedFields.cof_scope.source),JSON.stringify(scopedFields.cof_scope.scope),ids.other]),/row-level security|current user/)
+      await assert.rejects(db.query('INSERT INTO public.client_scope(client_id,source,scope,imported_at) VALUES ($1,$2,$3,now())',[clientId,JSON.stringify(scopedFields.cof_scope.source),JSON.stringify(scopedFields.cof_scope.scope)]),/permission denied/)
+      await as('admin'); assert.equal(Number(await scalar('SELECT count(*) FROM public.client_scope WHERE client_id=$1',[scopedId])),1)
+      await assert.rejects(db.query("UPDATE public.client_scope SET scope='{}' WHERE client_id=$1",[scopedId]),/permission denied/)
+      await as('member')
+    })
+    await test('duplicate COF bytes roll back the new client and do not reveal its identity',async()=>{
+      const before=Number(await scalar('SELECT count(*) FROM public.clients'))
+      const duplicate=structuredClone(scopedFields); duplicate.cof_scope.source.sha256='A'.repeat(64)
+      await assert.rejects(scopedCreate(duplicate),error=>error.message==='This COF document has already been imported.')
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.clients')),before)
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.client_scope')),1)
+    })
+    const scopedTrial=await scalar("INSERT INTO public.trial_accounts(name,owner_id,created_by) VALUES ('Scoped conversion',$1,$1) RETURNING id",[ids.member])
+    await test('scoped trial conversion is idempotent before duplicate detection and permits revised documents',async()=>{
+      const revision=structuredClone(scopedFields); revision.cof_scope.source.sha256='b'.repeat(64)
+      const first=await scopedCreate(revision,scopedTrial)
+      assert.equal(await scopedCreate(revision,scopedTrial),first)
+      assert.equal(await scalar('SELECT status FROM public.trial_accounts WHERE id=$1',[scopedTrial]),'Converted')
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.plan_steps WHERE client_id=$1',[first])),2)
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.client_scope')),2)
+    })
+    await test('direct RPC rejects malformed scope, selections, payload sizes and task ordering/ranges',async()=>{
+      const invalid = [
+        f=>{f.cof_scope=null}, f=>{f.cof_scope.scope.version=2}, f=>{f.cof_scope.source.sha256='invalid'},
+        f=>{f.cof_scope.source.excerpt='x'.repeat(100001)}, f=>{f.cof_scope.source.kind='remote-url'},
+        f=>{f.cof_scope.warnings=[{}]}, f=>{f.cof_scope.scope.client.name='Different client'},
+        f=>{f.cof_scope.scope.contacts.clientSpoc=[]}, f=>{f.cof_scope.scope.training.batches=2},
+        f=>{f.cof_scope.scope.implementationDays=367}, f=>{f.cof_scope.scope.implementationDays=1.5},
+        f=>{delete f.cof_scope.scope.implementationDays}, f=>{f.cof_scope.scope.client.accountUrl='javascript:alert(1)'},
+        f=>{f.cof_scope.scope.modules=[]}, f=>{f.cof_scope.scope.modules[0].inScope='no'},
+        f=>{f.cof_scope.scope.modules[0].inScope='unknown'}, f=>{f.cof_scope.scope.modules[0].id=''},
+        f=>{f.cof_scope.scope.modules.push(f.cof_scope.scope.modules[0])},
+        f=>{f.cof_scope.scope.volumes.push(f.cof_scope.scope.volumes[0])}, f=>{f.cof_scope.scope.volumes[0].quantity=12},
+        f=>{f.scoped_steps=[]}, f=>{f.scoped_steps=Array(101).fill(f.scoped_steps[0])},
+        f=>{f.scoped_steps[0].step_name=' '}, f=>{f.scoped_steps[0].step_order=2},
+        ...['D0','D5-D2','D3661','D1junk'].map(range=>f=>{f.scoped_steps[0].ideated_day_range=range}),
+        f=>{f.scoped_steps[0].scope_item_ids=['']}, f=>{f.scoped_steps[0].scope_item_ids=[{}]},
+        f=>{delete f.cof_scope}, f=>{f.notes='x'.repeat(1000000)},
+      ]
+      const before=Number(await scalar('SELECT count(*) FROM public.clients'))
+      const trial=await scalar("INSERT INTO public.trial_accounts(name,owner_id,created_by) VALUES ('Invalid scope stays active',$1,$1) RETURNING id",[ids.member])
+      for(const change of invalid) {
+        const input=structuredClone(scopedFields); input.cof_scope.source.sha256='c'.repeat(64); change(input)
+        await assert.rejects(scopedCreate(input,trial))
+      }
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.clients')),before)
+      assert.equal(await scalar('SELECT status FROM public.trial_accounts WHERE id=$1',[trial]),'Active')
+      assert.equal(await scalar('SELECT converted_client_id FROM public.trial_accounts WHERE id=$1',[trial]),null)
+    })
+    await test('a plan write failure rolls back the client, saved scope and trial link together',async()=>{
+      await db.exec("RESET ROLE; ALTER TABLE public.plan_steps ADD CONSTRAINT regression_rejected_task CHECK(step_name <> 'Force rejected task')")
+      await as('member')
+      const trial=await scalar("INSERT INTO public.trial_accounts(name,owner_id,created_by) VALUES ('Failed scoped plan',$1,$1) RETURNING id",[ids.member])
+      const before=Number(await scalar('SELECT count(*) FROM public.clients')), scopesBefore=Number(await scalar('SELECT count(*) FROM public.client_scope'))
+      const input=structuredClone(scopedFields); input.cof_scope.source.sha256='d'.repeat(64); input.scoped_steps[0].step_name='Force rejected task'
+      await assert.rejects(scopedCreate(input,trial),/regression_rejected_task/)
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.clients')),before)
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.client_scope')),scopesBefore)
+      assert.equal(await scalar('SELECT status FROM public.trial_accounts WHERE id=$1',[trial]),'Active')
+      await db.exec('RESET ROLE; ALTER TABLE public.plan_steps DROP CONSTRAINT regression_rejected_task')
+      await as('member')
+    })
+    await test('reviewed custom products require the agreed implementation duration',async()=>{
+      const input=structuredClone(scopedFields); input.cof_scope.source.sha256='e'.repeat(64)
+      input.cof_scope.scope.implementationDays=null; input.cof_scope.scope.modules[0]={id:'custom-product',label:'Agreed custom product',inScope:'yes',notes:'Explicit COF product'}
+      await assert.rejects(scopedCreate(input), /implementation period/)
+      input.cof_scope.scope.implementationDays=60
+      const id=await scopedCreate(input)
+      assert.deepEqual(await scalar('SELECT modules FROM public.clients WHERE id=$1',[id]),['Agreed custom product'])
+    })
+    await test('signed-only RPC rejects draft imports, forged provenance and incomplete agreed scope atomically',async()=>{
+      const before=Number(await scalar('SELECT count(*) FROM public.clients'))
+      for (const corrupt of [
+        f=>{delete f.cof_scope.source.agreement}, f=>{f.cof_scope.source.kind='proposal'},
+        f=>{f.cof_scope.source.agreement.status='draft'}, f=>{f.cof_scope.source.agreement.method='verified'},
+        f=>{f.cof_scope.source.agreement.confirmedBy=ids.other}, f=>{f.cof_scope.source.agreement.confirmedAt='2020-01-01T00:00:00.000Z'},
+        f=>{f.cof_scope.source.agreement.confirmedAt='2099-01-01T00:00:00.000Z'}, f=>{f.cof_scope.source.agreement.signedOn='2099-01-01'},
+        f=>{f.cof_scope.source.agreement.signedOn='2026-02-30'}, f=>{f.cof_scope.source.agreement.signerName=' '},
+        f=>{f.cof_scope.source.agreement.signerName='x'.repeat(201)}, f=>{f.cof_scope.source.agreement.documentUrl='http://example.com/signed.pdf'},
+        f=>{f.cof_scope.source.agreement.documentUrl='https://user:pass@example.com/signed.pdf'}, f=>{f.cof_scope.source.agreement.documentUrl='https://example.com/a b'},
+        f=>{f.cof_scope.scope.reference=''}, f=>{f.cof_scope.scope.implementationDays=null},
+        f=>{f.cof_scope.scope.modules[1].inScope='confirm'}, f=>{f.cof_scope.scope.volumes.pop()},
+        ...['','TBD','TBC','unknown','to confirm','pending','0'].map(q=>f=>{f.cof_scope.scope.volumes[1].quantity=q}),
+        f=>{f.cof_scope.scope.volumes.push({key:'auditTemplates',label:'Audit Templates',quantity:'2',notes:''})},
+        ...['','TBD','to confirm','pending'].map(q=>f=>{f.cof_scope.scope.training.batches=q}),
+        f=>{f.cof_scope.scope.training.audience=''}, f=>{f.cof_scope.scope.training.languages=''},
+      ]) {
+        const input=structuredClone(scopedFields); input.cof_scope.source.sha256='9'.repeat(64); corrupt(input)
+        await assert.rejects(scopedCreate(input))
+      }
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.clients')),before)
+    })
+    await test('older COF RPC cannot bypass the signed agreement requirement',async()=>{
+      const input=structuredClone(scopedFields); input.cof_scope.source.sha256='8'.repeat(64); delete input.cof_scope.source.agreement
+      const before=Number(await scalar('SELECT count(*) FROM public.clients'))
+      for (const fn of ['create_implementation_from_cof','create_implementation']) await assert.rejects(scalar(`SELECT public.${fn}($1::jsonb,NULL,'[]'::jsonb)`,[JSON.stringify(input)]), /signed COF agreement/)
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.clients')),before)
+    })
+    await test('signed scope can explicitly exclude training and preserves its quantity limits',async()=>{
+      const input=structuredClone(scopedFields); input.cof_scope.source.sha256='7'.repeat(64)
+      input.cof_scope.scope.training={audience:'',batches:'0',languages:'',notes:'No training included'}
+      const id=await scopedCreate(input)
+      const scope=await scalar('SELECT scope FROM public.client_scope WHERE client_id=$1',[id])
+      assert.equal(scope.training.batches,'0'); assert.equal(scope.volumes[1].quantity,'Up to 5')
+    })
+    await test('direct owner inserts cannot store malformed snapshots that would break the client page',async()=>{
+      const directClient=await scalar('SELECT public.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify(createFields),'[]'])
+      const base=structuredClone(scopedFields.cof_scope); base.source.sha256='f'.repeat(64)
+      const directInsert=snapshot=>db.query('INSERT INTO public.client_scope(client_id,source,scope,warnings) VALUES ($1,$2,$3,$4)',[directClient,JSON.stringify(snapshot.source),JSON.stringify(snapshot.scope),JSON.stringify(snapshot.warnings)])
+      for (const corrupt of [
+        s=>{s.scope={}}, s=>{s.scope.modules=null}, s=>{s.scope.modules=[{}]},
+        s=>{s.scope.modules[0].inScope='unexpected'}, s=>{s.scope.modules[0].notes=[]},
+        s=>{s.scope.volumes=[null]}, s=>{s.scope.volumes[0].quantity={}},
+        s=>{delete s.scope.training}, s=>{s.scope.training.audience={}},
+        s=>{s.scope.training.languages='x'.repeat(201)}, s=>{s.scope.contacts.clientSpoc=null},
+        s=>{s.scope.client.name={}}, s=>{s.scope.client.country='x'.repeat(101)},
+        s=>{s.source={sha256:'f'.repeat(64)}}, s=>{s.source.fileName=[]},
+        s=>{s.source.excerpt='x'.repeat(100001)}, s=>{s.warnings=[42]},
+        s=>{delete s.source.agreement}, s=>{s.source.agreement.confirmedBy=ids.other},
+        s=>{s.source.kind='proposal'}, s=>{s.scope.implementationDays=null},
+        s=>{s.scope.volumes[1].quantity='TBD'},
+      ]) {
+        const snapshot=structuredClone(base); corrupt(snapshot)
+        await assert.rejects(directInsert(snapshot))
+      }
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.client_scope WHERE client_id=$1',[directClient])),0)
+      await directInsert(base)
+      assert.equal(await scalar('SELECT scope FROM public.client_scope WHERE client_id=$1',[directClient]).then(scope=>scope.modules[0].label),'Tasks & Checklists')
+      assert.equal(await scalar("SELECT provolatile='i' AND NOT prosecdef FROM pg_proc WHERE oid='private.valid_cof_snapshot(jsonb,jsonb,jsonb)'::regprocedure"),true)
+    })
+    await as('admin')
+    await test('an admin can actually change another member role',async()=>{
+      assert.equal((await db.query("UPDATE public.profiles SET role='member' WHERE id=$1 RETURNING id",[ids.visitor])).rows.length,1)
+    })
+    const templateIds=(await db.query('SELECT id FROM public.step_templates ORDER BY step_order')).rows.map(r=>r.id)
+    await test('template reordering is atomic and rejects stale or duplicate inputs',async()=>{
+      await db.query('SELECT public.reorder_plan_templates($1::uuid[])',[[...templateIds].reverse()])
+      assert.equal(await scalar('SELECT id FROM public.step_templates ORDER BY step_order LIMIT 1'),templateIds.at(-1))
+      await assert.rejects(db.query('SELECT public.reorder_plan_templates($1::uuid[])',[[templateIds[0],templateIds[0]]]),/changed/)
+      assert.equal(await scalar('SELECT id FROM public.step_templates ORDER BY step_order LIMIT 1'),templateIds.at(-1))
+    })
+    await db.query('DELETE FROM public.profiles WHERE id=$1',[ids.revoked])
+    await as('revoked')
+    await test('removed members cannot read data or recreate their own profile using a valid old session',async()=>{
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.clients')),0)
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.client_scope')),0)
+      await assert.rejects(db.query("INSERT INTO public.profiles(id,email,role) VALUES ($1,'revoked@taqtics.co','admin')",[ids.revoked]), /row-level security/)
+    })
+    await db.exec('RESET ROLE; DELETE FROM public.step_templates;')
+    await as('member')
+    const failedTrial=await scalar("INSERT INTO public.trial_accounts(name,owner_id,created_by) VALUES ('Must stay active',$1,$1) RETURNING id",[ids.member])
+    const before=Number(await scalar('SELECT count(*) FROM public.clients'))
+    await test('missing or invalid plan steps roll back both client creation and trial conversion',async()=>{
+      await assert.rejects(db.query('SELECT public.create_implementation($1::jsonb,$2,$3::jsonb)',[JSON.stringify(createFields),failedTrial,'[]']),/default plan is empty/)
+      await assert.rejects(db.query('SELECT public.create_implementation($1::jsonb,$2,$3::jsonb)',[JSON.stringify(createFields),failedTrial,JSON.stringify([{step_name:null,ideated_day_range:'D1',step_order:1}])]),/null value/)
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.clients')),before)
+      assert.equal(await scalar('SELECT status FROM public.trial_accounts WHERE id=$1',[failedTrial]),'Active')
+      assert.equal(await scalar('SELECT converted_client_id FROM public.trial_accounts WHERE id=$1',[failedTrial]),null)
+    })
+    await test('fallback default plan creates all steps when no custom template exists',async()=>{
+      const defaults=loadTs('src/lib/plan-template.ts').PLAN_TEMPLATE
+      const id=await scalar('SELECT public.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify(createFields),JSON.stringify(defaults)])
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.plan_steps WHERE client_id=$1',[id])),10)
+    })
+  } finally { await db.close() }
+  console.log(`\n${passed} backend regression checks passed.`)
+}
+main().catch(error => { console.error(error); process.exitCode=1 })

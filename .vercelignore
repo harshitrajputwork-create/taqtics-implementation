@@ -1,0 +1,27 @@
+# Install and build from the locked source on Vercel.
+node_modules/
+/.next/
+/out/
+/build/
+/.vercel/
+
+# Configure deployment secrets in Vercel, never upload local credentials.
+.env
+.env.*
+*.pem
+
+# The simulated COF walkthrough is only for local development.
+/.local-demo/
+/src/app/sandbox/
+/src/lib/local-cof-sandbox.ts
+
+# Development material is not needed by the deployed application.
+/.claude/
+/tests/
+/scripts/
+/supabase/
+/integrations/
+*.md
+*.tsbuildinfo
+next-env.d.ts
+*-debug.log*

@@ -1,0 +1,5 @@
+project_id = "taqtics-implementation"
+
+[auth]
+site_url = "https://taqtics-implementation.vercel.app"
+additional_redirect_urls = ["https://taqtics-implementation.vercel.app/auth/callback"]

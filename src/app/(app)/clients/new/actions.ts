@@ -1,0 +1,59 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { requireMutation, requireSaved, actionError } from '@/lib/mutations'
+import { requiredText, httpUrl, dayRange } from '@/lib/validation'
+import { PLAN_TEMPLATE } from '@/lib/plan-template'
+import { parseCofFile } from '@/lib/cof-parser'
+import { validateCofUploadSize } from '@/lib/cof-upload'
+import { validateScope, validateScopePlan } from '@/lib/cof-validation'
+import { scopeWarnings, buildScopePlan } from '@/lib/cof-plan'
+import { validateAgreedScope, validateSignedCofAgreement } from '@/lib/cof-agreement'
+
+export async function createClientAction(formData: FormData): Promise<{ error?: string; id?: string }> {
+  try {
+    const { supabase, user, role } = await requireMutation()
+    if (formData.get('cof_reviewed') !== 'true') throw new Error('Review the COF scope and proposed plan before creating the client.')
+    const agreement = validateSignedCofAgreement(formData, user.id)
+    const file = formData.get('cof_file')
+    if (!(file instanceof File)) throw new Error('Upload or import the COF before creating the client.')
+    validateCofUploadSize(file)
+    const imported = await parseCofFile(file, 'upload')
+    const reviewedScope = validateScope(JSON.parse(requiredText(formData.get('cof_scope'), 'Reviewed scope', 150_000)))
+    // Conditions come from the uploaded agreement, never editable browser JSON.
+    reviewedScope.conditions = imported.scope.conditions
+    const plan = validateScopePlan(JSON.parse(requiredText(formData.get('cof_plan'), 'Implementation plan', 500_000)))
+    validateAgreedScope(reviewedScope)
+    const requiredPlan = buildScopePlan(reviewedScope)
+    if (plan.length !== requiredPlan.length || plan.some((step, index) => JSON.stringify(step.scope_item_ids) !== JSON.stringify(requiredPlan[index].scope_item_ids))) {
+      throw new Error('Rebuild the plan from the signed scope. Required scope tasks and dependencies must stay in the plan.')
+    }
+    if (plan.some(step => (dayRange(step.ideated_day_range)?.endDay || 0) > reviewedScope.implementationDays!)) throw new Error('Keep all implementation tasks within the signed COF period.')
+    const ownerId = String(formData.get('owner_id') || user.id)
+    if (role !== 'admin' && ownerId !== user.id) throw new Error('Only admins can assign a client to another member.')
+    const fields: Record<string, unknown> = {
+      name: requiredText(formData.get('name'), 'Client name', 200),
+      owner_id: ownerId,
+      kickoff_date: null,
+      account_url: httpUrl(formData.get('account_url'), 'Account URL'),
+      modules: reviewedScope.modules.filter(m => m.inScope === 'yes').map(m => m.label),
+      weekly_offs: formData.getAll('weekly_offs').filter((value): value is string => typeof value === 'string').join(', '),
+    }
+    for (const key of ['industry', 'company_size', 'notes', 'ticket_size', 'sales_spoc', 'country', 'tz_offset', 'billing_type']) {
+      const value = formData.get(key)
+      fields[key] = typeof value === 'string' ? value.trim() || null : null
+    }
+    reviewedScope.client = { name: String(fields.name), accountUrl: String(fields.account_url || ''), country: String(fields.country || ''), salesSpoc: String(fields.sales_spoc || '') }
+    const originalWarnings = scopeWarnings(imported.scope)
+    fields.cof_scope = { source: { ...imported.source, agreement }, scope: reviewedScope, warnings: [...new Set([...imported.warnings.filter(w => !originalWarnings.includes(w)), ...scopeWarnings(reviewedScope)])] }
+    fields.scoped_steps = plan
+    const fromTrial = String(formData.get('from_trial') || '') || null
+    const result = await supabase.rpc('create_implementation_with_cof_workflow', { client_fields: fields, from_trial: fromTrial, fallback_steps: PLAN_TEMPLATE })
+    if (result.error?.code === 'PGRST202') throw new Error('Client creation needs the latest database migration. Ask an admin to update the database.')
+    const id = requireSaved<string>(result, 'create the client')
+    revalidatePath('/dashboard')
+    revalidatePath('/trial')
+    if (fromTrial) revalidatePath(`/trial/${fromTrial}`)
+    return { id }
+  } catch (error) { return actionError(error) }
+}
