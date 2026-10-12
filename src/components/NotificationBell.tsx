@@ -10,6 +10,7 @@ import {
   markNotificationReadAction, markAllNotificationsReadAction, getNotificationsDataAction,
 } from '@/app/(app)/notifications-actions'
 import { formatDateTime, formatDate } from '@/lib/utils'
+import { safeReturnPath } from '@/lib/validation'
 import type { AppNotification, UpcomingReminder } from '@/lib/types'
 
 interface Props {
@@ -66,7 +67,7 @@ export default function NotificationBell({ expanded }: Props) {
         }
         setOpen(false)
         const target = n.link_path.replace(/(\/clients\/[^?#]+)#(note-|notes)/, '$1?tab=notes#$2')
-        router.push(target.startsWith('/') && !target.startsWith('//') ? target : '/dashboard')
+        router.push(safeReturnPath(target))
       } catch (reason) { setError(actionErrorMessage(reason, 'Could not open this notification. Try again.')) }
     })
   }

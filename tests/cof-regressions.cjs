@@ -163,6 +163,36 @@ async function main() {
     assert.equal(result.source.sha256.length, 64)
     assert.equal(result.plan.at(-1).ideated_day_range, 'D45')
   })
+  await test('crafted Word documents are rejected quickly instead of stalling extraction', async () => {
+    const docx = xml => new File([zipSync({ 'word/document.xml': strToU8(xml) })], 'crafted.docx')
+    const started = Date.now()
+    for (const filler of ['<w:p>', '<w:p ', '<w:t>', '<w:tr><w:tc>']) {
+      await assert.rejects(parser.parseCofFile(docx(`<w:document><w:body>${filler.repeat(Math.floor(3_500_000 / filler.length))}</w:body></w:document>`)))
+    }
+    assert.ok(Date.now() - started < 5000, `crafted documents took ${Date.now() - started} ms`)
+    // A ZIP64 end record claiming a million entries in a file that holds one.
+    const zip = zipSync({ 'word/document.xml': strToU8('<w:document/>') })
+    const eocd = zip.length - 22
+    const forged = new Uint8Array(zip.length + 76)
+    forged.set(zip.subarray(0, eocd))
+    forged.set(zip.subarray(eocd), eocd + 76)
+    const view = new DataView(forged.buffer)
+    view.setUint32(eocd, 0x06064b50, true)
+    view.setUint32(eocd + 32, 1_000_000, true)
+    view.setUint32(eocd + 48, view.getUint32(eocd + 76 + 16, true), true)
+    view.setUint32(eocd + 56, 0x07064b50, true)
+    view.setUint32(eocd + 64, eocd, true)
+    await assert.rejects(parser.parseCofFile(new File([forged], 'forged.docx')), /too many parts/)
+  })
+  await test('self-closing Word paragraphs do not merge the text that follows', async () => {
+    const rows = fixture.flatMap(row => row.length === 1 ? [row, ['']] : [row])
+    const escape = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    const p = s => s ? `<w:p><w:r><w:t>${escape(s)}</w:t></w:r></w:p>` : '<w:p/>'
+    const xml = `<w:document><w:body>${rows.map(r => r.length === 1 ? p(r[0]) : `<w:tbl><w:tr>${r.map(v => `<w:tc>${p(v)}</w:tc>`).join('')}</w:tr></w:tbl>`).join('')}</w:body></w:document>`
+    const result = await parser.parseCofFile(new File([zipSync({ 'word/document.xml': strToU8(xml) })], 'empty-paragraphs.docx'))
+    assert.equal(result.scope.modules[0].label, 'Tasks & Checklists')
+    assert.equal(result.plan.at(-1).ideated_day_range, 'D45')
+  })
   await test('PDF table columns are recovered from positioned text', async () => {
     const pdf = new jsPDF({ unit: 'pt' }); pdf.setFontSize(9)
     fixture.forEach((row, i) => row.forEach((cell, col) => pdf.text(cell, [30, 250, 350, 420][col], 30 + i * 20)))
@@ -206,6 +236,19 @@ async function main() {
       assert.equal(response.status, size === 0 ? 400 : size > 4 * 1024 * 1024 ? 413 : 200)
       if (!response.ok) assert.match((await response.json()).error, /4 MB/)
     }
+    assert.equal(parsedFiles, 1)
+    // A streamed body has no Content-Length header; the received bytes still count.
+    const form = new FormData(); form.set('file', new File([new Uint8Array(5 * 1024 * 1024)], 'upload.pdf'))
+    const encoded = new Response(form)
+    const bytes = new Uint8Array(await encoded.arrayBuffer())
+    let offset = 0
+    const body = new ReadableStream({ pull(controller) {
+      if (offset >= bytes.length) return controller.close()
+      controller.enqueue(bytes.slice(offset, offset += 64 * 1024))
+    } })
+    const chunkedRequest = new Request('https://implementation.example/api/cof/parse', { method: 'POST', body, duplex: 'half', headers: { 'content-type': encoded.headers.get('content-type') } })
+    assert.equal(chunkedRequest.headers.get('content-length'), null)
+    assert.equal((await route.POST(chunkedRequest)).status, 413)
     assert.equal(parsedFiles, 1)
   }))
   await test('wrapped PDF cells preserve product identity and numeric quantity continuations', async () => {

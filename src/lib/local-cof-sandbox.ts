@@ -63,6 +63,8 @@ async function openDatabase(): Promise<PGlite> {
           id uuid PRIMARY KEY, email text, raw_user_meta_data jsonb DEFAULT '{}',
           created_at timestamptz DEFAULT now(), last_sign_in_at timestamptz
         );
+        ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS raw_app_meta_data jsonb DEFAULT '{"provider":"google"}';
+        ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS email_confirmed_at timestamptz DEFAULT now();
         CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
           SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
         $$;

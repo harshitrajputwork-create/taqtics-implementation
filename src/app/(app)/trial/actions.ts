@@ -79,7 +79,15 @@ export async function updateTrialAccountAction(
   }
   if (fields.trialStartDate !== undefined) payload.trial_start_date = dateOnly(fields.trialStartDate, 'Trial start date')
   if (fields.trialEndDate !== undefined) payload.trial_end_date = dateOnly(fields.trialEndDate, 'Trial end date')
-  if (fields.ownerId !== undefined) payload.owner_id = fields.ownerId || null
+  if (fields.ownerId !== undefined) {
+    // Trials are shared for editing, but only the current owner or an admin may reassign one.
+    const current = requireSaved<{ owner_id: string | null }>(await supabase.from('trial_accounts').select('owner_id').eq('id', id).single(), 'load the trial owner')
+    const newOwner = fields.ownerId || null
+    if (newOwner !== current.owner_id && session.role !== 'admin' && current.owner_id && current.owner_id !== session.user.id) {
+      throw new Error('Only the trial owner or an admin can reassign this trial.')
+    }
+    payload.owner_id = newOwner
+  }
   if (fields.ownerId) await requireEligibleOwner(session, fields.ownerId)
 
   if (fields.trialStartDate !== undefined || fields.trialEndDate !== undefined) {

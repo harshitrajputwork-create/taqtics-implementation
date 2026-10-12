@@ -102,7 +102,7 @@ async function main() {
   const db = new PGlite()
   try {
     await db.exec(`CREATE ROLE authenticated; CREATE ROLE anon; CREATE SCHEMA auth;
-      CREATE TABLE auth.users(id uuid PRIMARY KEY, email text, raw_user_meta_data jsonb DEFAULT '{}', created_at timestamptz DEFAULT now(), last_sign_in_at timestamptz);
+      CREATE TABLE auth.users(id uuid PRIMARY KEY, email text, raw_user_meta_data jsonb DEFAULT '{}', raw_app_meta_data jsonb DEFAULT '{"provider":"google"}', email_confirmed_at timestamptz DEFAULT now(), created_at timestamptz DEFAULT now(), last_sign_in_at timestamptz);
       CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
       CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT jsonb_build_object('sub',auth.uid()) $$;
       GRANT USAGE ON SCHEMA auth TO authenticated, anon;
@@ -137,8 +137,33 @@ async function main() {
       await assert.rejects(db.query('INSERT INTO auth.users(id,email) VALUES ($1,$2)',['10000000-0000-4000-8000-000000000007','outside@example.com']),/Access is restricted/)
       assert.equal(Number(await scalar('SELECT count(*) FROM auth.users WHERE email=$1',['outside@example.com'])),0)
     })
+    await test('only confirmed Google sign-ins receive a profile or claim a pending invitation',async()=>{
+      const emailUser='10000000-0000-4000-8000-000000000008', googleUser='10000000-0000-4000-8000-000000000009'
+      await db.query('INSERT INTO public.invitations(email,role) VALUES ($1,$2)',['Pending.Admin@taqtics.co','admin'])
+      await db.query(`INSERT INTO auth.users(id,email,raw_app_meta_data,email_confirmed_at) VALUES ($1,$2,'{"provider":"email"}',now())`,[emailUser,'pending.admin@taqtics.co'])
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.profiles WHERE id=$1',[emailUser])),0)
+      assert.equal(await scalar('SELECT accepted FROM public.invitations WHERE lower(email)=$1',['pending.admin@taqtics.co']),false)
+      await db.query(`INSERT INTO auth.users(id,email,raw_app_meta_data,email_confirmed_at) VALUES ($1,$2,'{"provider":"google"}',NULL)`,[googleUser,'pending.admin@taqtics.co'])
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.profiles WHERE id=$1',[googleUser])),0)
+      await db.query('UPDATE auth.users SET email_confirmed_at=now() WHERE id=$1',[googleUser])
+      assert.equal(await scalar('SELECT role FROM public.profiles WHERE id=$1',[googleUser]),'admin')
+      assert.equal(await scalar('SELECT accepted FROM public.invitations WHERE lower(email)=$1',['pending.admin@taqtics.co']),true)
+      await db.query('DELETE FROM public.profiles WHERE id=$1',[googleUser])
+      await db.query('UPDATE auth.users SET last_sign_in_at=now() WHERE id=$1',[googleUser])
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.profiles WHERE id=$1',[googleUser])),0)
+    })
+    await test('existing users cannot move their account to an outside email domain',async()=>{
+      await assert.rejects(db.query('UPDATE auth.users SET email=$1 WHERE id=$2',['member@gmail.com',ids.member]),/Access is restricted/)
+      assert.equal(await scalar('SELECT email FROM auth.users WHERE id=$1',[ids.member]),'member@taqtics.co')
+    })
     const createFields = {name:'Atomic client',owner_id:ids.member,kickoff_date:'2026-10-01',modules:[]}
     await as('visitor')
+    await test('only admins can list pending invitations',async()=>{
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.invitations')),0)
+      await as('member'); assert.equal(Number(await scalar('SELECT count(*) FROM public.invitations')),0)
+      await as('admin'); assert.ok(Number(await scalar('SELECT count(*) FROM public.invitations'))>0)
+      await as('visitor')
+    })
     await test('visitor cannot promote their own profile', async () => {
       const res=await db.query("UPDATE public.profiles SET role='admin' WHERE id=$1 RETURNING id",[ids.visitor]); assert.equal(res.rows.length,0)
       assert.equal(await scalar('SELECT role FROM public.profiles WHERE id=$1',[ids.visitor]),'visitor')
@@ -179,6 +204,33 @@ async function main() {
       assert.equal(first,second)
       assert.equal(await scalar('SELECT converted_client_id FROM public.trial_accounts WHERE id=$1',[trialId]),first)
       assert.equal(Number(await scalar('SELECT count(*) FROM public.plan_steps WHERE client_id=$1',[first])),10)
+    })
+    await test('only the trial owner or an admin can reassign a trial, and conversion fields stay RPC-only',async()=>{
+      const shared=await scalar("INSERT INTO public.trial_accounts(name,owner_id,created_by) VALUES ('Shared trial',$1,$1) RETURNING id",[ids.member])
+      await as('other')
+      await db.query("UPDATE public.trial_accounts SET sales_spoc='Shared edit' WHERE id=$1",[shared])
+      await assert.rejects(db.query('UPDATE public.trial_accounts SET owner_id=$1 WHERE id=$2',[ids.other,shared]),/trial owner or an admin/)
+      await assert.rejects(db.query('UPDATE public.trial_accounts SET created_by=$1 WHERE id=$2',[ids.other,shared]),/creator cannot be changed/)
+      await assert.rejects(db.query("UPDATE public.trial_accounts SET status='Converted' WHERE id=$1",[shared]),/Convert to implementation/)
+      await assert.rejects(db.query('UPDATE public.trial_accounts SET converted_client_id=$1 WHERE id=$2',[clientId,shared]),/Convert to implementation/)
+      await assert.rejects(db.query('UPDATE public.trial_accounts SET converted_client_id=NULL WHERE id=$1',[trialId]),/Convert to implementation/)
+      await as('member'); await db.query('UPDATE public.trial_accounts SET owner_id=$1 WHERE id=$2',[ids.other,shared])
+      await as('admin'); await db.query('UPDATE public.trial_accounts SET owner_id=$1 WHERE id=$2',[ids.member,shared])
+      assert.equal(await scalar('SELECT owner_id FROM public.trial_accounts WHERE id=$1',[shared]),ids.member)
+      assert.equal(await scalar('SELECT sales_spoc FROM public.trial_accounts WHERE id=$1',[shared]),'Shared edit')
+      await as('member')
+    })
+    await test('mention notifications use the real sender and record, and cannot link elsewhere',async()=>{
+      const own=await scalar('SELECT converted_client_id FROM public.trial_accounts WHERE id=$1',[trialId])
+      const mention=(link,{client=null,trial=null}={})=>db.query('INSERT INTO public.notifications(recipient_id,actor_id,actor_name,client_id,trial_account_id,client_name,link_path,preview) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',[ids.admin,ids.member,'Someone else',client,trial,'Fake title',link,'hello'])
+      await mention(`/clients/${own}?tab=notes#note-${own}`,{client:own})
+      await mention(`/trial/${trialId}#note-`,{trial:trialId})
+      for (const link of ['/\\evil.example/login', `/clients/${own}/../../evil`, `/clients/${clientId}?tab=notes`, 'https://evil.example']) await assert.rejects(mention(link,{client:own}),/must point/)
+      await assert.rejects(mention(`/trial/${trialId}#note-`),/exactly one/)
+      await as('admin')
+      const rows=(await db.query('SELECT actor_name,client_name FROM public.notifications WHERE actor_id=$1 ORDER BY link_path',[ids.member])).rows
+      assert.deepEqual(rows,[{actor_name:'member@taqtics.co',client_name:createFields.name},{actor_name:'member@taqtics.co',client_name:'Convert me'}])
+      await as('member')
     })
     const scopedFields = {
       ...createFields, name:'Scoped client', modules:['Wrong manual selection'],

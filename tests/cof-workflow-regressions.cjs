@@ -46,7 +46,7 @@ async function main(){
   const report=async(id,values=assessments(),outstanding='')=>scalar('SELECT public.publish_go_live_report($1,$2,$3::jsonb,$4)',[id,'Configured the signed scope.',JSON.stringify(values),outstanding])
   try{
     await db.exec(`CREATE ROLE authenticated;CREATE ROLE anon;CREATE SCHEMA auth;
-      CREATE TABLE auth.users(id uuid PRIMARY KEY,email text,raw_user_meta_data jsonb DEFAULT '{}',created_at timestamptz DEFAULT now(),last_sign_in_at timestamptz);
+      CREATE TABLE auth.users(id uuid PRIMARY KEY,email text,raw_user_meta_data jsonb DEFAULT '{}',raw_app_meta_data jsonb DEFAULT '{"provider":"google"}',email_confirmed_at timestamptz DEFAULT now(),created_at timestamptz DEFAULT now(),last_sign_in_at timestamptz);
       CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
       CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT jsonb_build_object('sub',auth.uid()) $$;
       GRANT USAGE ON SCHEMA auth TO authenticated,anon;

@@ -9,6 +9,8 @@ import type { CofImportResult, CofScope } from './cof-types'
 export const MAX_COF_BYTES = 8 * 1024 * 1024
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const MAX_TEXT = 500_000
+const MAX_ZIP_ENTRIES = 2_000
+const MAX_PAGE_ITEMS = 10_000
 
 function clean(value: string): string {
   return value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/\u00a0/g, ' ').trim()
@@ -18,14 +20,48 @@ function supplied(value: string): string {
   return /^(?:[—–\-�●\s]+|client to complete|to be completed by client|to be confirmed|\[.*\]|\{.*\})$/i.test(v) ? '' : v
 }
 
+// Finds <w:tag ...>...</w:tag> elements in one pass. Lazy regexes rescan to the
+// end of the document for every unclosed tag, so a crafted file could take minutes.
+function wordElements(xml: string, tags: string[]): { tag: string; inner: string }[] {
+  const open = new RegExp(`<w:(${tags.join('|')})\\b`, 'g')
+  // The first occurrence at or after a position, reused while it is still ahead.
+  const found = new Map<string, { from: number; at: number }>()
+  const find = (needle: string, from: number) => {
+    const cached = found.get(needle)
+    if (cached && from >= cached.from && (cached.at === -1 || from <= cached.at)) return cached.at
+    const at = xml.indexOf(needle, from)
+    found.set(needle, { from, at })
+    return at
+  }
+  const elements: { tag: string; inner: string }[] = []
+  for (let match = open.exec(xml); match; match = open.exec(xml)) {
+    const tag = match[1]
+    const tagEnd = find('>', open.lastIndex)
+    if (tagEnd === -1) break
+    if (xml[tagEnd - 1] === '/') {
+      elements.push({ tag, inner: '' })
+      open.lastIndex = tagEnd + 1
+      continue
+    }
+    const close = find(`</w:${tag}>`, tagEnd + 1)
+    if (close === -1) continue
+    elements.push({ tag, inner: xml.slice(tagEnd + 1, close) })
+    open.lastIndex = close + `</w:${tag}>`.length
+  }
+  return elements
+}
+
 function xmlText(xml: string): string {
-  return Array.from(xml.matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g), m => m[1]).join('')
+  return wordElements(xml, ['t']).map(element => element.inner).join('')
     .replace(/&#(x[0-9a-f]+|\d+);/gi, (_, n: string) => { const code = n[0].toLowerCase() === 'x' ? parseInt(n.slice(1), 16) : Number(n); return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '' })
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
 }
 
 function docxLines(data: Uint8Array): string[] {
+  let entries = 0
   const zip = unzipSync(data, { filter(entry) {
+    // A forged ZIP64 entry count otherwise makes unzip loop over billions of empty entries.
+    if (++entries > MAX_ZIP_ENTRIES) throw new Error('This Word document has too many parts to read. Export it as PDF and try again.')
     if (entry.name !== 'word/document.xml') return false
     if (entry.originalSize > 4_000_000) throw new Error('This Word document is too large to read. Export a smaller COF.')
     return true
@@ -35,11 +71,10 @@ function docxLines(data: Uint8Array): string[] {
   if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new Error('This Word document uses an unsupported format. Export it as PDF and try again.')
   const lines: string[] = []
   // Read document order and preserve table cells. We never render uploaded XML or HTML.
-  for (const match of xml.matchAll(/<w:tr\b[^>]*>[\s\S]*?<\/w:tr>|<w:p\b[^>]*>[\s\S]*?<\/w:p>/g)) {
-    const row = match[0]
-    if (row.startsWith('<w:tr')) {
-      lines.push(Array.from(row.matchAll(/<w:tc\b[^>]*>([\s\S]*?)<\/w:tc>/g), c => clean(Array.from(c[1].matchAll(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g), p => xmlText(p[0])).join(' '))).join('\t'))
-    } else lines.push(clean(xmlText(row)))
+  for (const element of wordElements(xml, ['tr', 'p'])) {
+    if (element.tag === 'tr') {
+      lines.push(wordElements(element.inner, ['tc']).map(cell => clean(wordElements(cell.inner, ['p']).map(p => xmlText(p.inner)).join(' '))).join('\t'))
+    } else lines.push(clean(xmlText(element.inner)))
   }
   return lines.filter(Boolean)
 }
@@ -55,6 +90,7 @@ async function pdfLines(data: Uint8Array): Promise<string[]> {
     for (let n = 1; n <= pdf.numPages; n++) {
       const page = await pdf.getPage(n)
       const content = await page.getTextContent()
+      if (content.items.length > MAX_PAGE_ITEMS) throw new Error('This PDF contains too much text. Upload only the COF and scope annexure.')
       const rows: { y: number; items: { x: number; width: number; text: string }[] }[] = []
       for (const item of content.items) {
         if (!('str' in item) || !item.str.trim()) continue
