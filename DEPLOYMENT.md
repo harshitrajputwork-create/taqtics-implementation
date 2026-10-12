@@ -1,16 +1,16 @@
 # Implementation deployment
 
-Updated 12 October 2026.
+Updated 12 October 2026. Moved from Singapore to Mumbai the same day.
 
 ## Resources
 
 - Account: sales@taqtics.co.
 - Supabase organization: taqtics-work's Org (Free).
-- Supabase project: Taqtics Implementation, `srxmvuzgyfyunjzzurpj`.
-- Supabase region: Singapore (`ap-southeast-1`).
+- Supabase project: Taqtics Implementation (Mumbai), `qojfocrslkqepkeiyewp`. The original Singapore project, `srxmvuzgyfyunjzzurpj`, is paused and due for deletion.
+- Supabase region: Mumbai (`ap-south-1`).
 - Vercel team: Taqtics (`taqtics`), existing Hobby plan.
 - Vercel project: `taqtics-implementation`.
-- Vercel functions region: Singapore (`sin1`).
+- Vercel functions region: Mumbai (`bom1`).
 - Live application URL: https://implementation.taqtics.in.
 - Alternate application URL: https://taqtics-implementation.vercel.app.
 - Private source repository: https://github.com/taqtics-work/taqtics-implementation, production branch `main`.
@@ -23,9 +23,9 @@ Vercel is connected to the private GitHub repository with the application at the
 
 ## Database
 
-All 25 migrations through `20261012070516_restrict_auth_trigger_execution.sql` have been applied. All 21 public tables have row-level security. The signed-COF, fee, dependency and report functions are installed. See [hosted verification](tests/hosted-verification-2026-10-12.md).
+All 26 migrations through `20261012140000_harden_auth_notifications_trials.sql` have been applied to the Mumbai project in filename order. All 21 public tables have row-level security. The seeded catalog matches the Singapore project: 229 use cases, 10 step templates and 37 configuration options. The Singapore project held no client, trial or note data, so none was copied. Its [hosted verification](tests/hosted-verification-2026-10-12.md) describes the earlier Singapore setup.
 
-Google sign-in was verified end to end for `ritik.sharma@taqtics.co`. The administrator invitation was accepted and the hosted profile has the `admin` role. No invitation email was sent. The hosted client count remains zero.
+The Mumbai project must have an admin invitation for `ritik.sharma@taqtics.co` before the first Google sign-in, so the new profile receives the `admin` role.
 
 ## Application configuration
 
@@ -39,7 +39,7 @@ Local development credentials and demo flags are excluded from deployment. The I
 
 Supabase's Site URL is `https://implementation.taqtics.in`. Its redirect allowlist contains the exact `/auth/callback` URLs for both the custom domain and alternate Vercel URL. Configure additional exact callback URLs before using other domains.
 
-Google's OAuth audience is Internal to `taqtics.co`. The dedicated web OAuth client uses `https://srxmvuzgyfyunjzzurpj.supabase.co/auth/v1/callback` as its only redirect URI. Its secret is configured in Supabase Auth, not application source or Vercel's public environment variables. Google provider is enabled with nonce checks retained. Login requests only basic identity (name, profile picture and email).
+Google's OAuth audience is Internal to `taqtics.co`. The dedicated web OAuth client uses `https://qojfocrslkqepkeiyewp.supabase.co/auth/v1/callback` as its redirect URI. Its secret is configured in Supabase Auth, not application source or Vercel's public environment variables. Google provider is enabled with nonce checks retained. Login requests only basic identity (name, profile picture and email).
 
 ## Verification
 
