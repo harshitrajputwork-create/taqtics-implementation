@@ -87,7 +87,7 @@ export default async function NewClientPage({
         configOptions={configOptions}
         prefill={prefill}
         fromTrial={fromTrial}
-        proposalUrl={process.env.NEXT_PUBLIC_PROPOSAL_APP_URL || 'https://sales.trytaqtics.com/'}
+        proposalUrl={process.env.NEXT_PUBLIC_PROPOSAL_APP_URL || 'https://proposal.taqtics.in/'}
       />
     </div>
   )

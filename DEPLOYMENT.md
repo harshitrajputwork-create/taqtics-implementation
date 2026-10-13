@@ -33,7 +33,7 @@ Vercel Production and Preview contain only these application variables:
 
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY` (public anonymous key, not service-role)
-- `NEXT_PUBLIC_PROPOSAL_APP_URL`
+- `NEXT_PUBLIC_PROPOSAL_APP_URL` (`https://proposal.taqtics.in/`)
 
 Local development credentials and demo flags are excluded from deployment. The Implementation application is the repository root; build from its source rather than uploading prebuilt local `.next` output. Production COF uploads are limited to 4 MB.
 
@@ -60,7 +60,7 @@ Legacy source, complete Git history, local data, Worker source/settings and the 
 - Direct Proposal popup import is pending a deployment permission fix on the existing, separate Proposal project (`ritiksharma-9793s-projects/taqtics-proposal`). Its production `IMPLEMENTATION_APP_ORIGINS` now contains `https://taqtics-implementation.vercel.app`; its other 16 variables were retained.
 - Before activating the Proposal handoff on the custom domain, add `https://implementation.taqtics.in` to Proposal's existing origin allowlist and deploy the pending handoff changes there.
 - The handoff package and production build passed locally, and upload exclusions now protect Proposal's local `tmp/` and credential files. Vercel blocked deployment `dpl_AqfxUn1pqbdFwLnZaihVLv65JCVf` before building because Git author `Ritik-Taqtics <Ritik-Taqtics@users.noreply.github.com>` lacks deployment permission. The current CLI owner is `ritiksharma-9793`.
-- `https://sales.trytaqtics.com` still serves its previous deployment; the popup handoff is not active. Resolve the actual account/Git author association using Vercel Account Settings > Login Connections, then redeploy. No author identity, repository visibility, membership or plan was changed to bypass the check. See [Vercel's troubleshooting guidance](https://vercel.com/docs/deployments/troubleshoot-project-collaboration).
+- The Proposal app address is now `https://proposal.taqtics.in`. The popup handoff stays inactive until that deployment includes the handoff changes and allows this app's origin. Resolve the actual account/Git author association using Vercel Account Settings > Login Connections, then redeploy. No author identity, repository visibility, membership or plan was changed to bypass the check. See [Vercel's troubleshooting guidance](https://vercel.com/docs/deployments/troubleshoot-project-collaboration).
 - Client-signed PDF/DOCX upload in Implementation works independently of the Proposal popup. No real signed-client workflow was created in production during deployment verification.
 
 No paid subscription was enabled. Vercel documents Hobby as personal/non-commercial; private access does not change the account's plan terms.
