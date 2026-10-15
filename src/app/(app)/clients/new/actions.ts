@@ -11,6 +11,7 @@ import { scopeWarnings, planScopeProblem } from '@/lib/cof-plan'
 import { validateAgreedScope, validateSignedCofAgreement } from '@/lib/cof-agreement'
 import { scopeLocationCount, ticketSizeFor } from '@/lib/ticket-size'
 import { timezoneVsIst } from '@/lib/timezones'
+import { storeSignedCof } from '@/lib/signed-cof'
 
 export async function createClientAction(formData: FormData): Promise<{ error?: string; id?: string }> {
   try {
@@ -53,6 +54,8 @@ export async function createClientAction(formData: FormData): Promise<{ error?: 
     const result = await supabase.rpc('create_implementation_with_cof_workflow', { client_fields: fields, from_trial: fromTrial, fallback_steps: PLAN_TEMPLATE })
     if (result.error?.code === 'PGRST202') throw new Error('Client creation needs the latest database migration. Ask an admin to update the database.')
     const id = requireSaved<string>(result, 'create the client')
+    // The client exists either way; if this fails, the client page offers to attach the file.
+    try { await storeSignedCof(supabase, id, imported.source, file) } catch (error) { console.error(error instanceof Error ? error.message : error) }
     revalidatePath('/dashboard')
     revalidatePath('/trial')
     if (fromTrial) revalidatePath(`/trial/${fromTrial}`)

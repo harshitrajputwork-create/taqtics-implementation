@@ -106,7 +106,13 @@ async function main() {
       CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
       CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT jsonb_build_object('sub',auth.uid()) $$;
       GRANT USAGE ON SCHEMA auth TO authenticated, anon;
-      ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO authenticated;`)
+      ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO authenticated;
+      CREATE SCHEMA storage;
+      CREATE TABLE storage.buckets(id text PRIMARY KEY, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+      CREATE TABLE storage.objects(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), bucket_id text REFERENCES storage.buckets(id), name text, UNIQUE(bucket_id, name));
+      ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+      GRANT USAGE ON SCHEMA storage TO authenticated, anon;
+      GRANT SELECT, INSERT, DELETE ON storage.objects TO authenticated;`)
     const migrations = fs.readdirSync(path.join(root,'supabase/migrations')).filter(n => n.endsWith('.sql')).sort()
     for(const file of migrations) {
       try { await db.exec(fs.readFileSync(path.join(root,'supabase/migrations',file),'utf8')) }
@@ -375,6 +381,22 @@ async function main() {
       assert.ok(id)
       const bad=structuredClone(input); bad.cof_scope.source.sha256='7'.repeat(64); bad.cof_scope.source.agreement.signerName=42
       await assert.rejects(scopedCreate(bad))
+    })
+    await test('signed COF files: private bucket, owner adds only the recorded file, members read, admins remove',async()=>{
+      await db.exec('RESET ROLE')
+      assert.equal(await scalar("SELECT public FROM storage.buckets WHERE id='signed-cofs'"),false)
+      const put=name=>db.query("INSERT INTO storage.objects(bucket_id,name) VALUES ('signed-cofs',$1)",[name])
+      const recorded=`${scopedId}/${'a'.repeat(64)}.docx`
+      await as('other'); await assert.rejects(put(recorded),/row-level security/)
+      await as('member')
+      for (const name of [`${scopedId}/${'b'.repeat(64)}.docx`, `${scopedId}/${'a'.repeat(64)}.html`, `${clientId}/${'a'.repeat(64)}.docx`, `not-a-uuid/${'a'.repeat(64)}.docx`, `${scopedId}/../${'a'.repeat(64)}.docx`]) await assert.rejects(put(name),/row-level security/,name)
+      await put(recorded)
+      await assert.rejects(put(recorded),/duplicate|unique/)
+      await as('other'); assert.equal(Number(await scalar("SELECT count(*) FROM storage.objects WHERE bucket_id='signed-cofs'")),1)
+      assert.equal((await db.query("DELETE FROM storage.objects WHERE bucket_id='signed-cofs' RETURNING id")).rows.length,0)
+      await as('visitor'); assert.equal(Number(await scalar("SELECT count(*) FROM storage.objects WHERE bucket_id='signed-cofs'")),0)
+      await as('admin'); assert.equal((await db.query("DELETE FROM storage.objects WHERE bucket_id='signed-cofs' RETURNING id")).rows.length,1)
+      await as('member')
     })
     await test('older COF RPC cannot bypass the signed agreement requirement',async()=>{
       const input=structuredClone(scopedFields); input.cof_scope.source.sha256='8'.repeat(64); delete input.cof_scope.source.agreement

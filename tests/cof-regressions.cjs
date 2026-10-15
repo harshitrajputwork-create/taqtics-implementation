@@ -257,16 +257,17 @@ async function main() {
     const result = await action.createClientAction(new FormData()); assert.match(result.error, /Review the COF/)
   })
   function actionHarness(response = { data:'created-client', error:null }) {
-    const calls = [], revalidated = []
+    const calls = [], revalidated = [], uploads = []
     const mutationHelpers = loadTs('src/lib/mutations.ts', { '@/lib/supabase/server': {} })
     const action = loadTs('src/app/(app)/clients/new/actions.ts', {
       'next/cache': { revalidatePath(value) { revalidated.push(value) } },
       '@/lib/mutations': { ...mutationHelpers, requireMutation: async () => ({
-        supabase: { async rpc(name, args) { calls.push({name, args}); return response } },
+        supabase: { async rpc(name, args) { calls.push({name, args}); return response },
+          storage: { from(bucket) { return { async upload(path, body, options) { uploads.push({ bucket, path, type: options.contentType, size: body.size }); return { error: null } } } } } },
         user:{id:'member'}, role:'member',
       }) },
     })
-    return { action, calls, revalidated }
+    return { action, calls, revalidated, uploads }
   }
   function reviewedForm(file = fixtureDocx()) {
     const data = new FormData()
@@ -286,8 +287,9 @@ async function main() {
     return data
   }
   await test('creation reparses actual file bytes and sends reviewed fields with server provenance to the COF RPC', async () => {
-    const file=fixtureDocx(), data=reviewedForm(file), {action,calls,revalidated}=actionHarness()
+    const file=fixtureDocx(), data=reviewedForm(file), {action,calls,revalidated,uploads}=actionHarness()
     assert.deepEqual(await action.createClientAction(data),{id:'created-client'})
+    assert.deepEqual(uploads,[{bucket:'signed-cofs',path:`created-client/${calls[0].args.client_fields.cof_scope.source.sha256}.docx`,type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',size:file.size}])
     assert.equal(calls.length,1); assert.equal(calls[0].name,'create_implementation_with_cof_workflow')
     const {client_fields:fields,from_trial:trial}=calls[0].args
     assert.equal(trial,'trial-account'); assert.equal(fields.country,'Qatar')

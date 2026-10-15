@@ -8,6 +8,7 @@ import { requiredText, dateOnly, normalizedDayRange, httpUrl } from '@/lib/valid
 import { todayIso } from '@/lib/utils'
 import { locationCount, scopeLocationCount, ticketSizeFor } from '@/lib/ticket-size'
 import { timezoneVsIst } from '@/lib/timezones'
+import { SIGNED_COF_BUCKET } from '@/lib/signed-cof'
 import type { ClientStatus, StepStatus, DeviationCause } from '@/lib/types'
 
 async function clientSession(clientId: string) {
@@ -138,6 +139,12 @@ export async function deleteClientAction(clientId: string): Promise<{ error?: st
   try {
     const { supabase } = await requireMutation('admin')
     requireSaved(await supabase.from('clients').delete().eq('id', clientId).select('id').single(), 'delete the client')
+    // The client is gone; its stored signed COF goes with it.
+    const { data: files } = await supabase.storage.from(SIGNED_COF_BUCKET).list(clientId)
+    if (files?.length) {
+      const { error } = await supabase.storage.from(SIGNED_COF_BUCKET).remove(files.map(file => `${clientId}/${file.name}`))
+      if (error) console.error('Signed COF file could not be removed:', error.message)
+    }
   } catch (error) { return actionError(error) }
   revalidatePath('/dashboard')
   redirect('/dashboard')

@@ -1,10 +1,12 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { requireMutation, requireClientOwner, requireSaved } from '@/lib/mutations'
+import { requireMutation, requireClientOwner, requireSaved, actionError } from '@/lib/mutations'
 import { dateOnly, requiredText } from '@/lib/validation'
 import { validateReportDeliveries } from '@/lib/cof-workflow'
 import type { ClientScopeRecord } from '@/lib/cof-types'
+import { validateCofUploadSize } from '@/lib/cof-upload'
+import { sha256Hex, storeSignedCof } from '@/lib/signed-cof'
 
 async function sessionFor(clientId: string) {
   const session = await requireMutation()
@@ -64,4 +66,21 @@ export async function publishGoLiveReportAction(clientId: string, formData: Form
   })
   checkResult(result)
   refresh(clientId)
+}
+
+/** Stores the signed COF for a client created before files were kept, or whose upload failed. */
+export async function attachSignedCofAction(clientId: string, formData: FormData): Promise<{ error?: string }> {
+  try {
+    const { supabase } = await sessionFor(clientId)
+    const file = formData.get('signed_cof')
+    if (!(file instanceof File) || !file.size) throw new Error('Choose the signed COF file.')
+    validateCofUploadSize(file)
+    const { data, error } = await supabase.from('client_scope').select('source').eq('client_id', clientId).maybeSingle()
+    if (error || !data) throw new Error('This client has no COF scope to match the file against.')
+    const source = (data as Pick<ClientScopeRecord, 'source'>).source
+    if (await sha256Hex(file) !== source.sha256) throw new Error(`This is not the COF this client was created from (${source.fileName}). Choose that exact file.`)
+    await storeSignedCof(supabase, clientId, source, file)
+    revalidatePath(`/clients/${clientId}`)
+    return {}
+  } catch (error) { return actionError(error) }
 }

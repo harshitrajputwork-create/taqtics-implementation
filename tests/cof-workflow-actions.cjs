@@ -3,10 +3,11 @@ const { loadTs } = require('./cof-regressions.cjs')
 const sample = loadTs('src/lib/cof-workflow-demo.ts').getMockCofWorkflow('demo-cof-workflow')
 const scopeRecord = { source: { ...sample.source, agreement: { status: 'signed' } }, scope: sample.scope }
 function harness({ error = null, denied = false } = {}) {
-  const calls = [], refreshed = []
+  const calls = [], refreshed = [], uploads = []
   const supabase = {
-    from() { return { select() { return this }, eq() { return this }, async single() { return { data: scopeRecord, error: null } } } },
+    from() { return { select() { return this }, eq() { return this }, async single() { return { data: scopeRecord, error: null } }, async maybeSingle() { return { data: scopeRecord, error: null } } } },
     async rpc(name, args) { calls.push({ name, args }); return { data: null, error } },
+    storage: { from(bucket) { return { async upload(path, body, options) { uploads.push({ bucket, path, type: options.contentType, upsert: options.upsert, size: body.size }); return { error: null } } } } },
   }
   const action = loadTs('src/app/(app)/clients/[id]/workflow-actions.ts', {
     'next/cache': { revalidatePath(value) { refreshed.push(value) } },
@@ -14,14 +15,28 @@ function harness({ error = null, denied = false } = {}) {
       requireMutation: async () => ({ supabase, user: { id: 'owner' }, role: 'member' }),
       requireClientOwner: async () => { if (denied) throw new Error('Only the client owner or an admin can make this change.') },
       requireSaved: ({ data }) => data,
+      actionError: (error) => ({ error: error.message }),
     },
   })
-  return { action, calls, refreshed }
+  return { action, calls, refreshed, uploads }
 }
 function form(values) { const result = new FormData(); for (const [key, value] of Object.entries(values)) result.set(key, value); return result }
 async function main() {
   let count = 0
   async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`) }
+  await test('attaching a signed COF stores only the exact file the client was created from', async () => {
+    const { createHash } = require('node:crypto')
+    const bytes = Buffer.from('%PDF-1.7 signed copy')
+    scopeRecord.source = { ...scopeRecord.source, fileName: 'signed.pdf', mimeType: 'application/pdf', sha256: createHash('sha256').update(bytes).digest('hex') }
+    const h = harness()
+    const other = new File([Buffer.from('%PDF-1.7 a different file')], 'signed.pdf', { type: 'application/pdf' })
+    assert.match((await h.action.attachSignedCofAction('client', form({ signed_cof: other }))).error, /not the COF this client was created from/)
+    assert.equal(h.uploads.length, 0)
+    assert.deepEqual(await h.action.attachSignedCofAction('client', form({ signed_cof: new File([bytes], 'renamed.pdf', { type: 'application/pdf' }) })), {})
+    assert.deepEqual(h.uploads, [{ bucket: 'signed-cofs', path: `client/${scopeRecord.source.sha256}.pdf`, type: 'application/pdf', upsert: false, size: bytes.length }])
+    const denied = harness({ denied: true })
+    assert.match((await denied.action.attachSignedCofAction('client', form({ signed_cof: new File([bytes], 'signed.pdf') }))).error, /client owner/)
+  })
   await test('fee action requires explicit receipt confirmation and passes only server-owned RPC fields', async () => {
     const h = harness(), data = form({ fee_received_on: '2026-10-01', fee_reference: 'Receipt 12', fee_confirmed: 'false', fee_recorded_by: 'forged' })
     await assert.rejects(h.action.recordFeeAction('client', data), /Confirm the fee/)

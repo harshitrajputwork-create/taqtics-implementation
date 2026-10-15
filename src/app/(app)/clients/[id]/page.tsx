@@ -24,6 +24,7 @@ import { formatDate, effectiveStatus, getInitials } from '@/lib/utils'
 import { ArrowLeft, MapPin, Boxes, ExternalLink, Globe2, UserRound, CalendarDays, Milestone } from 'lucide-react'
 import { scopeLocationCount } from '@/lib/ticket-size'
 import { timezoneVsIst } from '@/lib/timezones'
+import { SIGNED_COF_BUCKET } from '@/lib/signed-cof'
 import { PlanIcon, GrowthIcon, ActivityIcon, NotesIcon, ClientUpdateIcon, JourneyReportIcon, HandoverIcon, CompleteIcon } from '@/components/icons'
 import type { Client, PlanStep, DeviationLogEntry, RolloutConfirmation, Profile, UseCase, ClientUseCase, ActivityEntry, ConfigOption, ClientSpoc, ClientNoteEntry } from '@/lib/types'
 import {
@@ -61,6 +62,7 @@ export default async function ClientDetailPage({
   let delivery: DeliveryRecord | null = null
   let dependencies: ClientDependency[] = []
   let goLiveReport: GoLiveReport | null = null
+  let signedCofStored = false
 
   if (IS_DEV_BYPASS) {
     const workflow = getMockCofWorkflow(id)
@@ -143,6 +145,11 @@ export default async function ClientDetailPage({
       throw new Error('Could not load the COF scope. Please try again.')
     }
     clientScope = scopeRecord as ClientScopeRecord | null
+    if (clientScope?.source.sha256) {
+      // A failed lookup only hides the viewer; the page still loads.
+      const { data: stored } = await supabase.storage.from(SIGNED_COF_BUCKET).list(id, { search: clientScope.source.sha256, limit: 1 })
+      signedCofStored = !!stored?.length
+    }
     if (clientScope) {
       const [deliveryResult, dependencyResult, reportResult] = await Promise.all([
         supabase.from('client_delivery').select('*').eq('client_id', id).maybeSingle(),
@@ -353,7 +360,7 @@ export default async function ClientDetailPage({
         <div className="flex flex-col xl:flex-row gap-6 xl:items-start">
           {/* Left: Plan timeline — fills all remaining space */}
           <div className="flex-1 min-w-0 space-y-8">
-            {signedScope && <ClientScope record={signedScope} canEdit={canEdit} />}
+            {signedScope && <ClientScope record={signedScope} canEdit={canEdit} fileStored={signedCofStored} />}
             {signedScope && <DeliveryWorkflow clientId={id} scope={signedScope.scope} delivery={delivery} dependencies={dependencies} report={goLiveReport} openTasks={typedSteps.filter(step => step.status !== 'done' && !step.scope_item_ids?.some(ref => ref === 'go-live-report' || ref === 'handover')).length} canEdit={canEdit} preview={IS_DEV_BYPASS} />}
             <PlanTimeline
               steps={typedSteps}

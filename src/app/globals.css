@@ -272,3 +272,5 @@ svg.lucide { stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; fle
 .ui-day-range-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:2px; }
 .ui-day-range-grid .ui-calendar-day[data-range] { background:#eff5ff; color:#1d4ed8; border-radius:0; }
 .ui-day-range-grid .ui-calendar-day[data-edge] { background:#2563eb; color:#fff; font-weight:600; border-radius:8px; }
+.signed-cof-viewer { width:min(1100px,calc(100% - 32px)); height:calc(100dvh - 48px); max-height:none; overflow:hidden; }
+.signed-cof-viewer[open] { display:flex; flex-direction:column; }

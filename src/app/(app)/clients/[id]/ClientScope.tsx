@@ -2,8 +2,10 @@ import { ExternalLink, FileCheck2 } from 'lucide-react'
 import type { ClientScopeRecord } from '@/lib/cof-types'
 import { SCOPE_GROUPS, itemAgreed } from '@/lib/cof-plan'
 import { formatDate } from '@/lib/utils'
+import { signedCofExtension } from '@/lib/signed-cof'
+import SignedCofFile from './SignedCofFile'
 
-export default function ClientScope({ record, canEdit = false }: { record: ClientScopeRecord; canEdit?: boolean }) {
+export default function ClientScope({ record, canEdit = false, fileStored = false }: { record: ClientScopeRecord; canEdit?: boolean; fileStored?: boolean }) {
   const { source, scope, warnings } = record
   const included = scope.items.filter(item => item.included)
   const agreement = source.agreement?.status === 'signed' ? source.agreement : undefined
@@ -52,6 +54,7 @@ export default function ClientScope({ record, canEdit = false }: { record: Clien
         <div className="mt-4 space-y-1 text-sm text-gray-600">
           <p className="break-words">{agreement.signerName && agreement.signedOn ? <>Client signatory: {agreement.signerName} · Signed {formatDate(agreement.signedOn)}</> : <>Signed COF: {source.fileName}</>}</p>
           <p className="text-xs text-gray-500">Confirmed as the client-signed copy on {formatDate(agreement.confirmedAt)}. Refer to the signed COF for the agreement.</p>
+          {source.kind === 'upload' && source.sha256 && <div className="pt-2"><SignedCofFile clientId={record.client_id} fileName={source.fileName} isPdf={signedCofExtension(source) === 'pdf'} stored={fileStored} canEdit={canEdit} /></div>}
           {signedDocumentUrl && (
             <a href={signedDocumentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 rounded text-sm font-medium text-blue-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600">
               Open signed COF <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span>
