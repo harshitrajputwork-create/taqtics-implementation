@@ -7,7 +7,7 @@ import { PLAN_TEMPLATE } from '@/lib/plan-template'
 import { parseCofFile } from '@/lib/cof-parser'
 import { validateCofUploadSize } from '@/lib/cof-upload'
 import { validateScope, validateScopePlan } from '@/lib/cof-validation'
-import { scopeWarnings, buildScopePlan } from '@/lib/cof-plan'
+import { scopeWarnings, planScopeProblem } from '@/lib/cof-plan'
 import { validateAgreedScope, validateSignedCofAgreement } from '@/lib/cof-agreement'
 import { scopeLocationCount, ticketSizeFor } from '@/lib/ticket-size'
 import { timezoneVsIst } from '@/lib/timezones'
@@ -26,10 +26,8 @@ export async function createClientAction(formData: FormData): Promise<{ error?: 
     reviewedScope.conditions = imported.scope.conditions
     const plan = validateScopePlan(JSON.parse(requiredText(formData.get('cof_plan'), 'Implementation plan', 500_000)))
     validateAgreedScope(reviewedScope)
-    const requiredPlan = buildScopePlan(reviewedScope)
-    if (plan.length !== requiredPlan.length || plan.some((step, index) => JSON.stringify(step.scope_item_ids) !== JSON.stringify(requiredPlan[index].scope_item_ids))) {
-      throw new Error('Rebuild the plan from the signed scope. Every in-scope row keeps its task.')
-    }
+    const planProblem = planScopeProblem(plan, reviewedScope)
+    if (planProblem) throw new Error(planProblem)
     if (plan.some(step => (dayRange(step.ideated_day_range)?.endDay || 0) > reviewedScope.implementationDays!)) throw new Error('Keep all tasks within the onboarding period.')
     const ownerId = String(formData.get('owner_id') || user.id)
     if (role !== 'admin' && ownerId !== user.id) throw new Error('Only admins can assign a client to another member.')

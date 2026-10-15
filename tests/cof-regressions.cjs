@@ -368,9 +368,20 @@ async function main() {
     ]) {
       const data = reviewedForm(); data.set('cof_plan', JSON.stringify(corrupt(JSON.parse(data.get('cof_plan')))))
       const { action, calls } = actionHarness()
-      assert.match((await action.createClientAction(data)).error, /Every in-scope row keeps its task/)
+      assert.match((await action.createClientAction(data)).error, /Keep a task for every in-scope row|Task links to the scope cannot be changed/)
       assert.equal(calls.length, 0)
     }
+  })
+  await test('the reviewed plan can drop optional tasks and add internal ones', async () => {
+    const data = reviewedForm()
+    const plan = JSON.parse(data.get('cof_plan')).filter(step => !step.scope_item_ids.includes('validation'))
+    plan.push({ step_name: 'Internal dry run', description: '', ideated_day_range: 'D4–D6', step_order: plan.length + 1, scope_item_ids: [] })
+    data.set('cof_plan', JSON.stringify(plan))
+    const { action, calls } = actionHarness()
+    assert.deepEqual(await action.createClientAction(data), { id: 'created-client' })
+    const saved = calls[0].args.client_fields.scoped_steps
+    assert.equal(saved.at(-1).step_name, 'Internal dry run')
+    assert(!saved.some(step => step.scope_item_ids.includes('validation')))
   })
   await test('plan dates cannot extend beyond the onboarding period', async () => {
     const data = reviewedForm(), plan = JSON.parse(data.get('cof_plan'))

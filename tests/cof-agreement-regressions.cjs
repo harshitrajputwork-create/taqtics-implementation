@@ -60,6 +60,18 @@ test('the plan always has one training task and no warnings for a complete scope
   assert.equal(plan.filter(step=>step.scope_item_ids.includes('training')).length,1)
   assert.deepEqual(scopeWarnings(scope()),[])
 })
+test('plans may add tasks and drop optional ones, but keep every required task and its scope links',()=>{
+  const { planScopeProblem, isRemovableStep } = loadTs('src/lib/cof-plan.ts')
+  const data=scope(), plan=buildScopePlan(data)
+  assert.equal(planScopeProblem(plan,data),null)
+  const optional=plan.filter(step=>isRemovableStep(step,data)).map(step=>step.scope_item_ids.join())
+  assert.deepEqual(optional,['validation','rollout'])
+  const edited=[...plan.filter(step=>isRemovableStep(step,data)===false),{step_name:'Extra internal review',description:'',ideated_day_range:'D3–D9',step_order:99,scope_item_ids:[]}]
+  assert.equal(planScopeProblem(edited,data),null)
+  for (const ref of ['kickoff','training','handover','item:tasks-and-checklists']) assert.match(planScopeProblem(plan.filter(step=>!step.scope_item_ids.includes(ref)),data),/Keep a task/,ref)
+  assert.match(planScopeProblem([...plan,plan[0]],data),/cannot be changed/)
+  assert.match(planScopeProblem(plan.map((step,i)=>i===0?{...step,scope_item_ids:['item:operational-audit']}:step),data),/cannot be changed/)
+})
 test('missing or changed onboarding clauses block signoff',()=>{
   const data=scope();data.conditions=parseCofConditions('');assert.throws(()=>validateAgreedScope(data),/Creation is blocked/)
 })

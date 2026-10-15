@@ -68,3 +68,34 @@ export function buildScopePlan(scope: CofScope): CofPlanStep[] {
   add('Hand over', 'Hand the account to the account manager once the Go-Live Report is saved.', total, total, ['handover'])
   return steps
 }
+
+// The database requires a task for each of these and for every in-scope row.
+export const REQUIRED_PLAN_REFS = ['kickoff', 'client-inputs', 'training', 'go-live-report', 'handover']
+
+export function requiredPlanRefs(scope: CofScope): Set<string> {
+  return new Set([...scope.items.filter(item => item.included).map(item => `item:${item.id}`), ...REQUIRED_PLAN_REFS])
+}
+
+/** Steps added by hand, and generated steps nothing depends on, can be removed. */
+export function isRemovableStep(step: CofPlanStep, scope: CofScope): boolean {
+  const required = requiredPlanRefs(scope)
+  return !step.scope_item_ids.some(ref => required.has(ref))
+}
+
+/**
+ * Generated steps keep their scope links unchanged and appear at most once;
+ * added steps carry none. Returns why the plan is unacceptable, or null.
+ */
+export function planScopeProblem(plan: CofPlanStep[], scope: CofScope): string | null {
+  const generated = new Set(buildScopePlan(scope).filter(step => step.scope_item_ids.length).map(step => JSON.stringify(step.scope_item_ids)))
+  const used = new Set<string>()
+  for (const step of plan) {
+    if (!step.scope_item_ids.length) continue
+    const key = JSON.stringify(step.scope_item_ids)
+    if (!generated.has(key) || used.has(key)) return 'Rebuild the plan from the signed scope. Task links to the scope cannot be changed.'
+    used.add(key)
+  }
+  const present = new Set(plan.flatMap(step => step.scope_item_ids))
+  if ([...requiredPlanRefs(scope)].some(ref => !present.has(ref))) return 'Keep a task for every in-scope row, and for kickoff, client inputs, training, the Go-Live Report and handover.'
+  return null
+}

@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { ArrowLeft, ArrowRight, Check, FileCheck2 } from 'lucide-react'
 import { createClientAction } from './actions'
 import { actionErrorMessage } from '@/lib/action-error'
-import { buildScopePlan, scopeWarnings } from '@/lib/cof-plan'
+import { buildScopePlan, planScopeProblem, scopeWarnings } from '@/lib/cof-plan'
 import { validateAgreedScope } from '@/lib/cof-agreement'
 import { COF_UPLOAD_SIZE_ERROR, validateCofUploadSize } from '@/lib/cof-upload'
 import type { CofImportResult, CofPlanStep, CofScope } from '@/lib/cof-types'
@@ -149,7 +149,9 @@ export default function ClientCreateForm({ userId, isAdmin, members, configOptio
       try { validateCofUploadSize(file) } catch { showValidationError(COF_UPLOAD_SIZE_ERROR); return }
       if (origin !== 'upload' || !signedConfirmed) { showValidationError('Upload the client-signed COF and confirm its signing details before creating the client.'); return }
       if (!scope.items.some((item) => item.included)) { showValidationError('Mark at least one row In scope before creating the client.'); return }
-      if (!plan.length || plan.length > 100 || plan.some((step) => !step.step_name.trim() || !parsePlanDayRange(step.ideated_day_range))) { showValidationError('Check the plan: add 1–100 named steps and a valid day range for every step.'); return }
+      if (!plan.length || plan.length > 100 || plan.some((step) => !step.step_name.trim() || (parsePlanDayRange(step.ideated_day_range)?.endDay ?? Infinity) > (scope.implementationDays || 30))) { showValidationError('Check the plan: every step needs a name and days within the onboarding period.'); return }
+      const planProblem = planScopeProblem(plan, scope)
+      if (planProblem) { showValidationError(planProblem); return }
       const data = new FormData(event.currentTarget)
       data.set('cof_file', file)
       data.set('cof_origin', origin)
@@ -181,7 +183,7 @@ export default function ClientCreateForm({ userId, isAdmin, members, configOptio
             <input type="hidden" name="cof_reviewed" value={reviewed ? 'true' : 'false'} />
             {imported && <SignedCofConfirmation key={imported.source.sha256} origin={origin} confirmed={signedConfirmed} onConfirm={(value) => { setSignedConfirmed(value); setReviewed(false) }} onReplace={() => goTo(1)} />}
             <ClientDetailsFields cofBased locations={scope ? scopeLocationCount(scope) : null} details={details} onDetailsChange={changeDetails} userId={userId} isAdmin={isAdmin} members={members} configOptions={configOptions} />
-            <CofPlanReview steps={plan} edited={planEdited} onChange={(steps) => { setPlan(steps.map((step, index) => ({ ...step, step_order: index + 1 }))); setPlanEdited(true); setReviewed(false) }} onRegenerate={() => { if (scope && window.confirm('Replace your step edits with a fresh plan from the reviewed scope?')) { setPlan(buildScopePlan(scope)); setPlanEdited(false); setReviewed(false) } }} />
+            {scope && <CofPlanReview steps={plan} scope={scope} edited={planEdited} onChange={(steps) => { setPlan(steps.map((step, index) => ({ ...step, step_order: index + 1 }))); setPlanEdited(true); setReviewed(false) }} onRegenerate={() => { if (scope && window.confirm('Replace your step edits with a fresh plan from the reviewed scope?')) { setPlan(buildScopePlan(scope)); setPlanEdited(false); setReviewed(false) } }} />}
             <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 space-y-3">
               {warnings.length > 0 && <details><summary className="cursor-pointer text-sm font-medium text-amber-800">{warnings.length} scope {warnings.length === 1 ? 'item needs' : 'items need'} confirmation</summary><ul className="mt-2 list-disc pl-5 space-y-1 text-sm text-gray-600">{warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></details>}
               <label className="flex items-start gap-3 text-sm text-gray-800 cursor-pointer"><input type="checkbox" name="cof-review-confirmation" checked={reviewed} onChange={(event) => setReviewed(event.target.checked)} className="mt-0.5 w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 shrink-0" /><span>The scope rows, quantities and onboarding period match the signed COF. I have checked the client details and plan.</span></label>

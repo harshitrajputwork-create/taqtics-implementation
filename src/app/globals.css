@@ -267,3 +267,8 @@ svg.lucide { stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; fle
 .ui-calendar-foot button:hover:not(:disabled) { background:#eff5ff; }
 .ui-calendar-foot button:disabled { color:#a3afc0; cursor:not-allowed; }
 .ui-calendar-foot button:only-child { margin-left:auto; margin-right:auto; }
+.ui-day-range .ui-calendar-title { text-align:left; }
+.ui-day-range-hint { margin:2px 0 10px; font-size:11px; color:#8190a6; }
+.ui-day-range-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:2px; }
+.ui-day-range-grid .ui-calendar-day[data-range] { background:#eff5ff; color:#1d4ed8; border-radius:0; }
+.ui-day-range-grid .ui-calendar-day[data-edge] { background:#2563eb; color:#fff; font-weight:600; border-radius:8px; }

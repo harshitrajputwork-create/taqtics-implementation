@@ -14,6 +14,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Weekly offs have been removed from client details.',
       'New dropdowns and date pickers across the workspace; long lists such as Country can be searched.',
       'Country lists every country A to Z instead of a short editable list.',
+      'New client plan: add your own steps, delete optional ones, and pick the days for each step on a Day 1–N picker.',
     ],
   },
   {
