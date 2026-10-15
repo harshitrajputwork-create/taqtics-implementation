@@ -28,5 +28,5 @@ type StorageClient = { storage: { from(bucket: string): { upload(path: string, b
 /** Stores the signed file under the client's folder. The caller has already checked its SHA-256. */
 export async function storeSignedCof(supabase: StorageClient, clientId: string, source: Pick<CofSource, 'sha256' | 'mimeType' | 'fileName'>, file: Blob): Promise<void> {
   const { error } = await supabase.storage.from(SIGNED_COF_BUCKET).upload(signedCofPath(clientId, source), file, { contentType: SIGNED_COF_CONTENT_TYPES[signedCofExtension(source)], upsert: false })
-  if (error && !/already exists|duplicate/i.test(error.message)) throw new Error(`Could not store the signed COF. ${error.message}`)
+  if (error && !/already exists|duplicate/i.test(error.message)) { console.error(error.message); throw new Error('Could not store the signed COF. Try again.') }
 }

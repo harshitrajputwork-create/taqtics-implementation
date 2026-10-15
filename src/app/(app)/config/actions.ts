@@ -1,12 +1,11 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { requireMutation, requireSaved } from '@/lib/mutations'
+import { requireMutation, requireSaved, databaseErrorDetail } from '@/lib/mutations'
 import { requiredText, normalizedDayRange } from '@/lib/validation'
 
 function refreshConfig() {
   revalidatePath('/settings')
-  revalidatePath('/trial/settings')
   revalidatePath('/clients/new')
   revalidatePath('/clients/[id]', 'page')
   revalidatePath('/trial')
@@ -37,7 +36,7 @@ export async function reorderTemplateStepsAction(ids: string[]) {
   const { supabase } = await requireMutation('admin')
   if (new Set(ids).size !== ids.length) throw new Error('Each plan step must appear once.')
   const { error } = await supabase.rpc('reorder_plan_templates', { ordered_ids: ids })
-  if (error) throw new Error(error.code === 'PGRST202' ? 'Reordering needs the latest database migration. Ask an admin to update the database.' : `Could not reorder the plan. ${error.message}`)
+  if (error) throw new Error(error.code === 'PGRST202' ? 'Reordering needs the latest database migration. The database is out of date. Apply the latest migration.' : `Could not reorder the plan. ${databaseErrorDetail(error)}`)
   refreshConfig()
 }
 

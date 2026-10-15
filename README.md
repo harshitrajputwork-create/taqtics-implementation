@@ -100,5 +100,3 @@ npm run build
 ```
 
 The regression suite runs an in-memory PostgreSQL database and never connects to a Supabase project. It checks all migrations, access rules, private notes, failed writes, conversion rollback, dates and URL handling.
-
-[Review findings and verification](REVIEW-FIXES.md) lists the fixes and remaining live-environment checks.

@@ -1,6 +1,7 @@
 import type { PlanStep } from './types'
 import { getImplementationEnd, type ClientDependency, type DeliveryRecord, type GoLiveReport } from './cof-workflow'
 import { dayRange } from './validation'
+import { formatDate } from './utils'
 
 export interface ClientAction {
   key: string
@@ -45,7 +46,7 @@ export function clientActions({ steps, kickoff, isHandedOver, signed, today }: {
   if (signed && !feeOn) actions.push({ key: 'fee', label: 'Record the fee receipt', detail: 'Day 1 is the receipt date. Tasks stay locked until it is recorded.', href: '#fee-receipt', urgent: true })
 
   const reportDue = !!signed && !!feeOn && !signed.report && (open.length === 0 || (!!end && today >= end))
-  if (reportDue) actions.push({ key: 'report', label: 'Save the Go-Live Report', detail: open.length ? `The onboarding period ended on ${end}. Record what was configured and what is outstanding.` : 'Every task is done. Record what was configured.', href: '#go-live-report', urgent: true })
+  if (reportDue) actions.push({ key: 'report', label: 'Save the Go-Live Report', detail: open.length ? `The onboarding period ended on ${formatDate(end)}. Record what was configured and what is outstanding.` : 'Every task is done. Record what was configured.', href: '#go-live-report', urgent: true })
   if (signed?.report) actions.push({ key: 'handover', label: 'Hand over to the account manager', detail: 'The Go-Live Report is saved. Choose the KAM to close onboarding.', href: '#journey', urgent: false })
 
   if (feeOn && !signed?.report) {

@@ -10,16 +10,16 @@ import DateInput from '@/components/ui/DateInput'
 import { INDUSTRIES } from '@/lib/industries'
 import { TICKET_SIZE_COLOR, TICKET_SIZE_RULE, locationCount, ticketSizeFor } from '@/lib/ticket-size'
 import { timezoneVsIst } from '@/lib/timezones'
+import { formatDate } from '@/lib/utils'
 import type { Client, Profile, ConfigOption } from '@/lib/types'
 
 export function TicketSizeBadge({ size }: { size: string | null }) {
   if (!size) return null
-  const label = size === 'XL' ? 'Enterprise' : size
-  const color = TICKET_SIZE_COLOR[label]
+  const color = TICKET_SIZE_COLOR[size]
   if (!color) return <span className="text-sm text-gray-600">{size}</span>
   return (
     <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${color}`}>
-      {label}
+      {size}
     </span>
   )
 }
@@ -256,7 +256,7 @@ export default function ClientMetaEditor({ client, members, configOptions, canEd
                   </Select>
                 </Field>
                 <Field label="Kickoff date">
-                  {signedScope ? <p className="text-sm text-gray-600 py-2">{kickoff || 'Awaiting fee receipt'} · set from the recorded fee receipt.</p> : <DateInput value={kickoff} onChange={(e) => setKickoff(e.target.value)} className={inputCls} />}
+                  {signedScope ? <p className="text-sm text-gray-600 py-2">{kickoff ? formatDate(kickoff) : 'Awaiting fee receipt'} · set from the recorded fee receipt.</p> : <DateInput value={kickoff} onChange={(e) => setKickoff(e.target.value)} className={inputCls} />}
                 </Field>
               </div>
 

@@ -55,7 +55,7 @@ export default function CofPlanReview({ steps, scope, onChange, onRegenerate, ed
               <div className="col-start-2 row-start-1 sm:col-start-auto sm:row-start-auto flex h-[38px] items-center">
                 {removable
                   ? <button type="button" onClick={() => remove(index)} aria-label={`Delete step ${index + 1}${step.step_name ? `: ${step.step_name}` : ''}`} title="Delete step" className="rounded-lg p-2 text-gray-400 hover:bg-red-50 hover:text-red-600"><Trash2 className="w-4 h-4" /></button>
-                  : <span className="p-2 text-gray-300" title="Required by the signed COF, so it cannot be deleted"><Lock className="w-4 h-4" aria-hidden="true" /><span className="sr-only">Required step</span></span>}
+                  : <span className="p-2 text-gray-300" title="Required step"><Lock className="w-4 h-4" aria-hidden="true" /><span className="sr-only">Required step</span></span>}
               </div>
             </div>
             {(!range || range.endDay > total) && <p className="mt-2 text-xs text-red-600">Choose days within the {total}-day onboarding period.</p>}

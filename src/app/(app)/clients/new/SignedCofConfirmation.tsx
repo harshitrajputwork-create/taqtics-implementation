@@ -13,7 +13,7 @@ export default function SignedCofConfirmation({ origin, confirmed, onConfirm, on
     <section className="form-section space-y-4" aria-labelledby="signed-cof-title">
       <div className="form-section-heading">
         <h2 id="signed-cof-title" className="flex items-center gap-2"><FileSignature className="h-5 w-5 text-blue-600" aria-hidden="true" />Signed COF</h2>
-        <p>Create the client after signing. The uploaded file is the signed COF; its name and fingerprint are saved with the client.</p>
+        <p>Create the client after the COF is signed. The uploaded file is kept as the signed copy.</p>
       </div>
       {origin === 'proposal' ? (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">

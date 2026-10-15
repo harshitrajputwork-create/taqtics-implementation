@@ -34,14 +34,14 @@ const CORE_STEPS: TourStep[] = [
     path: '/dashboard',
     selector: '[data-tour="dashboard-clients"]',
     title: 'Implementation clients',
-    description: 'Open a client to view the 30-day plan, notes and growth opportunities.',
+    description: 'Open a client to view the onboarding plan, notes and growth opportunities.',
   },
   {
     path: '/dashboard',
     clickPath: [FIRST_CLIENT_ROW, '[data-tour="tab-growth"]'],
     selector: '[data-tour="growth-tab"]',
     title: 'Growth: use cases & exports',
-    description: 'Select the use cases a client uses. These selections appear in Client Update and Journey Report exports.',
+    description: 'Select the use cases a client uses. Selections appear in the Client Update export.',
   },
   {
     path: '/dashboard',
@@ -63,7 +63,7 @@ const ADMIN_STEP: TourStep = {
   path: '/planner',
   selector: '[data-tour="admin-links"]',
   title: 'Use Cases & Settings',
-  description: 'Manage the use case library, team roles, dropdown options and default 30-day plan.',
+  description: 'Manage the use case library, team roles, dropdown options and default onboarding plan.',
 }
 
 export function getTourSteps(role: Role): TourStep[] {

@@ -1,7 +1,8 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { requireMutation, requireClientOwner, requireSaved, actionError } from '@/lib/mutations'
+import { requireMutation, requireClientOwner, requireSaved, actionError, databaseErrorDetail, logAction } from '@/lib/mutations'
+import { formatDate } from '@/lib/utils'
 import { dateOnly, requiredText } from '@/lib/validation'
 import { validateReportDeliveries } from '@/lib/cof-workflow'
 import type { ClientScopeRecord } from '@/lib/cof-types'
@@ -23,7 +24,7 @@ function refresh(clientId: string) {
 
 function checkResult(result: { error: { code?: string; message: string } | null }) {
   if (result.error?.code === 'PGRST202') throw new Error('Apply the latest database migration before recording onboarding.')
-  if (result.error) throw new Error(result.error.message)
+  if (result.error) throw new Error(result.error.code === 'P0001' ? result.error.message : `Could not save the change. ${databaseErrorDetail(result.error)}`)
 }
 
 function optionalText(value: FormDataEntryValue | null, label: string, max: number) {
@@ -31,31 +32,32 @@ function optionalText(value: FormDataEntryValue | null, label: string, max: numb
 }
 
 export async function recordFeeAction(clientId: string, formData: FormData) {
-  const { supabase } = await sessionFor(clientId)
+  const session = await sessionFor(clientId)
   if (formData.get('fee_confirmed') !== 'true') throw new Error('Confirm the fee was received before recording it.')
-  const result = await supabase.rpc('record_implementation_fee', {
-    p_client_id: clientId,
-    p_received_on: dateOnly(formData.get('fee_received_on'), 'Fee receipt date', false),
-    p_reference: requiredText(formData.get('fee_reference'), 'Payment reference', 2000),
-  })
-  checkResult(result)
+  const receivedOn = dateOnly(formData.get('fee_received_on'), 'Fee receipt date', false)
+  const reference = requiredText(formData.get('fee_reference'), 'Payment reference', 2000)
+  checkResult(await session.supabase.rpc('record_implementation_fee', { p_client_id: clientId, p_received_on: receivedOn, p_reference: reference }))
+  await logAction(session, clientId, 'recorded fee receipt', `${formatDate(receivedOn)} · ${reference}`)
   refresh(clientId)
 }
 
 export async function recordClientInputAction(clientId: string, formData: FormData) {
-  const { supabase } = await sessionFor(clientId)
-  const result = await supabase.rpc('record_client_input', {
+  const session = await sessionFor(clientId)
+  const inputKey = requiredText(formData.get('input_key'), 'Client input', 100)
+  const receivedOn = dateOnly(formData.get('received_on'), 'Received date')
+  checkResult(await session.supabase.rpc('record_client_input', {
     p_client_id: clientId,
-    p_input_key: requiredText(formData.get('input_key'), 'Client input', 100),
-    p_received_on: dateOnly(formData.get('received_on'), 'Received date'),
+    p_input_key: inputKey,
+    p_received_on: receivedOn,
     p_notes: optionalText(formData.get('notes'), 'Notes', 5000),
-  })
-  checkResult(result)
+  }))
+  const { data: input } = await session.supabase.from('client_dependencies').select('label').eq('client_id', clientId).eq('dependency_key', inputKey).maybeSingle()
+  await logAction(session, clientId, receivedOn ? 'marked client input received' : 'updated client input', input?.label ?? inputKey)
   refresh(clientId)
 }
 
 export async function publishGoLiveReportAction(clientId: string, formData: FormData) {
-  const { supabase } = await sessionFor(clientId)
+  const session = await sessionFor(clientId), { supabase } = session
   const record = requireSaved<ClientScopeRecord>(await supabase.from('client_scope').select('*').eq('client_id', clientId).single(), 'load the signed scope')
   const deliveries = validateReportDeliveries(JSON.parse(requiredText(formData.get('deliveries'), 'Delivery results', 150_000)), record.scope)
   const result = await supabase.rpc('publish_go_live_report', {
@@ -65,13 +67,14 @@ export async function publishGoLiveReportAction(clientId: string, formData: Form
     p_outstanding: optionalText(formData.get('outstanding'), 'Outstanding work', 5000) || '',
   })
   checkResult(result)
+  await logAction(session, clientId, 'saved the Go-Live Report')
   refresh(clientId)
 }
 
 /** Stores the signed COF for a client created before files were kept, or whose upload failed. */
 export async function attachSignedCofAction(clientId: string, formData: FormData): Promise<{ error?: string }> {
   try {
-    const { supabase } = await sessionFor(clientId)
+    const session = await sessionFor(clientId), { supabase } = session
     const file = formData.get('signed_cof')
     if (!(file instanceof File) || !file.size) throw new Error('Choose the signed COF file.')
     validateCofUploadSize(file)
@@ -80,6 +83,7 @@ export async function attachSignedCofAction(clientId: string, formData: FormData
     const source = (data as Pick<ClientScopeRecord, 'source'>).source
     if (await sha256Hex(file) !== source.sha256) throw new Error(`This is not the COF this client was created from (${source.fileName}). Choose that exact file.`)
     await storeSignedCof(supabase, clientId, source, file)
+    await logAction(session, clientId, 'attached the signed COF', source.fileName)
     revalidatePath(`/clients/${clientId}`)
     return {}
   } catch (error) { return actionError(error) }

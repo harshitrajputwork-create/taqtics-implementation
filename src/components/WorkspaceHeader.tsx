@@ -8,7 +8,7 @@ import { OverviewIcon, PlannerIcon, TrialIcon, UseCasesIcon, SettingsIcon } from
 import type { Profile } from '@/lib/types'
 import { getInitials } from '@/lib/utils'
 
-const titles: Record<string, string> = { dashboard: 'Overview', clients: 'Clients', trial: 'Free trials', planner: 'Planner', library: 'Use-case library', settings: 'Settings', config: 'Configuration', team: 'Team', changelog: 'What’s new' }
+const titles: Record<string, string> = { dashboard: 'Overview', clients: 'Clients', trial: 'Free trials', planner: 'Planner', library: 'Use-case library', settings: 'Settings', changelog: 'What’s new' }
 export default function WorkspaceHeader({ user, clients, preview }: { user: Profile; clients: { id: string; name: string }[]; preview: boolean }) {
   const pathname = usePathname()
   const router = useRouter()

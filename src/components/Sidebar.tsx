@@ -118,7 +118,6 @@ export default function Sidebar({ user, clients }: SidebarProps) {
   }, [pathname])
 
   const accentBg = isTrial ? 'bg-purple-500' : 'bg-blue-600'
-  const settingsHref = isTrial ? '/trial/settings' : '/settings'
 
   function togglePin() {
     const next = !pinned
@@ -360,7 +359,7 @@ export default function Sidebar({ user, clients }: SidebarProps) {
         <NotificationBell expanded={expanded} />
         {isAdmin && <div data-tour="admin-links">{[
           { href: '/library',    label: 'Use cases', icon: UseCasesIcon },
-          { href: settingsHref,  label: 'Settings',  icon: SettingsIcon },
+          { href: '/settings',   label: 'Settings',  icon: SettingsIcon },
         ].map(({ href, label, icon: Icon }) => {
           const isActive = pathname.startsWith(href)
           return (

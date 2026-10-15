@@ -3,9 +3,9 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { notifyMentions } from '@/lib/notify'
-import { requireMutation, requireClientOwner, requireEligibleOwner, requireSaved, actionError, type MutationSession } from '@/lib/mutations'
+import { requireMutation, requireClientOwner, requireEligibleOwner, requireSaved, actionError, logAction, type MutationSession } from '@/lib/mutations'
 import { requiredText, dateOnly, normalizedDayRange, httpUrl } from '@/lib/validation'
-import { todayIso } from '@/lib/utils'
+import { todayIso, formatDate } from '@/lib/utils'
 import { locationCount, scopeLocationCount, ticketSizeFor } from '@/lib/ticket-size'
 import { timezoneVsIst } from '@/lib/timezones'
 import { SIGNED_COF_BUCKET } from '@/lib/signed-cof'
@@ -16,14 +16,6 @@ async function clientSession(clientId: string) {
   const session = await requireMutation()
   await requireClientOwner(session, clientId)
   return session
-}
-
-async function logAction(session: MutationSession, clientId: string, action: string, detail?: string) {
-  const { data: p } = await session.supabase.from('profiles').select('full_name').eq('id', session.user.id).single()
-  const { error } = await session.supabase.from('activity_log').insert({
-    client_id: clientId, user_id: session.user.id, user_name: p?.full_name ?? 'Unknown', action, detail: detail ?? null,
-  })
-  if (error) console.error('Activity log could not be saved:', error.message)
 }
 
 async function refreshClient(session: MutationSession, clientId: string) {
@@ -88,7 +80,7 @@ export async function addDeviationEntryAction(clientId: string, note: string, ca
 export async function setRolloutDateAction(clientId: string, confirmedDate: string, notes?: string) {
   const session = await clientSession(clientId)
   requireSaved(await session.supabase.from('rollout_confirmations').upsert({ client_id: clientId, confirmed_date: dateOnly(confirmedDate, 'Rollout date', false), set_by: session.user.id, notes: notes?.trim() || null }, { onConflict: 'client_id' }).select('id').single(), 'save the rollout date')
-  await logAction(session, clientId, 'set rollout date', confirmedDate)
+  await logAction(session, clientId, 'set rollout date', formatDate(confirmedDate))
   await refreshClient(session, clientId)
 }
 
@@ -97,13 +89,6 @@ export async function markHandedOverAction(clientId: string, kamName: string, ha
   const name = requiredText(kamName, 'KAM name', 200)
   requireSaved(await session.supabase.from('clients').update({ is_handed_over: true, status_override: 'handed_over', handed_over_to_kam: name, handover_date: dateOnly(handoverDate, 'Handover date', false) }).eq('id', clientId).select('id').single(), 'save the handover')
   await logAction(session, clientId, 'handed over to KAM', name)
-  await refreshClient(session, clientId)
-}
-
-export async function updateClientNotesAction(clientId: string, notes: string) {
-  const session = await clientSession(clientId)
-  requireSaved(await session.supabase.from('clients').update({ notes: notes.trim() || null }).eq('id', clientId).select('id').single(), 'save the client notes')
-  await logAction(session, clientId, 'updated client notes')
   await refreshClient(session, clientId)
 }
 
@@ -169,11 +154,6 @@ export async function deleteSpocAction(spocId: string, clientId: string) {
   const { supabase } = await clientSession(clientId)
   requireSaved(await supabase.from('client_spocs').delete().eq('id', spocId).eq('client_id', clientId).select('id').single(), 'delete the contact')
   revalidatePath(`/clients/${clientId}`)
-}
-
-export async function upsertPersonalNoteAction(clientId: string, content: string) {
-  const { supabase, user } = await requireMutation('personal')
-  requireSaved(await supabase.from('personal_notes').upsert({ client_id: clientId, user_id: user.id, content, updated_at: new Date().toISOString() }, { onConflict: 'client_id,user_id' }).select('id').single(), 'save the personal note')
 }
 
 export async function addClientNoteAction(clientId: string, content: string, isPersonal: boolean, deadline: string | null, mentionedIds: string[] = []) {

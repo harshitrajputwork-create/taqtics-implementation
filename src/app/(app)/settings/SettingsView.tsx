@@ -8,7 +8,7 @@ import { TeamIcon, SettingsIcon, PlanIcon } from '@/components/icons'
 import TeamClient from '../team/TeamClient'
 import ConfigEditor, { type TemplateStep } from '../config/ConfigEditor'
 import ConfigOptionsEditor from '../config/ConfigOptionsEditor'
-import type { Profile, Invitation, ConfigOption, LoginTime } from '@/lib/types'
+import type { Profile, Invitation, ConfigOption } from '@/lib/types'
 
 type Tab = 'team' | 'config'
 
@@ -21,11 +21,10 @@ interface Props {
   configOptions: ConfigOption[]
   optionsMigrationMissing: boolean
   stepsMigrationMissing: boolean
-  loginTimes: LoginTime[]
 }
 
 export default function SettingsView({
-  initialTab, members, invitations, currentUserId, steps, configOptions, optionsMigrationMissing, stepsMigrationMissing, loginTimes,
+  initialTab, members, invitations, currentUserId, steps, configOptions, optionsMigrationMissing, stepsMigrationMissing,
 }: Props) {
   const [tab, setTab] = useState<Tab>(initialTab)
   const router = useRouter()
@@ -60,7 +59,7 @@ export default function SettingsView({
       </div>
 
       {tab === 'team' ? (
-        <TeamClient members={members} invitations={invitations} currentUserId={currentUserId} loginTimes={loginTimes} />
+        <TeamClient members={members} invitations={invitations} currentUserId={currentUserId} />
       ) : (
         <div>
           <div className="mb-10">
@@ -72,7 +71,7 @@ export default function SettingsView({
             </div>
             {optionsMigrationMissing && (
               <div className="mb-4 px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-800">
-                Dropdown options could not be loaded. Contact your workspace administrator if this continues.
+                Dropdown options could not be loaded. Refresh to try again.
               </div>
             )}
             <ConfigOptionsEditor initialOptions={configOptions} />

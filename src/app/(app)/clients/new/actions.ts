@@ -56,7 +56,7 @@ export async function createClientAction(formData: FormData): Promise<{ error?: 
     const contact = text('spoc_name').trim() ? contactFields({ name: text('spoc_name'), department: text('spoc_department'), email: text('spoc_email'), phone: text('spoc_phone') }) : null
     const fromTrial = String(formData.get('from_trial') || '') || null
     const result = await supabase.rpc('create_implementation_with_cof_workflow', { client_fields: fields, from_trial: fromTrial, fallback_steps: PLAN_TEMPLATE })
-    if (result.error?.code === 'PGRST202') throw new Error('Client creation needs the latest database migration. Ask an admin to update the database.')
+    if (result.error?.code === 'PGRST202') throw new Error('Client creation needs the latest database migration. The database is out of date. Apply the latest migration.')
     const id = requireSaved<string>(result, 'create the client')
     // The client exists either way; if this fails, the client page offers to attach the file.
     try { await storeSignedCof(supabase, id, imported.source, file) } catch (error) { console.error(error instanceof Error ? error.message : error) }

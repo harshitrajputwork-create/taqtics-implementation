@@ -16,7 +16,7 @@ The database engine and row policies are real PostgreSQL. Supabase's `auth.users
 
 ## Database deployment
 
-All 25 migrations were applied to the dedicated Implementation Supabase project on 12 October 2026. Google sign-in and administrator access were verified in the hosted application. See [deployment status](../DEPLOYMENT.md) and [hosted verification](hosted-verification-2026-10-12.md). The notes below describe migration requirements for a new database.
+The migrations that existed on 12 October 2026 were applied to the dedicated Implementation Supabase project that day. Google sign-in and administrator access were verified in the hosted application. See [deployment status](../DEPLOYMENT.md) and [hosted verification](hosted-verification-2026-10-12.md). The notes below describe migration requirements for a new database.
 
 `20261010152159_enforce_workspace_access_and_atomic_creation.sql` must be applied after `019_login_visibility.sql` before using the updated app with real data. It replaces permissive policies, removes direct profile self-promotion, and adds the atomic client creation and template reorder functions. It does not delete client data.
 
@@ -36,6 +36,6 @@ The disposable database tests cover reviewed scope persistence, scoped tasks ins
 
 ## Signed-scope delivery workflow — 12 October 2026
 
-Current coverage is 119 checks: 40 backend, 26 COF extraction/actions, 8 agreement, 12 conditions, 11 workflow helpers, 16 PostgreSQL workflow and 6 workflow actions. All 25 migrations execute locally. The workflow suite verifies generated 30/60/90-day plans, receipt-before-progress/rollout, ownership, immutable fee/kickoff, task dependency gates, late input routing, scope/quantity limits, final-report timing and completeness, immutable report snapshots, handover gates and historical activation. It includes direct table/API writes and late submissions after report finalization.
+The suite covers backend access rules, COF extraction and actions, agreement, conditions, workflow helpers, PostgreSQL workflow rules, workflow actions and the local COF sandbox. Every migration executes locally. The workflow suite verifies generated 30/60/90-day plans, receipt-before-progress/rollout, ownership, immutable fee/kickoff, task dependency gates, late input routing, scope/quantity limits, final-report timing and completeness, immutable report snapshots, handover gates and historical activation. It includes direct table/API writes and late submissions after report finalization.
 
 `20261012053817_enforce_signed_scope_delivery_workflow.sql` adds `client_delivery`, `client_dependencies`, `go_live_reports` and their RPCs/triggers. Apply it with the team's normal release process. The local tests do not replace the separate hosted Supabase/PostgREST verification linked above.

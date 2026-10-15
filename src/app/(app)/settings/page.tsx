@@ -7,7 +7,7 @@ import SettingsView from './SettingsView'
 import { PLAN_TEMPLATE } from '@/lib/plan-template'
 import { MOCK_CONFIG_OPTIONS } from '@/lib/dev-config'
 import { IS_DEV_BYPASS, MOCK_PROFILE, MOCK_MEMBERS } from '@/lib/dev-mock'
-import type { Profile, Invitation, ConfigOption, Role, LoginTime } from '@/lib/types'
+import type { Profile, Invitation, ConfigOption, Role } from '@/lib/types'
 
 export default async function SettingsPage({
   searchParams,
@@ -22,7 +22,6 @@ export default async function SettingsPage({
   let invitations: Invitation[] = []
   let configOptions: ConfigOption[] = []
   let rows: { id: string; step_order: number; step_name: string; ideated_day_range: string; description: string | null }[] | null = []
-  let loginTimes: LoginTime[] = []
   let optionsLoadFailed = false
   let stepsLoadFailed = false
 
@@ -53,15 +52,6 @@ export default async function SettingsPage({
     rows = stepRows
     optionsLoadFailed = !!optionsError
     stepsLoadFailed = !!stepsError
-
-    // The function itself only returns rows when called by this exact
-    // email (migration 019) — everyone else gets an empty result, not an
-    // error, so it's safe to always call.
-    if (user.email === 'harshit.rajput@taqtics.co') {
-      const { data: lt, error: loginError } = await supabase.rpc('get_member_login_times')
-      if (loginError) throw new Error('Could not load team sign-in activity. Try again.')
-      loginTimes = (lt ?? []) as LoginTime[]
-    }
   }
 
   const steps = !IS_DEV_BYPASS && !stepsLoadFailed
@@ -103,7 +93,6 @@ export default async function SettingsPage({
         configOptions={configOptions}
         optionsMigrationMissing={optionsLoadFailed}
         stepsMigrationMissing={stepsLoadFailed}
-        loginTimes={loginTimes}
       />
     </div>
   )

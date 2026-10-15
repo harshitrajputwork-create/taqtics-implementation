@@ -8,10 +8,7 @@ export const SCOPE_GROUPS: { id: ScopeGroup; label: string }[] = [
   { id: 'platform_addons', label: 'Platform add-ons' },
 ]
 
-/** Plan references that are not scope rows. The database checks the same list. */
-export const PLAN_REFS = ['kickoff', 'client-inputs', 'training', 'validation', 'rollout', 'go-live-report', 'handover'] as const
-
-export function isSpecified(value: string): boolean {
+function isSpecified(value: string): boolean {
   return !!value.trim() && !/^(?:[—–\-�●\s]+|n\/?a|not applicable|not included|no|none|0(?:\.0+)?|client to complete|to be (?:completed|confirmed).*|confirm|\[.*\]|\{.*\})$/i.test(value.trim()) && !/^(?:tbd|tbc|unknown|to confirm|pending|not specified|not stated)(?:\b.*)?$/i.test(value.trim())
 }
 
@@ -70,9 +67,9 @@ export function buildScopePlan(scope: CofScope): CofPlanStep[] {
 }
 
 // The database requires a task for each of these and for every in-scope row.
-export const REQUIRED_PLAN_REFS = ['kickoff', 'client-inputs', 'training', 'go-live-report', 'handover']
+const REQUIRED_PLAN_REFS = ['kickoff', 'client-inputs', 'training', 'go-live-report', 'handover']
 
-export function requiredPlanRefs(scope: CofScope): Set<string> {
+function requiredPlanRefs(scope: CofScope): Set<string> {
   return new Set([...scope.items.filter(item => item.included).map(item => `item:${item.id}`), ...REQUIRED_PLAN_REFS])
 }
 

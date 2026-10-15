@@ -114,7 +114,7 @@ export default function ClientScope({ record, canEdit = false, fileStored = fals
             <p className="break-words">{source.fileName} · {source.annexure}</p>
             <p className="mt-1 text-gray-500">{source.kind === 'proposal' ? 'Imported from Proposal' : 'Uploaded COF'} · Saved {formatDate(record.imported_at)}</p>
             {source.proposalId && <p className="mt-1 break-words text-gray-500">Proposal reference: {source.proposalId}</p>}
-            <p className="mt-2 text-xs text-gray-500">The reviewed scope and document excerpt are retained. The original file is not stored.</p>
+            <p className="mt-2 text-xs text-gray-500">The reviewed scope and document excerpt are retained.</p>
             <details className="mt-3">
               <summary className="w-fit cursor-pointer text-xs font-medium text-gray-600">View source excerpt and document fingerprint</summary>
               <p className="mt-3 break-all font-mono text-xs text-gray-500">SHA-256: {source.sha256}</p>

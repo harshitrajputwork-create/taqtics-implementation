@@ -21,13 +21,6 @@ export interface Invitation {
   created_at: string
 }
 
-export interface LoginTime {
-  id: string
-  email: string
-  last_sign_in_at: string | null
-  created_at: string
-}
-
 export interface Client {
   id: string
   name: string
@@ -49,7 +42,6 @@ export interface Client {
   country: string | null
   modules: string[] | null
   account_url: string | null
-  weekly_offs: string | null
   tz_offset: string | null
   billing_type: string | null
   owner?: Profile | null

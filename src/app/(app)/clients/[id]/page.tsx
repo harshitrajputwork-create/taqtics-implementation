@@ -328,7 +328,7 @@ export default async function ClientDetailPage({
             key={value}
             aria-current={activeTab === value ? 'page' : undefined}
             href={value === 'plan' ? `/clients/${id}` : `/clients/${id}?tab=${value}`}
-            data-tour={value === 'notes' ? 'client-notes' : value === 'growth' ? 'tab-growth' : value === 'plan' ? 'tab-plan' : undefined}
+            data-tour={value === 'notes' ? 'tab-notes' : value === 'growth' ? 'tab-growth' : value === 'plan' ? 'tab-plan' : undefined}
             className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
               activeTab === value
                 ? 'border-blue-600 text-blue-600'
@@ -342,7 +342,7 @@ export default async function ClientDetailPage({
 
       {/* Tab content */}
       {activeTab === 'notes' ? (
-        <div className="account-notes">
+        <div className="account-notes" data-tour="client-notes">
             <div id="notes">
               <ClientNotes
                 clientId={id}
@@ -410,7 +410,7 @@ export default async function ClientDetailPage({
               client={typedClient}
               rollout={typedRollout}
               canEdit={canEdit}
-              rolloutBlocked={clientScope ? goLiveReport ? 'Rollout is recorded in the saved Go-Live Report.' : !delivery?.fee_received_on ? 'Record fee receipt before confirming rollout.' : null : null}
+              rolloutBlocked={clientScope ? goLiveReport ? 'Rollout is locked once the Go-Live Report is saved.' : !delivery?.fee_received_on ? 'Record fee receipt before confirming rollout.' : null : null}
             />
             <ClientSpocs
               spocs={clientSpocs}

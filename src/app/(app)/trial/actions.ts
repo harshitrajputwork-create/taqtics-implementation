@@ -34,9 +34,9 @@ export async function addTrialAccountAction(fields: {
     .select('id')
     .single()
 
-  if (error) return { error: error.message }
+  const { id } = requireSaved<{ id: string }>({ data, error }, 'create the trial account')
   revalidatePath('/trial')
-  return { id: requireSaved<{ id: string }>({data, error}, 'create the trial account').id }
+  return { id }
   } catch (error) { return actionError(error) }
 }
 

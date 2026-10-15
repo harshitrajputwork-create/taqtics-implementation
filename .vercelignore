@@ -18,9 +18,7 @@ node_modules/
 # Development material is not needed by the deployed application.
 /.claude/
 /tests/
-/scripts/
 /supabase/
-/integrations/
 *.md
 *.tsbuildinfo
 next-env.d.ts

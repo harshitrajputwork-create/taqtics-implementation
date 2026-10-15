@@ -73,7 +73,12 @@ async function main() {
   check('a zero-row or rejected mutation cannot report success', () => {
     assert.throws(() => mutation.requireSaved({data:null,error:null}, 'save'), /unavailable/)
     assert.throws(() => mutation.requireSaved({data:[],error:null}, 'save'), /unavailable/)
-    assert.throws(() => mutation.requireSaved({data:null,error:{message:'denied'}}, 'save'), /denied/)
+    assert.throws(() => mutation.requireSaved({data:null,error:{code:'P0001',message:'Recorded fee receipt cannot be changed.'}}, 'save'), /^Error: Could not save\. Recorded fee receipt cannot be changed\.$/)
+    const logged = console.error; console.error = () => {}
+    try {
+      assert.throws(() => mutation.requireSaved({data:null,error:{code:'42501',message:'new row violates row-level security policy for table "clients"'}}, 'save'), /^Error: Could not save\. Try again\.$/)
+      assert.throws(() => mutation.requireSaved({data:null,error:{code:'23505',message:'duplicate key value violates unique constraint "x"'}}, 'save'), /That already exists/)
+    } finally { console.error = logged }
   })
   await test('a valid session without a workspace profile fails closed', async () => {
     const sb = {from:()=>({select(){return this},eq(){return this},single:async()=>({data:null,error:null})})}
@@ -179,7 +184,7 @@ async function main() {
       const res=await db.query("UPDATE public.use_cases SET title='unauthorized' RETURNING id"); assert.equal(res.rows.length,0)
     })
     await as('member')
-    const clientId=await scalar('SELECT public.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify(createFields),'[]'])
+    const clientId=await scalar('SELECT private.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify(createFields),'[]'])
     await test('atomic creation inserts the complete configured plan',async()=>{
       assert.equal(Number(await scalar('SELECT count(*) FROM public.plan_steps WHERE client_id=$1',[clientId])),10)
     })
@@ -205,8 +210,8 @@ async function main() {
     })
     const trialId=await scalar("INSERT INTO public.trial_accounts(name,owner_id,created_by) VALUES ('Convert me',$1,$1) RETURNING id",[ids.member])
     await test('trial conversion links a complete plan and repeated conversion returns the same client',async()=>{
-      const first=await scalar('SELECT public.create_implementation($1::jsonb,$2,$3::jsonb)',[JSON.stringify(createFields),trialId,'[]'])
-      const second=await scalar('SELECT public.create_implementation($1::jsonb,$2,$3::jsonb)',[JSON.stringify(createFields),trialId,'[]'])
+      const first=await scalar('SELECT private.create_implementation($1::jsonb,$2,$3::jsonb)',[JSON.stringify(createFields),trialId,'[]'])
+      const second=await scalar('SELECT private.create_implementation($1::jsonb,$2,$3::jsonb)',[JSON.stringify(createFields),trialId,'[]'])
       assert.equal(first,second)
       assert.equal(await scalar('SELECT converted_client_id FROM public.trial_accounts WHERE id=$1',[trialId]),first)
       assert.equal(Number(await scalar('SELECT count(*) FROM public.plan_steps WHERE client_id=$1',[first])),10)
@@ -259,7 +264,7 @@ async function main() {
       },
       scoped_steps:[{step_name:'Configure Tasks & Checklists',description:'Configure 5 templates',ideated_day_range:'D1–D5',step_order:1,scope_item_ids:['item:tasks-and-checklists','item:locations']},{step_name:'Train admins',description:'Two batches',ideated_day_range:'D6',step_order:2,scope_item_ids:['training']}],
     }
-    const scopedCreate = (fields, trial=null) => scalar('SELECT public.create_implementation_from_signed_cof($1::jsonb,$2,$3::jsonb)',[JSON.stringify(fields),trial,'[]'])
+    const scopedCreate = (fields, trial=null) => scalar('SELECT private.create_implementation_from_signed_cof($1::jsonb,$2,$3::jsonb)',[JSON.stringify(fields),trial,'[]'])
     await test('COF-specific endpoint fails closed without scope while legacy creation remains supported',async()=>{
       await assert.rejects(scopedCreate(createFields),/reviewed COF scope/)
     })
@@ -401,7 +406,9 @@ async function main() {
     await test('older COF RPC cannot bypass the signed agreement requirement',async()=>{
       const input=structuredClone(scopedFields); input.cof_scope.source.sha256='8'.repeat(64); delete input.cof_scope.source.agreement
       const before=Number(await scalar('SELECT count(*) FROM public.clients'))
-      for (const fn of ['create_implementation_from_cof','create_implementation']) await assert.rejects(scalar(`SELECT public.${fn}($1::jsonb,NULL,'[]'::jsonb)`,[JSON.stringify(input)]), /signed COF agreement/)
+      for (const fn of ['create_implementation_from_cof','create_implementation']) await assert.rejects(scalar(`SELECT private.${fn}($1::jsonb,NULL,'[]'::jsonb)`,[JSON.stringify(input)]), /signed COF agreement/)
+      // Only the COF workflow entry point stays in the API-exposed schema.
+      for (const fn of ['create_implementation','create_implementation_from_cof','create_implementation_from_signed_cof']) await assert.rejects(scalar(`SELECT public.${fn}($1::jsonb,NULL,'[]'::jsonb)`,[JSON.stringify(createFields)]), /does not exist/)
       assert.equal(Number(await scalar('SELECT count(*) FROM public.clients')),before)
     })
     await test('signed scope keeps rows that are not in scope and quantities exactly as written',async()=>{
@@ -413,7 +420,7 @@ async function main() {
       assert.deepEqual(await scalar('SELECT modules FROM public.clients WHERE id=$1',[id]),['Tasks & Checklists'])
     })
     await test('direct owner inserts cannot store malformed snapshots that would break the client page',async()=>{
-      const directClient=await scalar('SELECT public.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify(createFields),'[]'])
+      const directClient=await scalar('SELECT private.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify(createFields),'[]'])
       const base=structuredClone(scopedFields.cof_scope); base.source.sha256='f'.repeat(64)
       const directInsert=snapshot=>db.query('INSERT INTO public.client_scope(client_id,source,scope,warnings) VALUES ($1,$2,$3,$4)',[directClient,JSON.stringify(snapshot.source),JSON.stringify(snapshot.scope),JSON.stringify(snapshot.warnings)])
       for (const corrupt of [
@@ -460,21 +467,21 @@ async function main() {
     const failedTrial=await scalar("INSERT INTO public.trial_accounts(name,owner_id,created_by) VALUES ('Must stay active',$1,$1) RETURNING id",[ids.member])
     const before=Number(await scalar('SELECT count(*) FROM public.clients'))
     await test('missing or invalid plan steps roll back both client creation and trial conversion',async()=>{
-      await assert.rejects(db.query('SELECT public.create_implementation($1::jsonb,$2,$3::jsonb)',[JSON.stringify(createFields),failedTrial,'[]']),/default plan is empty/)
-      await assert.rejects(db.query('SELECT public.create_implementation($1::jsonb,$2,$3::jsonb)',[JSON.stringify(createFields),failedTrial,JSON.stringify([{step_name:null,ideated_day_range:'D1',step_order:1}])]),/null value/)
+      await assert.rejects(db.query('SELECT private.create_implementation($1::jsonb,$2,$3::jsonb)',[JSON.stringify(createFields),failedTrial,'[]']),/default plan is empty/)
+      await assert.rejects(db.query('SELECT private.create_implementation($1::jsonb,$2,$3::jsonb)',[JSON.stringify(createFields),failedTrial,JSON.stringify([{step_name:null,ideated_day_range:'D1',step_order:1}])]),/null value/)
       assert.equal(Number(await scalar('SELECT count(*) FROM public.clients')),before)
       assert.equal(await scalar('SELECT status FROM public.trial_accounts WHERE id=$1',[failedTrial]),'Active')
       assert.equal(await scalar('SELECT converted_client_id FROM public.trial_accounts WHERE id=$1',[failedTrial]),null)
     })
     await test('fallback default plan creates all steps when no custom template exists',async()=>{
       const defaults=loadTs('src/lib/plan-template.ts').PLAN_TEMPLATE
-      const id=await scalar('SELECT public.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify(createFields),JSON.stringify(defaults)])
+      const id=await scalar('SELECT private.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify(createFields),JSON.stringify(defaults)])
       assert.equal(Number(await scalar('SELECT count(*) FROM public.plan_steps WHERE client_id=$1',[id])),10)
     })
     await test('audit log records adds, changes, deletes and sign-ins; only admins read it and nobody can edit it',async()=>{
       await as('admin')
       const defaults=loadTs('src/lib/plan-template.ts').PLAN_TEMPLATE
-      const id=await scalar('SELECT public.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify({...createFields,name:'Audited client'}),JSON.stringify(defaults)])
+      const id=await scalar('SELECT private.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify({...createFields,name:'Audited client'}),JSON.stringify(defaults)])
       const entries=async()=>(await db.query('SELECT action,record_type,record_label,client_name,changes,actor_name FROM public.audit_log WHERE client_id=$1 ORDER BY id',[id])).rows
       let rows=await entries()
       assert.deepEqual(rows.map(r=>[r.action,r.record_type]),[['create','client']],'the new plan is part of the creation entry')

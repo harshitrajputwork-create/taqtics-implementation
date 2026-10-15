@@ -62,7 +62,7 @@ export function getMockCofWorkflow(id: string) {
     id, name: scope.client.name, industry: 'Retail', company_size: '10 locations', owner_id: 'dev-user-1', status: 'on_track', status_override: null,
     kickoff_date: receipt, handover_date: null, handed_over_to_kam: null, is_handed_over: false,
     notes: 'Illustrative workflow data. No real signed client or payment is recorded.', last_activity_at: new Date().toISOString(), created_at: `${offset(-31)}T10:00:00Z`, created_by: 'dev-user-1',
-    ticket_size: 'Medium', sales_spoc: 'Demo team', country: 'India', modules: ['Tasks & Checklists', 'Issue Tracking'], account_url: null, weekly_offs: 'Sun', tz_offset: null, billing_type: null,
+    ticket_size: 'Medium', sales_spoc: 'Demo team', country: 'India', modules: ['Tasks & Checklists', 'Issue Tracking'], account_url: null, tz_offset: null, billing_type: null,
     owner: { id: 'dev-user-1', full_name: 'Demo implementation owner', email: 'demo@example.com', avatar_url: null, role: 'admin', created_at: '2026-09-01T00:00:00Z' }, plan_steps: steps,
   }
   return { scope, source, delivery, dependencies, report, steps, client }

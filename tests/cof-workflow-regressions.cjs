@@ -128,7 +128,7 @@ async function main(){
       await assert.rejects(db.query("INSERT INTO public.plan_steps(client_id,step_name,ideated_day_range,step_order,scope_item_ids) VALUES($1,'Excluded audit','D3',40,ARRAY['item:operational-audit'])",[client]),/not in the signed COF/)
       await db.query("INSERT INTO public.plan_steps(client_id,step_name,ideated_day_range,step_order) VALUES($1,'Internal check-in','D3',40)",[client])
       await db.query("DELETE FROM public.plan_steps WHERE client_id=$1 AND step_name='Internal check-in'",[client])
-      const legacy=await scalar('SELECT public.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify({name:'Legacy destination',owner_id:ids.owner,modules:[]}), '[]'])
+      const legacy=await scalar('SELECT private.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify({name:'Legacy destination',owner_id:ids.owner,modules:[]}), '[]'])
       await assert.rejects(db.query('UPDATE public.plan_steps SET client_id=$1 WHERE client_id=$2',[legacy,client]),/cannot be moved/)
     })
     await test('the report waits for finished tasks or the end of the period, and handover waits for the report',async()=>{

@@ -19,7 +19,6 @@ export async function inviteUserAction(email: string, role: Role): Promise<{ err
     if (existing) throw new Error('This person is already a member. Change their role in the members list.')
     requireSaved(await supabase.from('invitations').upsert({ email: trimmed, role, invited_by: user.id, accepted: false }, { onConflict: 'email' }).select('id').single(), 'pre-assign the role')
     revalidatePath('/settings')
-    revalidatePath('/trial/settings')
     return { ok: true }
   } catch (error) { return actionError(error) }
 }
@@ -31,7 +30,6 @@ export async function updateUserRoleAction(profileId: string, role: Role): Promi
     if (profileId === user.id && role !== 'admin') throw new Error('Ask another admin to change your role.')
     requireSaved(await supabase.from('profiles').update({ role }).eq('id', profileId).select('id').single(), 'change the member role')
     revalidatePath('/settings')
-    revalidatePath('/trial/settings')
     return { ok: true }
   } catch (error) { return actionError(error) }
 }
@@ -42,7 +40,6 @@ export async function removeMemberAction(profileId: string): Promise<{ error?: s
     if (profileId === user.id) throw new Error("You can't remove yourself.")
     requireSaved(await supabase.from('profiles').delete().eq('id', profileId).select('id').single(), 'remove the member')
     revalidatePath('/settings')
-    revalidatePath('/trial/settings')
     return {}
   } catch (error) { return actionError(error) }
 }
@@ -52,7 +49,6 @@ export async function revokeInvitationAction(invitationId: string): Promise<{ er
     const { supabase } = await requireMutation('admin')
     requireSaved(await supabase.from('invitations').delete().eq('id', invitationId).select('id').single(), 'remove the pre-assigned role')
     revalidatePath('/settings')
-    revalidatePath('/trial/settings')
     return { ok: true }
   } catch (error) { return actionError(error) }
 }

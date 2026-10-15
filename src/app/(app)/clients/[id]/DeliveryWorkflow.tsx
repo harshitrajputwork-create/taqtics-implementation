@@ -98,7 +98,7 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
 
     <section id="client-inputs" className="scroll-mt-24 rounded-xl border border-gray-200 bg-white p-5" aria-labelledby="inputs-title">
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 id="inputs-title" className="flex items-center gap-2 text-sm font-semibold text-gray-900"><ClipboardList className="h-4 w-4 text-gray-500" />Client inputs</h3><span className="text-xs text-gray-500">{received} of {dependencies.length} received</span></div>
-      <p className="mt-2 text-sm text-gray-600">Tick off what the client has shared. Anything missing at the end of the period is done later under monthly Professional Support hours.</p>
+      <p className="mt-2 text-sm text-gray-600">Enter the date each input arrives. Anything missing at the end of the period is done later under monthly Professional Support hours.</p>
       <ul className="mt-4 divide-y divide-gray-100">
         {dependencies.map((item) => {
           const state = inputStates[dependencyState(item, end, today)]
