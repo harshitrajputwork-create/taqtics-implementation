@@ -5,7 +5,6 @@ import type { Client } from '@/lib/types'
 import { effectiveStatus } from '@/lib/utils'
 import { ArrowRight, CirclePlus } from 'lucide-react'
 import { ClientIcon, CompleteIcon, RiskIcon, BlockedIcon } from '@/components/icons'
-import { IS_DEV_BYPASS, MOCK_PROFILE, MOCK_CLIENTS } from '@/lib/dev-mock'
 import DashboardTable from './DashboardTable'
 
 function StatCard({
@@ -25,25 +24,20 @@ function StatCard({
 }
 
 export default async function DashboardPage() {
-  let profile = IS_DEV_BYPASS ? MOCK_PROFILE : null
-  let rawClients: Client[] = IS_DEV_BYPASS ? MOCK_CLIENTS : []
+  const { supabase, user } = await getSessionUser()
+  if (!user) redirect('/login')
 
-  if (!IS_DEV_BYPASS) {
-    const { supabase, user } = await getSessionUser()
-    if (!user) redirect('/login')
-
-    const [{ data: p, error: profileError }, { data: c, error: clientsError }] = await Promise.all([
-      supabase.from('profiles').select('*').eq('id', user.id).single(),
-      supabase
-        .from('clients')
-        .select(`*, owner:profiles!owner_id(id, full_name, email, role),
-                 plan_steps(id, status, step_order, step_name, ideated_day_range, real_date_completed)`)
-        .order('created_at', { ascending: false }),
-    ])
-    if (profileError || clientsError) throw new Error('Could not load the client portfolio.')
-    profile = p
-    rawClients = (c as Client[]) ?? []
-  }
+  const [{ data: p, error: profileError }, { data: c, error: clientsError }] = await Promise.all([
+    supabase.from('profiles').select('*').eq('id', user.id).single(),
+    supabase
+      .from('clients')
+      .select(`*, owner:profiles!owner_id(id, full_name, email, role),
+               plan_steps(id, status, step_order, step_name, ideated_day_range, real_date_completed)`)
+      .order('created_at', { ascending: false }),
+  ])
+  if (profileError || clientsError) throw new Error('Could not load the client portfolio.')
+  const profile = p
+  const rawClients = (c as Client[]) ?? []
 
   // Compute effective status for each client
   const clientsWithStatus = rawClients.map((c) => {
@@ -89,11 +83,6 @@ export default async function DashboardPage() {
       </div>
 
       {/* Stats */}
-      {IS_DEV_BYPASS && <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800">
-        <span className="font-medium">COF workflow examples</span>
-        <Link className="underline underline-offset-2" href="/clients/demo-cof-workflow#delivery-workflow">Fee and dependency controls</Link>
-        <Link className="underline underline-offset-2" href="/clients/demo-cof-report/go-live-report">Completed Go-Live Report</Link>
-      </div>}
       <div data-tour="dashboard-overview" className="product-metrics">
         <StatCard label="Active clients" value={counts.active}   icon={ClientIcon}          color="text-blue-600"  bg="bg-blue-50"  />
         <StatCard label="On track"        value={counts.on_track} icon={CompleteIcon}     color="text-green-600" bg="bg-green-50" />

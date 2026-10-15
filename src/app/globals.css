@@ -26,8 +26,6 @@ svg.lucide { stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; fle
 .workspace-avatar { width:32px; height:32px; background:#e8efff; color:#3158ae; }
 .workspace-search { display:flex; align-items:center; gap:9px; padding:7px 10px; border:1px solid var(--workspace-border); border-radius:7px; color:#67758a; font-size:12px; width:245px; background:#fbfcfe; }
 .workspace-search kbd { margin-left:auto; padding:1px 4px; border:1px solid #dde3ed; border-radius:4px; font-size:10px; color:#718097; }
-.preview-indicator { color:#7a5a15; background:#fff7df; padding:3px 8px; border-radius:5px; font-size:11px; }
-.preview-banner { margin:0; padding:8px 32px; border-bottom:1px solid #eee4c8; background:#fffbef; color:#796025; font-size:12px; }
 .skip-link { position:fixed; left:16px; top:-100px; z-index:200; background:white; color:#1d4ed8; border:1px solid #93b5ef; border-radius:6px; padding:10px 16px; }
 .skip-link:focus { top:12px; }
 .workspace-dialog { width:min(440px,calc(100% - 32px)); max-height:calc(100dvh - 32px); padding:0; border:1px solid var(--workspace-border); border-radius:12px; color:var(--foreground); box-shadow:0 20px 70px #17233830; }
@@ -149,7 +147,7 @@ svg.lucide { stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; fle
 .breathe-highlight { animation:breathe-highlight 1.1s ease-in-out 2; border-radius:12px; }
 @media(max-width:1100px) {
   .workspace-search { width:auto; }
-  .workspace-search span,.workspace-search kbd,.preview-indicator { display:none; }
+  .workspace-search span,.workspace-search kbd { display:none; }
   .tracker-stat { padding:18px; gap:12px; }
   .account-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .account-summary > div:nth-child(2) { border-right:0; }
@@ -160,7 +158,6 @@ svg.lucide { stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; fle
   .workspace-header { display:none; }
   .tracker-sidebar[class*="-translate-x-full"] { visibility:hidden; }
   .tracker-sidebar { max-height:100dvh; overflow-y:auto; }
-  .preview-banner { padding:8px 16px; }
   .workspace-popover button,.workspace-popover label { min-height:44px; }
   .tracker-page { padding:24px 16px 32px; }
   .tracker-page--3xl,.tracker-page--5xl,.tracker-page--7xl { max-width:100%; }

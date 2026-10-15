@@ -22,7 +22,7 @@ const inputStates: Record<InputState, { text: string; className: string }> = {
   support: { text: 'Missing · Professional Support', className: 'bg-amber-50 text-amber-800' },
 }
 
-export default function DeliveryWorkflow({ clientId, scope, delivery, dependencies, report, openTasks, canEdit, preview = false, simulation = false, actions, reportHref }: {
+export default function DeliveryWorkflow({ clientId, scope, delivery, dependencies, report, openTasks, canEdit, simulation = false, actions, reportHref }: {
   clientId: string
   scope: CofScope
   delivery: DeliveryRecord | null
@@ -31,7 +31,6 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
   /** Plan tasks still open, excluding the Go-Live Report and handover. */
   openTasks: number
   canEdit: boolean
-  preview?: boolean
   simulation?: boolean
   actions?: {
     recordFee: (id: string, data: FormData) => Promise<void>
@@ -46,7 +45,7 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
   const conditions = delivery?.conditions ?? scope.conditions
   const today = localDateInput()
   const end = getImplementationEnd(delivery?.fee_received_on ?? null, scope.implementationDays)
-  const editable = canEdit && !preview
+  const editable = canEdit
   const reportReady = Boolean(editable && !report && delivery?.fee_received_on && end && (today >= end || openTasks === 0))
   const received = dependencies.filter((item) => Boolean(item.received_on)).length
   const recordFee = actions?.recordFee ?? recordFeeAction
@@ -72,7 +71,6 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
       <div><h2 id="delivery-workflow-title" className="flex items-center gap-2 text-lg font-semibold text-gray-900"><ShieldCheck className="h-5 w-5 text-gray-500" />Onboarding</h2><p className="mt-1 text-sm text-gray-600">Fee receipt, client inputs and the Go-Live Report for COF {scope.reference}.</p></div>
       <span className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-600"><LockKeyhole className="h-3.5 w-3.5" />{simulation ? 'COF terms · simulation' : 'Signed terms'}</span>
     </div>
-    {preview && <p className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">Illustrative data. This is not a real signed client or fee receipt. Changes are disabled.</p>}
     {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
     {saved && <p role="status" className="flex items-center gap-2 text-sm text-green-700"><CheckCircle2 className="h-4 w-4" />{saved}</p>}
 

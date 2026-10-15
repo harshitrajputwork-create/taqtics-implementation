@@ -64,11 +64,8 @@ async function main() {
   })
   let sessionCalls = 0
   const mutation = loadTs('src/lib/mutations.ts', { '@/lib/supabase/server': { getSessionUser: async () => { sessionCalls++; return { user:null } } } })
-  await test('preview writes fail before any authentication/database request', async () => {
-    const oldBypass=process.env.DEV_BYPASS, oldEnv=process.env.NODE_ENV
-    process.env.DEV_BYPASS='true'; process.env.NODE_ENV='development'
-    try { await assert.rejects(mutation.requireMutation(), /sample data/); assert.equal(sessionCalls, 0) }
-    finally { if(oldBypass===undefined) delete process.env.DEV_BYPASS; else process.env.DEV_BYPASS=oldBypass; if(oldEnv===undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV=oldEnv }
+  await test('writes without a session fail closed', async () => {
+    await assert.rejects(mutation.requireMutation(), /session has ended/); assert.equal(sessionCalls, 1)
   })
   check('a zero-row or rejected mutation cannot report success', () => {
     assert.throws(() => mutation.requireSaved({data:null,error:null}, 'save'), /unavailable/)

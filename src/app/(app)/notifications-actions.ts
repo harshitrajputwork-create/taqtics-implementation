@@ -37,7 +37,6 @@ export async function getNotificationsDataAction(): Promise<{
   unreadCount: number
   upcoming: UpcomingReminder[]
 }> {
-  if (process.env.DEV_BYPASS === 'true' && process.env.NODE_ENV !== 'production') return { notifications: [], unreadCount: 0, upcoming: [] }
   const { supabase, user } = await getSessionUser()
   if (!user) return { notifications: [], unreadCount: 0, upcoming: [] }
 

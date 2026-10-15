@@ -1,6 +1,31 @@
 const assert = require('node:assert/strict')
 const { loadTs } = require('./cof-regressions.cjs')
-const sample = loadTs('src/lib/cof-workflow-demo.ts').getMockCofWorkflow('demo-cof-workflow')
+const excerpt = `Start	Works begin on the day the onboarding fee is received
+4. How Onboarding Works
+1. The quantities above are the agreed scope. Additional items or quantities are handled through a Change Request (CRF) or Professional Services.
+2. The Client will share a SPOC, source material (SOPs, checklists, audit formats), user details, trainer nominations and device access when Taqtics asks for them.
+3. Taqtics configures everything the Client supplies. Anything not supplied by the end of the Onboarding Period is completed later under the Client's monthly Professional Support hours. This does not extend the Onboarding Period.
+4. Not included: on-site visits, custom development, integrations, writing SOP or checklist content from scratch, hardware or network setup, and languages not listed above.
+5. At the end of the Onboarding Period, Taqtics shares a Go-Live Report summarising what was configured. The Subscription Term starts as set out in the COF.
+6. This document records scope only. It does not change the COF, MSA or Terms.
+5. Signatures`
+const sample = {
+  scope: {
+    version: 2, reference: 'TEST-WORKFLOW', implementationDays: 30,
+    client: { name: 'Test client', country: 'India', accountUrl: '', salesSpoc: 'Sales' },
+    contacts: { clientSpoc: 'Client lead', projectManager: 'Project manager' },
+    items: [
+      { id: 'locations', group: 'general', label: 'Locations', included: true, quantity: '10' },
+      { id: 'location-user-ids', group: 'general', label: 'Location User IDs', included: true, quantity: '20' },
+      { id: 'corporate-user-ids', group: 'general', label: 'Corporate User IDs', included: true, quantity: '5' },
+      { id: 'tasks-and-checklists', group: 'modules', label: 'Tasks & Checklists', included: true, quantity: 'Up to 10' },
+      { id: 'issue-tracking', group: 'modules', label: 'Issue Tracking', included: true, quantity: '' },
+      { id: 'operational-audit', group: 'modules', label: 'Operational Audit', included: false, quantity: '' },
+    ],
+    conditions: loadTs('src/lib/cof-conditions.ts').parseCofConditions(excerpt),
+  },
+  source: { kind: 'upload', fileName: 'test.pdf', mimeType: 'application/pdf', sha256: '', annexure: 'Test conditions', excerpt },
+}
 const scopeRecord = { source: { ...sample.source, agreement: { status: 'signed' } }, scope: sample.scope }
 function harness({ error = null, denied = false } = {}) {
   const calls = [], refreshed = [], uploads = [], logs = []

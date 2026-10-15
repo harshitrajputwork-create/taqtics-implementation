@@ -10,7 +10,7 @@ npm run typecheck
 
 PGlite 0.5.8 is pinned as a development dependency. It is not used by the app at runtime.
 
-The suite creates disposable PostgreSQL storage in memory. It applies every local migration, creates test users and records, and checks permissions, private notes, revoked membership, conversion transactions, template reordering, date handling, URL validation, preview guards, and failed mutations. It never connects to a Supabase project.
+The suite creates disposable PostgreSQL storage in memory. It applies every local migration, creates test users and records, and checks permissions, private notes, revoked membership, conversion transactions, template reordering, date handling, URL validation and failed mutations. It never connects to a Supabase project.
 
 The database engine and row policies are real PostgreSQL. Supabase's `auth.users`, `auth.uid()` and `auth.jwt()` are minimal local fixtures. These tests do not verify hosted Supabase OAuth, session refresh over the network, PostgREST schema-cache updates, email delivery, or the target project's existing data and grants. The action checks mock the Supabase query interface to test rejected saves and record scoping.
 

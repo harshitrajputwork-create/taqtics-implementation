@@ -8,6 +8,7 @@ import { headers } from 'next/headers'
 import type { Client, PlanStep } from './types'
 import type { ClientScopeRecord, CofScope, CofSource } from './cof-types'
 import type { ClientDependency, DeliveryRecord, GoLiveReport } from './cof-workflow'
+import { isLocalCofSandboxEnabled, isLoopbackHost } from './local-cof-sandbox-gate'
 
 export const SANDBOX_USER_ID = '30000000-0000-4000-8000-000000000001'
 
@@ -16,16 +17,9 @@ const runtimeKey = Symbol.for('taqtics.local-cof-sandbox.v1')
 const runtimeGlobal = globalThis as typeof globalThis & { [runtimeKey]?: SandboxRuntime }
 const runtime = runtimeGlobal[runtimeKey] ??= { queue: Promise.resolve() }
 
-function isLoopbackHost(value: string): boolean {
-  try {
-    const url = new URL(`http://${value}`)
-    return ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && !url.username && !url.password && url.pathname === '/'
-  } catch { return false }
-}
-
 /** This local walkthrough cannot connect to the hosted workspace or run in production. */
 export async function requireLocalCofSandbox(): Promise<void> {
-  if (process.env.NODE_ENV !== 'development' || process.env.LOCAL_COF_SANDBOX !== 'true') {
+  if (!isLocalCofSandboxEnabled()) {
     throw new Error('The local COF walkthrough is disabled.')
   }
   const requestHeaders = await headers()

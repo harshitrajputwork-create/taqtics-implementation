@@ -5,9 +5,6 @@ export type MutationSession = Awaited<ReturnType<typeof requireMutation>>
 
 /** Every write authenticates on the server and fails closed when access is missing. */
 export async function requireMutation(access: 'member' | 'admin' | 'personal' = 'member') {
-  if (process.env.DEV_BYPASS === 'true' && process.env.NODE_ENV !== 'production') {
-    throw new Error('This preview uses sample data. Connect the database to save changes.')
-  }
   const { supabase, user } = await getSessionUser()
   if (!user) throw new Error('Your session has ended. Sign in again to save changes.')
   const { data, error } = await supabase.from('profiles').select('role').eq('id', user.id).single()

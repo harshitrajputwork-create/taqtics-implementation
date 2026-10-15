@@ -9,7 +9,7 @@ import type { Profile } from '@/lib/types'
 import { getInitials } from '@/lib/utils'
 
 const titles: Record<string, string> = { dashboard: 'Overview', clients: 'Clients', trial: 'Free trials', planner: 'Planner', library: 'Use-case library', settings: 'Settings', changelog: 'What’s new' }
-export default function WorkspaceHeader({ user, clients, preview }: { user: Profile; clients: { id: string; name: string }[]; preview: boolean }) {
+export default function WorkspaceHeader({ user, clients }: { user: Profile; clients: { id: string; name: string }[] }) {
   const pathname = usePathname()
   const router = useRouter()
   const path = pathname.split('/').filter(Boolean)
@@ -45,7 +45,7 @@ export default function WorkspaceHeader({ user, clients, preview }: { user: Prof
   return <>
     <header className="workspace-header no-print">
       <nav aria-label="Breadcrumb" className="flex items-center gap-2 min-w-0 text-sm text-slate-500"><Link href="/dashboard" className="hover:text-blue-600">Workspace</Link><ChevronRight className="w-3.5 h-3.5 shrink-0 text-slate-300" />{detail ? <><Link href="/dashboard">Clients</Link><ChevronRight className="w-3.5 h-3.5 shrink-0 text-slate-300" /><span className="truncate text-slate-800 font-medium">{detail}</span>{reportTitle && <><ChevronRight className="w-3.5 h-3.5 shrink-0 text-slate-300" /><span className="truncate text-slate-800">{reportTitle}</span></>}</> : <span className="truncate text-slate-800 font-medium">{titles[path[0]] || 'Implementation'}</span>}</nav>
-      <div className="flex items-center gap-4 shrink-0"><button ref={trigger} aria-label="Search workspace" aria-haspopup="dialog" onClick={() => setOpen(true)} className="workspace-search"><Search className="w-4 h-4" /><span>Find a client or page</span><kbd>Ctrl K</kbd></button>{preview && <span className="preview-indicator" title="Sample data; no live database connected">Preview</span>}<span className="workspace-avatar" title={user.full_name || user.email}>{getInitials(user.full_name || user.email)}</span></div>
+      <div className="flex items-center gap-4 shrink-0"><button ref={trigger} aria-label="Search workspace" aria-haspopup="dialog" onClick={() => setOpen(true)} className="workspace-search"><Search className="w-4 h-4" /><span>Find a client or page</span><kbd>Ctrl K</kbd></button><span className="workspace-avatar" title={user.full_name || user.email}>{getInitials(user.full_name || user.email)}</span></div>
     </header>
     <dialog ref={dialog} onClose={() => setOpen(false)} onClick={e => { if (e.target === dialog.current) setOpen(false) }} aria-labelledby="workspace-search-title" className="command-dialog" onKeyDown={event => {
         if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return

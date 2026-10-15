@@ -1,4 +1,3 @@
-import { IS_DEV_BYPASS } from '@/lib/dev-mock'
 import { requireMutation } from '@/lib/mutations'
 import { parseCofFile } from '@/lib/cof-parser'
 import { COF_UPLOAD_SIZE_ERROR, MAX_COF_UPLOAD_BYTES, validateCofUploadSize } from '@/lib/cof-upload'
@@ -25,8 +24,7 @@ async function limitedFormData(request: Request, limit: number): Promise<FormDat
 
 export async function POST(request: Request) {
   try {
-    // Preview permits reading a user-selected document, but never database writes.
-    if (!IS_DEV_BYPASS) await requireMutation()
+    await requireMutation()
     const origin = request.headers.get('origin')
     // Next's development URL can use localhost while the browser uses 127.0.0.1.
     // Compare the browser origin with the actual request Host, not the bind address.

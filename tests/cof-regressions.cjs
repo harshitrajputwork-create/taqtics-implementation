@@ -206,7 +206,6 @@ async function main() {
   await test('production parse API rejects oversize headers and files before document extraction', async () => withNodeEnv('production', async () => {
     let parsedFiles = 0
     const route = loadTs('src/app/api/cof/parse/route.ts', {
-      '@/lib/dev-mock': { IS_DEV_BYPASS: false },
       '@/lib/mutations': { requireMutation: async () => ({}) },
       '@/lib/cof-parser': { parseCofFile: async () => { parsedFiles++; return { scope: {}, plan: [] } } },
     })

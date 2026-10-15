@@ -1,6 +1,5 @@
 import type { NextRequest } from 'next/server'
 import { getSessionUser } from '@/lib/supabase/server'
-import { IS_DEV_BYPASS } from '@/lib/dev-mock'
 import type { ClientScopeRecord } from '@/lib/cof-types'
 import { SIGNED_COF_BUCKET, SIGNED_COF_CONTENT_TYPES, signedCofExtension, signedCofPath } from '@/lib/signed-cof'
 
@@ -10,7 +9,6 @@ import { SIGNED_COF_BUCKET, SIGNED_COF_CONTENT_TYPES, signedCofExtension, signed
  * apply as the signed-in user. ?download=1 saves the file instead.
  */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  if (IS_DEV_BYPASS) return new Response('Signed COF files are not available in the sample preview.', { status: 404 })
   const { id } = await params
   const { supabase, user } = await getSessionUser()
   if (!user) return new Response('Sign in to view this file.', { status: 401 })

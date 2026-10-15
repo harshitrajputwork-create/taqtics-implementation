@@ -4,9 +4,6 @@ import Link from 'next/link'
 import ClientCreateForm from './ClientCreateForm'
 import { ArrowLeft } from 'lucide-react'
 import { ClientIcon } from '@/components/icons'
-import { IS_DEV_BYPASS, MOCK_MEMBERS } from '@/lib/dev-mock'
-import { MOCK_TRIALS } from '@/lib/dev-trials'
-import { MOCK_CONFIG_OPTIONS } from '@/lib/dev-config'
 import type { Profile, ConfigOption } from '@/lib/types'
 
 export default async function NewClientPage({
@@ -15,49 +12,36 @@ export default async function NewClientPage({
   searchParams: Promise<{ fromTrial?: string }>
 }) {
   const { fromTrial } = await searchParams
-  let userId = 'dev-user-1'
-  let isAdmin = IS_DEV_BYPASS
-  let members = MOCK_MEMBERS
-  let configOptions: ConfigOption[] = []
   let prefill: { name: string; salesSpoc: string; country: string; companySize: string; modules: string[] } | null = null
 
-  if (IS_DEV_BYPASS) {
-    configOptions = MOCK_CONFIG_OPTIONS
-    const trial = MOCK_TRIALS.find((account) => account.id === fromTrial)
-    if (fromTrial && !trial) notFound()
-    if (trial) prefill = { name: trial.name, salesSpoc: trial.sales_spoc ?? '', country: trial.country ?? '', companySize: trial.company_size ?? '', modules: trial.modules ?? [] }
-  }
+  const { supabase, user } = await getSessionUser()
+  if (!user) redirect('/login')
+  const userId = user.id
 
-  if (!IS_DEV_BYPASS) {
-    const { supabase, user } = await getSessionUser()
-    if (!user) redirect('/login')
-    userId = user.id
+  const [{ data: profile, error: profileError }, { data: m, error: membersError }, { data: opts, error: optionsError }, trialRes] = await Promise.all([
+    supabase.from('profiles').select('role').eq('id', user.id).single(),
+    supabase.from('profiles').select('id, full_name, email, role').in('role', ['admin', 'member']).order('full_name'),
+    supabase.from('config_options').select('*').order('sort_order'),
+    fromTrial
+      ? supabase.from('trial_accounts').select('name, sales_spoc, country, company_size, modules').eq('id', fromTrial).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ])
 
-    const [{ data: profile, error: profileError }, { data: m, error: membersError }, { data: opts, error: optionsError }, trialRes] = await Promise.all([
-      supabase.from('profiles').select('role').eq('id', user.id).single(),
-      supabase.from('profiles').select('id, full_name, email, role').in('role', ['admin', 'member']).order('full_name'),
-      supabase.from('config_options').select('*').order('sort_order'),
-      fromTrial
-        ? supabase.from('trial_accounts').select('name, sales_spoc, country, company_size, modules').eq('id', fromTrial).maybeSingle()
-        : Promise.resolve({ data: null, error: null }),
-    ])
+  if (profileError || membersError || optionsError || trialRes.error) throw new Error('Could not load the client form. Please try again.')
+  if (fromTrial && !trialRes.data) notFound()
 
-    if (profileError || membersError || optionsError || trialRes.error) throw new Error('Could not load the client form. Please try again.')
-    if (fromTrial && !trialRes.data) notFound()
+  if (profile?.role !== 'admin' && profile?.role !== 'member') redirect('/dashboard')
+  const isAdmin = profile.role === 'admin'
 
-    if (profile?.role !== 'admin' && profile?.role !== 'member') redirect('/dashboard')
-    isAdmin = profile.role === 'admin'
-
-    members = (m ?? []) as Profile[]
-    configOptions = (opts ?? []) as ConfigOption[]
-    if (trialRes.data) {
-      prefill = {
-        name: trialRes.data.name ?? '',
-        salesSpoc: trialRes.data.sales_spoc ?? '',
-        country: trialRes.data.country ?? '',
-        companySize: trialRes.data.company_size ?? '',
-        modules: trialRes.data.modules ?? [],
-      }
+  const members = (m ?? []) as Profile[]
+  const configOptions = (opts ?? []) as ConfigOption[]
+  if (trialRes.data) {
+    prefill = {
+      name: trialRes.data.name ?? '',
+      salesSpoc: trialRes.data.sales_spoc ?? '',
+      country: trialRes.data.country ?? '',
+      companySize: trialRes.data.company_size ?? '',
+      modules: trialRes.data.modules ?? [],
     }
   }
 

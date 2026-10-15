@@ -70,6 +70,18 @@ async function main() {
     }
     requestHeaders = { host: '127.0.0.1:3100', origin: 'http://127.0.0.1:3100' }
   })
+  await test('the proxy skips workspace sign-in only for gated loopback sandbox paths', async () => {
+    const gate = load('src/lib/local-cof-sandbox-gate.ts')
+    for (const pathname of ['/sandbox/cof', '/sandbox/cof/abc/report']) assert.equal(gate.isLocalCofSandboxRequest(pathname, '127.0.0.1:3100', null), true)
+    for (const pathname of ['/dashboard', '/sandbox', '/sandbox/cofx', '/api/cof/parse', '/clients/abc']) assert.equal(gate.isLocalCofSandboxRequest(pathname, '127.0.0.1:3100', null), false)
+    for (const host of ['example.com', 'localhost.example.com', 'example.com@localhost', null]) assert.equal(gate.isLocalCofSandboxRequest('/sandbox/cof', host, null), false)
+    assert.equal(gate.isLocalCofSandboxRequest('/sandbox/cof', '127.0.0.1:3100', 'example.com'), false)
+    for (const [env, flag] of [['production', 'true'], ['development', 'false']]) {
+      process.env.NODE_ENV = env; process.env.LOCAL_COF_SANDBOX = flag
+      assert.equal(gate.isLocalCofSandboxRequest('/sandbox/cof', '127.0.0.1:3100', null), false)
+    }
+    process.env.NODE_ENV = 'development'; process.env.LOCAL_COF_SANDBOX = 'true'
+  })
   await test('unsigned simulation cannot be created without explicit acknowledgement', async () => {
     const result = await actions.sandboxCreateAction(new FormData())
     assert.match(result.error, /Confirm.*local simulation/)

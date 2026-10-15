@@ -5,8 +5,6 @@ import { ArrowLeft } from 'lucide-react'
 import { SettingsIcon } from '@/components/icons'
 import SettingsView from './SettingsView'
 import { PLAN_TEMPLATE } from '@/lib/plan-template'
-import { MOCK_CONFIG_OPTIONS } from '@/lib/dev-config'
-import { IS_DEV_BYPASS, MOCK_PROFILE, MOCK_MEMBERS } from '@/lib/dev-mock'
 import type { Profile, Invitation, ConfigOption, Role } from '@/lib/types'
 
 export default async function SettingsPage({
@@ -25,36 +23,30 @@ export default async function SettingsPage({
   let optionsLoadFailed = false
   let stepsLoadFailed = false
 
-  if (IS_DEV_BYPASS) {
-    members = MOCK_MEMBERS
-    configOptions = MOCK_CONFIG_OPTIONS
-    currentUserId = MOCK_MEMBERS.find(member => member.role === 'admin')?.id ?? null
-  } else {
-    const { supabase, user } = await getSessionUser()
-    if (!user) redirect('/login')
-    currentUserId = user.id
+  const { supabase, user } = await getSessionUser()
+  if (!user) redirect('/login')
+  currentUserId = user.id
 
-    const { data: me, error: profileError } = await supabase.from('profiles').select('role').eq('id', user.id).single()
-    if (profileError) throw new Error('Could not load your access permissions. Try again.')
-    const myRole = (me?.role as Role) ?? 'visitor'
-    if (myRole !== 'admin') redirect('/dashboard')
+  const { data: me, error: profileError } = await supabase.from('profiles').select('role').eq('id', user.id).single()
+  if (profileError) throw new Error('Could not load your access permissions. Try again.')
+  const myRole = (me?.role as Role) ?? 'visitor'
+  if (myRole !== 'admin') redirect('/dashboard')
 
-    const [{ data: m, error: membersError }, { data: inv, error: invitationsError }, { data: opts, error: optionsError }, { data: stepRows, error: stepsError }] = await Promise.all([
-      supabase.from('profiles').select('*').order('full_name', { ascending: true }),
-      supabase.from('invitations').select('*').eq('accepted', false).order('created_at', { ascending: false }),
-      supabase.from('config_options').select('*').order('sort_order'),
-      supabase.from('step_templates').select('*').order('step_order'),
-    ])
-    if (membersError || invitationsError) throw new Error('Could not load team access. Try again.')
-    members = (m ?? []) as Profile[]
-    invitations = (inv ?? []) as Invitation[]
-    configOptions = (opts ?? []) as ConfigOption[]
-    rows = stepRows
-    optionsLoadFailed = !!optionsError
-    stepsLoadFailed = !!stepsError
-  }
+  const [{ data: m, error: membersError }, { data: inv, error: invitationsError }, { data: opts, error: optionsError }, { data: stepRows, error: stepsError }] = await Promise.all([
+    supabase.from('profiles').select('*').order('full_name', { ascending: true }),
+    supabase.from('invitations').select('*').eq('accepted', false).order('created_at', { ascending: false }),
+    supabase.from('config_options').select('*').order('sort_order'),
+    supabase.from('step_templates').select('*').order('step_order'),
+  ])
+  if (membersError || invitationsError) throw new Error('Could not load team access. Try again.')
+  members = (m ?? []) as Profile[]
+  invitations = (inv ?? []) as Invitation[]
+  configOptions = (opts ?? []) as ConfigOption[]
+  rows = stepRows
+  optionsLoadFailed = !!optionsError
+  stepsLoadFailed = !!stepsError
 
-  const steps = !IS_DEV_BYPASS && !stepsLoadFailed
+  const steps = !stepsLoadFailed
     ? rows ?? []
     : PLAN_TEMPLATE.map((s, i) => ({
         id: `local-${i}`,

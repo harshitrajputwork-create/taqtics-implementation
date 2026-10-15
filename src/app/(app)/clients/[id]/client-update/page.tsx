@@ -3,7 +3,6 @@ import { redirect, notFound } from 'next/navigation'
 import { formatDate } from '@/lib/utils'
 import Link from 'next/link'
 import type { Client, PlanStep, DeviationLogEntry, RolloutConfirmation, UseCase, ClientUseCase } from '@/lib/types'
-import { IS_DEV_BYPASS, getMockClient, getMockSteps } from '@/lib/dev-mock'
 import PrintButton from './PrintButton'
 import { ArrowLeft, Circle, CircleDashed, Compass } from 'lucide-react'
 import { ClientUpdateIcon, PlanIcon, NotesIcon, GrowthIcon, CompleteIcon } from '@/components/icons'
@@ -28,67 +27,58 @@ export default async function ClientUpdatePage({
   let usingItems: UseCase[] = []
   let notYetItems: UseCase[] = []
 
-  if (IS_DEV_BYPASS) {
-    const mc = getMockClient(id)
-    if (!mc) notFound()
-    typedClient = mc
-    typedSteps  = getMockSteps(id)
-    typedLog    = []
-    typedRollout = null
-  } else {
-    const { supabase, user } = await getSessionUser()
-    if (!user) redirect('/login')
+  const { supabase, user } = await getSessionUser()
+  if (!user) redirect('/login')
 
-    const { data: client, error: clientError } = await supabase
-      .from('clients')
-      .select('*, owner:profiles!owner_id(id, full_name, email)')
-      .eq('id', id)
-      .maybeSingle()
-    if (clientError) throw new Error('Could not load the client. Please try again.')
-    if (!client) notFound()
+  const { data: client, error: clientError } = await supabase
+    .from('clients')
+    .select('*, owner:profiles!owner_id(id, full_name, email)')
+    .eq('id', id)
+    .maybeSingle()
+  if (clientError) throw new Error('Could not load the client. Please try again.')
+  if (!client) notFound()
 
-    const { data: planSteps, error: planStepsError } = await supabase
-      .from('plan_steps').select('*').eq('client_id', id).order('step_order')
+  const { data: planSteps, error: planStepsError } = await supabase
+    .from('plan_steps').select('*').eq('client_id', id).order('step_order')
 
-    const { data: deviationLog, error: deviationLogError } = await supabase
-      .from('deviation_log')
-      .select('*')
-      .eq('client_id', id)
-      .eq('client_visible', true)
-      .order('created_at', { ascending: true })
+  const { data: deviationLog, error: deviationLogError } = await supabase
+    .from('deviation_log')
+    .select('*')
+    .eq('client_id', id)
+    .eq('client_visible', true)
+    .order('created_at', { ascending: true })
 
-    const { data: rollout, error: rolloutError } = await supabase
-      .from('rollout_confirmations').select('*').eq('client_id', id).maybeSingle()
+  const { data: rollout, error: rolloutError } = await supabase
+    .from('rollout_confirmations').select('*').eq('client_id', id).maybeSingle()
 
-    // Growth use cases — the full industry-matched catalog (same two-query
-    // pattern as the Growth tab: industry names contain '&'/'(' which break
-    // a .or() filter string), not just use_cases someone has explicitly
-    // toggled. Otherwise "Could also explore" only ever shows use cases
-    // that were toggled on then off, instead of every untried one.
-    const [{ data: cuc, error: cucError }, { data: ucGlobal, error: ucGlobalError }, { data: ucIndustry, error: ucIndustryError }] = await Promise.all([
-      supabase.from('client_use_cases').select('*, use_case:use_cases(*)').eq('client_id', id),
-      supabase.from('use_cases').select('*').is('industry_tag', null),
-      (client as Client).industry
-        ? supabase.from('use_cases').select('*').eq('industry_tag', (client as Client).industry)
-        : Promise.resolve({ data: [] as UseCase[], error: null }),
-    ])
+  // Growth use cases — the full industry-matched catalog (same two-query
+  // pattern as the Growth tab: industry names contain '&'/'(' which break
+  // a .or() filter string), not just use_cases someone has explicitly
+  // toggled. Otherwise "Could also explore" only ever shows use cases
+  // that were toggled on then off, instead of every untried one.
+  const [{ data: cuc, error: cucError }, { data: ucGlobal, error: ucGlobalError }, { data: ucIndustry, error: ucIndustryError }] = await Promise.all([
+    supabase.from('client_use_cases').select('*, use_case:use_cases(*)').eq('client_id', id),
+    supabase.from('use_cases').select('*').is('industry_tag', null),
+    (client as Client).industry
+      ? supabase.from('use_cases').select('*').eq('industry_tag', (client as Client).industry)
+      : Promise.resolve({ data: [] as UseCase[], error: null }),
+  ])
 
-    if ([planStepsError, deviationLogError, rolloutError, cucError, ucGlobalError, ucIndustryError].some(Boolean)) {
-      throw new Error('Could not load the report data. Please try again.')
-    }
-
-    const clientUseCases = (cuc ?? []) as ClientUseCase[]
-    const allUseCases = [...((ucGlobal ?? []) as UseCase[]), ...((ucIndustry ?? []) as UseCase[])]
-    const usingIds = new Set(clientUseCases.filter((c) => c.is_using).map((c) => c.use_case_id))
-
-    usingItems  = allUseCases.filter((uc) => usingIds.has(uc.id))
-    notYetItems = allUseCases.filter((uc) => !usingIds.has(uc.id))
-
-    typedClient  = client as Client
-    typedSteps   = (planSteps ?? []) as PlanStep[]
-    typedLog     = (deviationLog ?? []) as DeviationLogEntry[]
-    typedRollout = rollout as RolloutConfirmation | null
+  if ([planStepsError, deviationLogError, rolloutError, cucError, ucGlobalError, ucIndustryError].some(Boolean)) {
+    throw new Error('Could not load the report data. Please try again.')
   }
+
+  const clientUseCases = (cuc ?? []) as ClientUseCase[]
+  const allUseCases = [...((ucGlobal ?? []) as UseCase[]), ...((ucIndustry ?? []) as UseCase[])]
+  const usingIds = new Set(clientUseCases.filter((c) => c.is_using).map((c) => c.use_case_id))
+
+  usingItems  = allUseCases.filter((uc) => usingIds.has(uc.id))
+  notYetItems = allUseCases.filter((uc) => !usingIds.has(uc.id))
+
+  typedClient  = client as Client
+  typedSteps   = (planSteps ?? []) as PlanStep[]
+  typedLog     = (deviationLog ?? []) as DeviationLogEntry[]
+  typedRollout = rollout as RolloutConfirmation | null
 
   const doneCount = typedSteps.filter((s) => s.status === 'done').length
   const generatedOn = new Date().toLocaleDateString('en-GB', {

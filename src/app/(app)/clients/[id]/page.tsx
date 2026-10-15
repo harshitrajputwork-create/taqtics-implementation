@@ -18,11 +18,9 @@ import ClientLifecycle from './ClientLifecycle'
 import ClientScope from './ClientScope'
 import DeliveryWorkflow from './DeliveryWorkflow'
 import { stepBlockedReason, type DeliveryRecord, type ClientDependency, type GoLiveReport } from '@/lib/cof-workflow'
-import { getMockCofWorkflow } from '@/lib/cof-workflow-demo'
 import type { ClientScopeRecord } from '@/lib/cof-types'
 import ScrollToHashHighlight from '@/components/ScrollToHashHighlight'
 import RefreshButton from '@/components/RefreshButton'
-import { MOCK_CONFIG_OPTIONS } from '@/lib/dev-config'
 import { formatDate, effectiveStatus, getInitials, todayIso } from '@/lib/utils'
 import { ArrowLeft, MapPin, Boxes, ExternalLink, Globe2, UserRound, CalendarDays, Milestone } from 'lucide-react'
 import { scopeLocationCount } from '@/lib/ticket-size'
@@ -30,10 +28,6 @@ import { timezoneVsIst } from '@/lib/timezones'
 import { SIGNED_COF_BUCKET } from '@/lib/signed-cof'
 import { PlanIcon, GrowthIcon, ActivityIcon, NotesIcon, ClientUpdateIcon, HandoverIcon, CompleteIcon } from '@/components/icons'
 import type { Client, PlanStep, DeviationLogEntry, RolloutConfirmation, Profile, UseCase, ClientUseCase, ActivityEntry, ConfigOption, ClientSpoc, ClientNoteEntry } from '@/lib/types'
-import {
-  IS_DEV_BYPASS, MOCK_PROFILE, MOCK_MEMBERS, getMockClient, getMockSteps,
-  MOCK_DEVIATION_LOG, MOCK_ROLLOUT,
-} from '@/lib/dev-mock'
 
 export default async function ClientDetailPage({
   params,
@@ -46,7 +40,7 @@ export default async function ClientDetailPage({
   const { tab } = await searchParams
   const activeTab = ['growth', 'activity', 'notes'].includes(tab ?? '') ? tab : 'plan'
 
-  let profile = IS_DEV_BYPASS ? MOCK_PROFILE : null
+  let profile: Profile | null = null
   let typedClient: Client
   let typedSteps: PlanStep[]
   let typedLog: DeviationLogEntry[]
@@ -66,119 +60,99 @@ export default async function ClientDetailPage({
   let goLiveReport: GoLiveReport | null = null
   let signedCofStored = false
 
-  if (IS_DEV_BYPASS) {
-    const workflow = getMockCofWorkflow(id)
-    const mc = workflow?.client || getMockClient(id)
-    if (!mc) notFound()
-    typedClient = mc
-    typedSteps  = workflow?.steps || getMockSteps(id)
-    if (workflow) {
-      clientScope = { client_id: id, source: workflow.source, scope: workflow.scope, warnings: [], imported_by: MOCK_PROFILE.id, imported_at: mc.created_at }
-      delivery = workflow.delivery
-      dependencies = workflow.dependencies
-      goLiveReport = workflow.report
-    }
-    typedLog    = MOCK_DEVIATION_LOG.filter((e) => e.client_id === id)
-    typedRollout = id === 'demo-client-1' ? MOCK_ROLLOUT : null
-    canEdit = true
-    currentUserId = MOCK_PROFILE.id
-    members = MOCK_MEMBERS
-    configOptions = MOCK_CONFIG_OPTIONS
-  } else {
-    const { supabase, user } = await getSessionUser()
-    if (!user) redirect('/login')
+  const { supabase, user } = await getSessionUser()
+  if (!user) redirect('/login')
 
-    const [{ data: p, error: profileError }, { data: client, error: clientError }] = await Promise.all([
-      supabase.from('profiles').select('*').eq('id', user.id).single(),
-      supabase
-        .from('clients')
-        .select('*, owner:profiles!owner_id(id, full_name, email, role)')
-        .eq('id', id)
-        .maybeSingle(),
-    ])
-    if (profileError || clientError) throw new Error('Could not load the client. Please try again.')
-    profile = p
-    if (!client) notFound()
+  const [{ data: p, error: profileError }, { data: client, error: clientError }] = await Promise.all([
+    supabase.from('profiles').select('*').eq('id', user.id).single(),
+    supabase
+      .from('clients')
+      .select('*, owner:profiles!owner_id(id, full_name, email, role)')
+      .eq('id', id)
+      .maybeSingle(),
+  ])
+  if (profileError || clientError) throw new Error('Could not load the client. Please try again.')
+  profile = p
+  if (!client) notFound()
 
-    // Fetch all secondary data in parallel
-    const [
-      { data: planSteps, error: planStepsError },
-      { data: deviationLog, error: deviationLogError },
-      { data: rollout, error: rolloutError },
-      { data: ucGlobal, error: ucGlobalError },
-      { data: ucIndustry, error: ucIndustryError },
-      { data: cuc, error: cucError },
-      { data: actLog, error: actLogError },
-      { data: mem, error: memError },
-      { data: opts, error: optsError },
-      { data: spocs, error: spocsError },
-      { data: notesRows, error: notesRowsError },
-      { data: scopeRecord, error: scopeError },
-    ] = await Promise.all([
-      supabase.from('plan_steps').select('*').eq('client_id', id).order('step_order'),
-      supabase.from('deviation_log').select('*, author:profiles!author_id(id, full_name, email)').eq('client_id', id).order('created_at', { ascending: false }),
-      supabase.from('rollout_confirmations').select('*').eq('client_id', id).maybeSingle(),
-      // Two separate .eq()/.is() queries instead of one .or() filter string —
-      // industry names contain '&', '(', ')' which are structurally meaningful
-      // in PostgREST's filter grammar and break when interpolated into .or().
-      supabase.from('use_cases').select('*').is('industry_tag', null),
-      client.industry
-        ? supabase.from('use_cases').select('*').eq('industry_tag', client.industry)
-        : Promise.resolve({ data: [] as UseCase[], error: null }),
-      supabase.from('client_use_cases').select('*, use_case:use_cases(*)').eq('client_id', id),
-      supabase.from('activity_log').select('*').eq('client_id', id).order('created_at', { ascending: false }).limit(50),
-      supabase.from('profiles').select('id, full_name, email, role').in('role', ['admin', 'member']).order('full_name'),
-      supabase.from('config_options').select('*').order('sort_order'),
-      supabase.from('client_spocs').select('*').eq('client_id', id).order('sort_order'),
-      supabase.from('client_notes').select('*').eq('client_id', id).order('created_at', { ascending: false }),
-      p?.role === 'admin' || p?.role === 'member'
-        ? supabase.from('client_scope').select('*').eq('client_id', id).maybeSingle()
-        : Promise.resolve({ data: null, error: null }),
-    ])
+  // Fetch all secondary data in parallel
+  const [
+    { data: planSteps, error: planStepsError },
+    { data: deviationLog, error: deviationLogError },
+    { data: rollout, error: rolloutError },
+    { data: ucGlobal, error: ucGlobalError },
+    { data: ucIndustry, error: ucIndustryError },
+    { data: cuc, error: cucError },
+    { data: actLog, error: actLogError },
+    { data: mem, error: memError },
+    { data: opts, error: optsError },
+    { data: spocs, error: spocsError },
+    { data: notesRows, error: notesRowsError },
+    { data: scopeRecord, error: scopeError },
+  ] = await Promise.all([
+    supabase.from('plan_steps').select('*').eq('client_id', id).order('step_order'),
+    supabase.from('deviation_log').select('*, author:profiles!author_id(id, full_name, email)').eq('client_id', id).order('created_at', { ascending: false }),
+    supabase.from('rollout_confirmations').select('*').eq('client_id', id).maybeSingle(),
+    // Two separate .eq()/.is() queries instead of one .or() filter string —
+    // industry names contain '&', '(', ')' which are structurally meaningful
+    // in PostgREST's filter grammar and break when interpolated into .or().
+    supabase.from('use_cases').select('*').is('industry_tag', null),
+    client.industry
+      ? supabase.from('use_cases').select('*').eq('industry_tag', client.industry)
+      : Promise.resolve({ data: [] as UseCase[], error: null }),
+    supabase.from('client_use_cases').select('*, use_case:use_cases(*)').eq('client_id', id),
+    supabase.from('activity_log').select('*').eq('client_id', id).order('created_at', { ascending: false }).limit(50),
+    supabase.from('profiles').select('id, full_name, email, role').in('role', ['admin', 'member']).order('full_name'),
+    supabase.from('config_options').select('*').order('sort_order'),
+    supabase.from('client_spocs').select('*').eq('client_id', id).order('sort_order'),
+    supabase.from('client_notes').select('*').eq('client_id', id).order('created_at', { ascending: false }),
+    p?.role === 'admin' || p?.role === 'member'
+      ? supabase.from('client_scope').select('*').eq('client_id', id).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ])
 
-    if ([planStepsError, deviationLogError, rolloutError, ucGlobalError, ucIndustryError, cucError, actLogError, memError, optsError, spocsError, notesRowsError].some(Boolean)) {
-      throw new Error('Could not load the client details. Please try again.')
-    }
-    // Existing clients remain readable during rollout of the optional scope
-    // table. Other query failures must not silently hide a saved scope.
-    if (scopeError && !['42P01', 'PGRST205'].includes(scopeError.code)) {
-      throw new Error('Could not load the COF scope. Please try again.')
-    }
-    clientScope = scopeRecord as ClientScopeRecord | null
-    if (clientScope?.source.sha256) {
-      // A failed lookup only hides the viewer; the page still loads.
-      const { data: stored } = await supabase.storage.from(SIGNED_COF_BUCKET).list(id, { search: clientScope.source.sha256, limit: 1 })
-      signedCofStored = !!stored?.length
-    }
-    if (clientScope) {
-      const [deliveryResult, dependencyResult, reportResult] = await Promise.all([
-        supabase.from('client_delivery').select('*').eq('client_id', id).maybeSingle(),
-        supabase.from('client_dependencies').select('*').eq('client_id', id).order('dependency_key'),
-        supabase.from('go_live_reports').select('*').eq('client_id', id).maybeSingle(),
-      ])
-      if ([deliveryResult.error, dependencyResult.error, reportResult.error].some(Boolean)) throw new Error('Could not load the COF workflow. Apply the latest database migration and try again.')
-      delivery = deliveryResult.data as DeliveryRecord | null
-      dependencies = (dependencyResult.data || []) as ClientDependency[]
-      goLiveReport = reportResult.data as GoLiveReport | null
-    }
-
-    useCases = [...((ucGlobal ?? []) as UseCase[]), ...((ucIndustry ?? []) as UseCase[])]
-    clientUseCases = (cuc ?? []) as ClientUseCase[]
-    activityLog = (actLog ?? []) as ActivityEntry[]
-    members = (mem ?? []) as Profile[]
-    configOptions = (opts ?? []) as ConfigOption[]
-
-    typedClient  = client as Client
-    typedSteps   = (planSteps ?? []) as PlanStep[]
-    typedLog     = (deviationLog ?? []) as DeviationLogEntry[]
-    typedRollout = rollout as RolloutConfirmation | null
-    clientSpocs  = (spocs ?? []) as ClientSpoc[]
-    clientNotes  = (notesRows ?? []) as ClientNoteEntry[]
-    currentUserId = user.id
-    canEdit =
-      profile?.role === 'admin' ||
-      (profile?.role === 'member' && client.owner_id === user.id)
+  if ([planStepsError, deviationLogError, rolloutError, ucGlobalError, ucIndustryError, cucError, actLogError, memError, optsError, spocsError, notesRowsError].some(Boolean)) {
+    throw new Error('Could not load the client details. Please try again.')
   }
+  // Existing clients remain readable during rollout of the optional scope
+  // table. Other query failures must not silently hide a saved scope.
+  if (scopeError && !['42P01', 'PGRST205'].includes(scopeError.code)) {
+    throw new Error('Could not load the COF scope. Please try again.')
+  }
+  clientScope = scopeRecord as ClientScopeRecord | null
+  if (clientScope?.source.sha256) {
+    // A failed lookup only hides the viewer; the page still loads.
+    const { data: stored } = await supabase.storage.from(SIGNED_COF_BUCKET).list(id, { search: clientScope.source.sha256, limit: 1 })
+    signedCofStored = !!stored?.length
+  }
+  if (clientScope) {
+    const [deliveryResult, dependencyResult, reportResult] = await Promise.all([
+      supabase.from('client_delivery').select('*').eq('client_id', id).maybeSingle(),
+      supabase.from('client_dependencies').select('*').eq('client_id', id).order('dependency_key'),
+      supabase.from('go_live_reports').select('*').eq('client_id', id).maybeSingle(),
+    ])
+    if ([deliveryResult.error, dependencyResult.error, reportResult.error].some(Boolean)) throw new Error('Could not load the COF workflow. Apply the latest database migration and try again.')
+    delivery = deliveryResult.data as DeliveryRecord | null
+    dependencies = (dependencyResult.data || []) as ClientDependency[]
+    goLiveReport = reportResult.data as GoLiveReport | null
+  }
+
+  useCases = [...((ucGlobal ?? []) as UseCase[]), ...((ucIndustry ?? []) as UseCase[])]
+  clientUseCases = (cuc ?? []) as ClientUseCase[]
+  activityLog = (actLog ?? []) as ActivityEntry[]
+  members = (mem ?? []) as Profile[]
+  configOptions = (opts ?? []) as ConfigOption[]
+
+  typedClient  = client as Client
+  typedSteps   = (planSteps ?? []) as PlanStep[]
+  typedLog     = (deviationLog ?? []) as DeviationLogEntry[]
+  typedRollout = rollout as RolloutConfirmation | null
+  clientSpocs  = (spocs ?? []) as ClientSpoc[]
+  clientNotes  = (notesRows ?? []) as ClientNoteEntry[]
+  currentUserId = user.id
+  canEdit =
+    profile?.role === 'admin' ||
+    (profile?.role === 'member' && client.owner_id === user.id)
 
   // Only the current scope sheet format is supported; there are no older records to show.
   const signedScope = clientScope?.scope.version === 2 ? clientScope : null
@@ -360,7 +334,7 @@ export default async function ClientDetailPage({
         <div className="flex flex-col xl:flex-row gap-6 xl:items-start">
           {/* Left: Plan timeline — fills all remaining space */}
           <div className="flex-1 min-w-0 space-y-8">
-            {signedScope && <DeliveryWorkflow clientId={id} scope={signedScope.scope} delivery={delivery} dependencies={dependencies} report={goLiveReport} openTasks={typedSteps.filter(step => step.status !== 'done' && !step.scope_item_ids?.some(ref => ref === 'go-live-report' || ref === 'handover')).length} canEdit={canEdit} preview={IS_DEV_BYPASS} />}
+            {signedScope && <DeliveryWorkflow clientId={id} scope={signedScope.scope} delivery={delivery} dependencies={dependencies} report={goLiveReport} openTasks={typedSteps.filter(step => step.status !== 'done' && !step.scope_item_ids?.some(ref => ref === 'go-live-report' || ref === 'handover')).length} canEdit={canEdit} />}
             <div id="plan" className="scroll-mt-24">
             <PlanTimeline
               steps={typedSteps}

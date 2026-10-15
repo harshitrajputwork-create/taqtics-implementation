@@ -3,8 +3,6 @@ import { redirect } from 'next/navigation'
 import { PlannerIcon } from '@/components/icons'
 import PlannerClient from './PlannerClient'
 import BookmarkletLink from './BookmarkletLink'
-import { IS_DEV_BYPASS, MOCK_CLIENTS } from '@/lib/dev-mock'
-import { MOCK_TRIALS } from '@/lib/dev-trials'
 import type { PlannerTask } from '@/lib/types'
 
 interface NoteDeadline {
@@ -37,70 +35,65 @@ export default async function PlannerPage() {
   let teamSuggestions: string[] = []
   let personSuggestions: string[] = []
 
-  if (IS_DEV_BYPASS) {
-    clients = MOCK_CLIENTS.map((c) => ({ id: c.id, name: c.name }))
-    trials = MOCK_TRIALS.map(t => ({ id: t.id, name: t.name }))
-  } else {
-    const { supabase, user } = await getSessionUser()
-    if (!user) redirect('/login')
+  const { supabase, user } = await getSessionUser()
+  if (!user) redirect('/login')
 
-    const [{ data: t, error: tasksError }, { data: c, error: clientsError }, { data: trialRows, error: trialsError }, { data: notes, error: notesError }, { data: recent, error: recentError }] = await Promise.all([
-      supabase.from('planner_tasks').select('*').eq('user_id', user.id).order('created_at', { ascending: false }),
-      supabase.from('clients').select('id, name').order('name'),
-      supabase.from('trial_accounts').select('id, name').order('name'),
-      // My own deadline-bearing notes, on either a client or a trial account.
-      supabase
-        .from('client_notes')
-        .select('id, client_id, trial_account_id, content, deadline, deadline_done, clients(name), trial_accounts(name)')
-        .eq('author_id', user.id)
-        .not('deadline', 'is', null)
-        .order('deadline'),
-      // Latest note per account (any author I can see — RLS already hides
-      // other people's personal notes). Deduped client-side below.
-      supabase
-        .from('client_notes')
-        .select('id, client_id, trial_account_id, content, author_name, created_at, is_personal, clients(name), trial_accounts(name)')
-        .order('created_at', { ascending: false })
-        .limit(200),
-    ])
-    if (tasksError || clientsError || trialsError || notesError || recentError) throw new Error('Could not load your planner. Try again.')
+  const [{ data: t, error: tasksError }, { data: c, error: clientsError }, { data: trialRows, error: trialsError }, { data: notes, error: notesError }, { data: recent, error: recentError }] = await Promise.all([
+    supabase.from('planner_tasks').select('*').eq('user_id', user.id).order('created_at', { ascending: false }),
+    supabase.from('clients').select('id, name').order('name'),
+    supabase.from('trial_accounts').select('id, name').order('name'),
+    // My own deadline-bearing notes, on either a client or a trial account.
+    supabase
+      .from('client_notes')
+      .select('id, client_id, trial_account_id, content, deadline, deadline_done, clients(name), trial_accounts(name)')
+      .eq('author_id', user.id)
+      .not('deadline', 'is', null)
+      .order('deadline'),
+    // Latest note per account (any author I can see — RLS already hides
+    // other people's personal notes). Deduped client-side below.
+    supabase
+      .from('client_notes')
+      .select('id, client_id, trial_account_id, content, author_name, created_at, is_personal, clients(name), trial_accounts(name)')
+      .order('created_at', { ascending: false })
+      .limit(200),
+  ])
+  if (tasksError || clientsError || trialsError || notesError || recentError) throw new Error('Could not load your planner. Try again.')
 
-    tasks = (t ?? []) as PlannerTask[]
-    clients = (c ?? []) as { id: string; name: string }[]
-    trials = (trialRows ?? []) as { id: string; name: string }[]
+  tasks = (t ?? []) as PlannerTask[]
+  clients = (c ?? []) as { id: string; name: string }[]
+  trials = (trialRows ?? []) as { id: string; name: string }[]
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    noteDeadlines = (notes ?? []).map((n: any) => ({
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  noteDeadlines = (notes ?? []).map((n: any) => ({
+    id: n.id,
+    clientId: n.client_id,
+    trialAccountId: n.trial_account_id,
+    clientName: n.clients?.name ?? n.trial_accounts?.name ?? 'Account',
+    content: n.content,
+    deadline: n.deadline,
+    deadline_done: n.deadline_done,
+  }))
+
+  const seen = new Set<string>()
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  for (const n of (recent ?? []) as any[]) {
+    const key = n.client_id ?? n.trial_account_id
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    latestUpdates.push({
       id: n.id,
       clientId: n.client_id,
       trialAccountId: n.trial_account_id,
       clientName: n.clients?.name ?? n.trial_accounts?.name ?? 'Account',
       content: n.content,
-      deadline: n.deadline,
-      deadline_done: n.deadline_done,
-    }))
-
-    const seen = new Set<string>()
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    for (const n of (recent ?? []) as any[]) {
-      const key = n.client_id ?? n.trial_account_id
-      if (!key || seen.has(key)) continue
-      seen.add(key)
-      latestUpdates.push({
-        id: n.id,
-        clientId: n.client_id,
-        trialAccountId: n.trial_account_id,
-        clientName: n.clients?.name ?? n.trial_accounts?.name ?? 'Account',
-        content: n.content,
-        authorName: n.author_name ?? 'Someone',
-        createdAt: n.created_at,
-        isPersonal: n.is_personal,
-      })
-    }
-
-    teamSuggestions = [...new Set(tasks.map((t) => t.team).filter((v): v is string => !!v))]
-    personSuggestions = [...new Set(tasks.map((t) => t.person).filter((v): v is string => !!v))]
+      authorName: n.author_name ?? 'Someone',
+      createdAt: n.created_at,
+      isPersonal: n.is_personal,
+    })
   }
+
+  teamSuggestions = [...new Set(tasks.map((t) => t.team).filter((v): v is string => !!v))]
+  personSuggestions = [...new Set(tasks.map((t) => t.person).filter((v): v is string => !!v))]
 
   const accountSuggestions = [...new Set([
     ...clients.map((c) => c.name),

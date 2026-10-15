@@ -5,7 +5,6 @@ import Link from 'next/link'
 import { ArrowLeft, FilePlus2, Plus, Trash2, ExternalLink, Unlink } from 'lucide-react'
 import { UseCasesIcon, ClientIcon } from '@/components/icons'
 import type { UseCase } from '@/lib/types'
-import { IS_DEV_BYPASS } from '@/lib/dev-mock'
 import { createUseCaseAction, deleteUseCaseAction, addExampleAccountAction, removeExampleAccountAction } from './actions'
 import { revalidatePath } from 'next/cache'
 import LibraryForm from './LibraryForm'
@@ -44,47 +43,21 @@ export default async function LibraryPage() {
   let useCases: UseCase[] = []
   let isAdmin = false
 
-  if (IS_DEV_BYPASS) {
-    isAdmin = true
-    useCases = [
-      {
-        id: 'demo-uc-1',
-        title: 'Daily Checklist Audits',
-        description: 'Use Taqtics checklists for daily store opening/closing audits. Drives consistency across branches.',
-        industry_tag: 'Retail',
-        link: null,
-        example_accounts: [],
-        created_by: null,
-        created_at: '2026-09-01T09:00:00Z',
-      },
-      {
-        id: 'demo-uc-2',
-        title: 'Kitchen Hygiene SOP Compliance',
-        description: 'Run weekly kitchen hygiene SOPs via the platform. Send non-compliance alerts to area managers.',
-        industry_tag: 'Food & Beverage (QSR)',
-        link: null,
-        example_accounts: [],
-        created_by: null,
-        created_at: '2026-09-01T09:00:00Z',
-      },
-    ]
-  } else {
-    const { supabase, user } = await getSessionUser()
-    if (!user) redirect('/login')
+  const { supabase, user } = await getSessionUser()
+  if (!user) redirect('/login')
 
-    const { data: me, error: profileError } = await supabase.from('profiles').select('role').eq('id', user.id).single()
-    if (profileError) throw new Error('Could not load your access permissions. Try again.')
-    isAdmin = me?.role === 'admin'
-    if (!isAdmin) redirect('/dashboard')
+  const { data: me, error: profileError } = await supabase.from('profiles').select('role').eq('id', user.id).single()
+  if (profileError) throw new Error('Could not load your access permissions. Try again.')
+  isAdmin = me?.role === 'admin'
+  if (!isAdmin) redirect('/dashboard')
 
-    const { data: uc, error: libraryError } = await supabase
-      .from('use_cases')
-      .select('*')
-      .order('industry_tag', { ascending: true })
-      .order('title', { ascending: true })
-    if (libraryError) throw new Error('Could not load the use case library. Try again.')
-    useCases = (uc ?? []) as UseCase[]
-  }
+  const { data: uc, error: libraryError } = await supabase
+    .from('use_cases')
+    .select('*')
+    .order('industry_tag', { ascending: true })
+    .order('title', { ascending: true })
+  if (libraryError) throw new Error('Could not load the use case library. Try again.')
+  useCases = (uc ?? []) as UseCase[]
 
   const grouped = useCases.reduce<Record<string, UseCase[]>>((acc, uc) => {
     const key = uc.industry_tag ?? 'Other'

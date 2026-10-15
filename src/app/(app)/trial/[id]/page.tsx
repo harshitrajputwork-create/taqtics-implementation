@@ -4,25 +4,10 @@ import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import ScrollToHashHighlight from '@/components/ScrollToHashHighlight'
 import TrialDetailClient from './TrialDetailClient'
-import { IS_DEV_BYPASS, MOCK_PROFILE, MOCK_MEMBERS } from '@/lib/dev-mock'
-import { MOCK_TRIALS, MOCK_TRIAL_NOTES } from '@/lib/dev-trials'
-import { MOCK_CONFIG_OPTIONS } from '@/lib/dev-config'
 import type { TrialAccount, ClientNoteEntry, ConfigOption, Profile } from '@/lib/types'
 
 export default async function TrialDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  if (IS_DEV_BYPASS) {
-    const trial = MOCK_TRIALS.find(trial => trial.id === id)
-    if (!trial) notFound()
-    return (
-      <div className="tracker-page tracker-page--7xl p-4 sm:p-6 lg:p-8 w-full">
-        <ScrollToHashHighlight />
-        <Link href="/trial" className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 mb-5 w-fit"><ArrowLeft aria-hidden="true" className="w-4 h-4" />Free trials</Link>
-        <TrialDetailClient trial={trial} notes={MOCK_TRIAL_NOTES.filter(note => note.trial_account_id === id)} currentUserId={MOCK_PROFILE.id} configOptions={MOCK_CONFIG_OPTIONS} members={MOCK_MEMBERS} isAdmin isVisitor={false} />
-      </div>
-    )
-  }
-
   const { supabase, user } = await getSessionUser()
   if (!user) redirect('/login')
 

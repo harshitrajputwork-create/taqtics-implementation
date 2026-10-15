@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
+import { isLocalCofSandboxRequest } from '@/lib/local-cof-sandbox-gate'
 
 export async function proxy(request: NextRequest) {
-  // Dev bypass — skip all auth checks in development
-  if (process.env.DEV_BYPASS === 'true' && process.env.NODE_ENV !== 'production') {
+  // The local COF walkthrough uses its own PGlite database, not workspace sign-in; its layout re-checks this gate.
+  if (isLocalCofSandboxRequest(request.nextUrl.pathname, request.headers.get('host'), request.headers.get('x-forwarded-host'))) {
     return NextResponse.next({ request })
   }
 

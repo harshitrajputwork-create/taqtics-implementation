@@ -23,10 +23,6 @@ The migrations passed the local PostgreSQL regression suite and were applied to 
 
 The module selectors use the eight products from Taqtics Proposal. The catalog migration retains custom choices and saved client/trial selections.
 
-## Sample preview
-
-For local review, set `DEV_BYPASS=true` and provide a syntactically valid Supabase URL and anon key. The preview includes sample implementations and a sample trial. It displays a preview banner and rejects writes before contacting the database. PDF exports work with the sample records. This mode is disabled in production.
-
 ## Create a client from a COF
 
 Create the client only after the client signs the COF. Upload that PDF or Word file (up to 4 MB in production; 8 MB in local development), and review its configuration scope sheet. The upload is the signed copy: a team member ticks one confirmation that it is the version the client signed, and the app records who confirmed it and when. This is an internal check; the app does not read signatures.
@@ -73,21 +69,16 @@ The process follows the scope sheet's "How Onboarding Works" section:
 3. **The plan follows the scope.** Each in-scope row keeps its task; those tasks can be renamed or rescheduled but not deleted. Extra internal tasks can be added. Rows not in scope cannot be added to the plan: extra work goes through a Change Request (CRF) or Professional Services and is logged in the deviation log.
 4. **Go-Live Report.** Once every task is done, or the period has ended, record a result for each in-scope row (Configured, Partly configured or Not configured, with a note for any gap), a summary and any outstanding work. The saved report is fixed and can be downloaded as a PDF. Handover requires it. The app does not send it to the client or change subscription dates.
 
-Preview examples (illustrative only; no actual signed client or payment is created):
-
-- `/clients/demo-cof-workflow`: waiting for fee receipt.
-- `/clients/demo-cof-report/go-live-report`: a saved report with one row partly configured.
-
 ### Interactive local COF walkthrough
 
-To save a demonstration using an unsigned sample COF, keep `DEV_BYPASS=true` in the local environment and start a loopback-only development server:
+To save a demonstration using an unsigned sample COF, start a loopback-only development server with the sandbox enabled:
 
 ```powershell
 $env:LOCAL_COF_SANDBOX = 'true'
 npx next dev --turbopack --hostname 127.0.0.1 --port 3100
 ```
 
-Open `http://127.0.0.1:3100/sandbox/cof`. Upload the COF, review the extracted scope and simulate signing. The sandbox then saves fee receipts, client inputs, task progress and a final report in `.local-demo/cof-workflow`, using the same migrations, database functions and access rules as the team workspace. It never connects to hosted Supabase. Signing and payment are explicitly simulated; the source document remains unsigned and unchanged. A past simulated signing/receipt date lets the walkthrough demonstrate the fixed cutoff and late submissions. The sandbox is unavailable in production and rejects non-loopback requests.
+Open `http://127.0.0.1:3100/sandbox/cof`. Upload the COF, review the extracted scope and simulate signing. The sandbox then saves fee receipts, client inputs, task progress and a final report in `.local-demo/cof-workflow`, using the same migrations, database functions and access rules as the team workspace. It never connects to hosted Supabase. Signing and payment are explicitly simulated; the source document remains unsigned and unchanged. A past simulated signing/receipt date lets the walkthrough demonstrate the fixed cutoff and late submissions. The sandbox is unavailable in production and rejects non-loopback requests. `/sandbox/cof` skips workspace sign-in only when `NODE_ENV` is `development`, `LOCAL_COF_SANDBOX=true` and the request host is loopback; every other page still requires sign-in.
 
 Run `node tests/local-cof-sandbox-regressions.cjs` for the local sandbox guard checks. Set `LOCAL_COF_TEST_PDF` to an absolute sample COF path to include the real PDF extraction-to-report checks.
 

@@ -7,10 +7,7 @@ export const dynamic = 'force-dynamic'
 import { Suspense, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import { LogIn } from 'lucide-react'
 import { ImplementationIcon } from '@/components/icons'
-
-const IS_DEV = process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_DEV_BYPASS === 'true'
 
 export default function LoginPage() {
   return (
@@ -64,17 +61,6 @@ function LoginForm() {
           <div role="alert" className="mb-5 px-4 py-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">
             {signInError || errorMessage}
           </div>
-        )}
-
-        {/* Dev bypass button — only shown locally */}
-        {IS_DEV && (
-          <a
-            href="/dashboard"
-            className="w-full flex items-center justify-center gap-2 px-5 py-3.5 bg-gray-900 text-white rounded-xl hover:bg-gray-700 transition-all font-medium text-sm mb-3"
-          >
-            <LogIn className="w-4 h-4" aria-hidden="true" />
-            Dev Login (Harshit Rajput · Admin)
-          </a>
         )}
 
         {/* Sign in button */}
