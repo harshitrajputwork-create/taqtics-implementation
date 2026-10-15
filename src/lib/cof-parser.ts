@@ -4,7 +4,7 @@ import { getDocumentProxy } from 'unpdf'
 import { buildScopePlan, scopeItemId, scopeWarnings } from './cof-plan'
 import { validateScope } from './cof-validation'
 import { parseCofConditions } from './cof-conditions'
-import type { CofImportResult, CofScope, ScopeGroup } from './cof-types'
+import type { CofContact, CofImportResult, CofScope, ScopeGroup } from './cof-types'
 
 export const MAX_COF_BYTES = 8 * 1024 * 1024
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
@@ -220,6 +220,35 @@ export function parseScopeLines(lines: string[]): { scope: CofScope; annexure: s
   return { scope, annexure, excerpt: scopeLines.join('\n').slice(0, 24000), warnings: [...warnings, ...scopeWarnings(scope)] }
 }
 
+const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/
+const PHONE = /^[\d\s()+.-]{7,40}$/
+
+/**
+ * The client SPOC from the scope sheet ("Name, Role, email"), with the phone
+ * number and any missing details from Part A's authorised point of contact.
+ */
+export function parseClientContact(lines: string[], clientSpoc: string): CofContact | null {
+  const parts = clientSpoc.split(/\s*[,;|]\s*/).map(part => part.trim()).filter(Boolean)
+  const plain = parts.filter(part => !EMAIL.test(part) && !PHONE.test(part))
+  let name = plain[0] ?? ''
+  let email = parts.join(' ').match(EMAIL)?.[0] ?? ''
+  let phone = parts.find(part => PHONE.test(part)) ?? ''
+  const department = plain.slice(1).join(', ')
+  // Part A lists the client's contact first (Part B is Taqtics), so the first match is the client.
+  const at = lines.findIndex(line => {
+    const match = line.match(/^Authori[sz]ed Point of Contact\t(.+)$/i)
+    return !!match && (!name || match[1].trim().toLowerCase() === name.toLowerCase())
+  })
+  if (at >= 0) {
+    name ||= lines[at].split('\t')[1].trim()
+    for (const line of lines.slice(at + 1, at + 4)) {
+      phone ||= line.match(/^(?:Contact Number|Phone|Mobile)[^\t]*\t(.+)$/i)?.[1].trim() ?? ''
+      email ||= line.match(/^E-?mail[^\t]*\t(.+)$/i)?.[1].match(EMAIL)?.[0] ?? ''
+    }
+  }
+  return name ? { name: name.slice(0, 200), department: department.slice(0, 200), email: email.slice(0, 320), phone: PHONE.test(phone) ? phone : '' } : null
+}
+
 export async function parseCofFile(file: File, kind: 'upload' | 'proposal' = 'upload'): Promise<CofImportResult> {
   if (!file.size || file.size > MAX_COF_BYTES) throw new Error('Choose a COF file between 1 byte and 8 MB.')
   const extension = file.name.split('.').pop()?.toLowerCase()
@@ -237,5 +266,5 @@ export async function parseCofFile(file: File, kind: 'upload' | 'proposal' = 'up
   }
   if (lines.join('').length > MAX_TEXT) throw new Error('This COF contains too much text. Upload a smaller document.')
   const parsed = parseScopeLines(lines)
-  return { scope: parsed.scope, source: { kind, fileName: clean(file.name).slice(0, 240), mimeType: pdf ? 'application/pdf' : DOCX_MIME, sha256, annexure: parsed.annexure, excerpt: parsed.excerpt }, warnings: parsed.warnings, plan: buildScopePlan(parsed.scope) }
+  return { scope: parsed.scope, source: { kind, fileName: clean(file.name).slice(0, 240), mimeType: pdf ? 'application/pdf' : DOCX_MIME, sha256, annexure: parsed.annexure, excerpt: parsed.excerpt }, warnings: parsed.warnings, plan: buildScopePlan(parsed.scope), contact: parseClientContact(lines, parsed.scope.contacts.clientSpoc) }
 }

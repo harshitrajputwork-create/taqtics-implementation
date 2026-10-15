@@ -35,7 +35,7 @@ Production uploads and Proposal imports share a 4 MB file limit to leave room fo
 
 The importer reads the scope sheet (**Platform Configuration & Onboarding Scope**), whatever its annexure number:
 
-- **Client & Contacts:** COF reference, client, client SPOC and Taqtics project manager.
+- **Client & Contacts:** COF reference, client, client SPOC and Taqtics project manager. The client SPOC (name, role, email) becomes the first entry in Client Contacts, with the phone number from the COF's Part A authorised point of contact; it can be corrected in the details step.
 - **Onboarding Period:** the number of days and the start rule (work begins when the onboarding fee is received).
 - **Modules, Features & Add-ons in Scope:** one table grouped as General, Modules, Product add-ons and Platform add-ons, with In Scope (Yes/No) and Quantity for each row. A dash means no quantity is stated.
 - **How Onboarding Works:** the six standard clauses. Missing or changed clauses block creation for a terms review.

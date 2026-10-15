@@ -9,6 +9,7 @@ import { INDUSTRIES } from '@/lib/industries'
 import { TICKET_SIZE_COLOR, TICKET_SIZE_RULE, locationCount, ticketSizeFor } from '@/lib/ticket-size'
 import { timezoneVsIst } from '@/lib/timezones'
 import type { Profile, ConfigOption } from '@/lib/types'
+import type { CofContact } from '@/lib/cof-types'
 
 export interface ClientDetails {
   name: string
@@ -19,7 +20,7 @@ export interface ClientDetails {
   modules: string[]
 }
 
-export default function ClientDetailsFields({ details, onDetailsChange, onModuleChange, userId, isAdmin, members, configOptions, cofBased = false, locations }: {
+export default function ClientDetailsFields({ details, onDetailsChange, onModuleChange, userId, isAdmin, members, configOptions, cofBased = false, locations, contact }: {
   details: ClientDetails
   onDetailsChange: (patch: Partial<ClientDetails>) => void
   onModuleChange?: (label: string, selected: boolean) => void
@@ -30,6 +31,8 @@ export default function ClientDetailsFields({ details, onDetailsChange, onModule
   cofBased?: boolean
   /** Locations quantity from the signed scope; ticket size follows it. */
   locations?: number | null
+  /** The client's contact person read from the COF; saved to Client Contacts. */
+  contact?: CofContact | null
 }) {
   const prefill = details
   const spocOptions = configOptions.filter((o) => o.config_key === 'sales_spoc')
@@ -65,6 +68,20 @@ export default function ClientDetailsFields({ details, onDetailsChange, onModule
                 className={`${inputCls} placeholder-gray-400`} />
               <p className="text-xs text-gray-400 mt-1">Link to the client’s Taqtics account.</p>
             </div>
+
+            {/* Client contact, prefilled from the COF; reset when another COF is imported */}
+            {cofBased && (
+              <fieldset key={JSON.stringify(contact ?? null)} className="rounded-xl border border-gray-200 p-4">
+                <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-gray-500">Client contact</legend>
+                <p className="mb-3 text-xs text-gray-500">{contact ? 'Read from the COF. Check it; it is added to Client Contacts.' : 'Not found in the COF. Add one here or later from the client page.'}</p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label className="block"><span className={labelCls}>Name</span><input name="spoc_name" defaultValue={contact?.name} maxLength={200} autoComplete="off" placeholder="Contact name" className={`${inputCls} placeholder-gray-400`} /></label>
+                  <label className="block"><span className={labelCls}>Role</span><input name="spoc_department" defaultValue={contact?.department} maxLength={200} autoComplete="off" placeholder="e.g. Head of Operations" className={`${inputCls} placeholder-gray-400`} /></label>
+                  <label className="block"><span className={labelCls}>Email</span><input name="spoc_email" type="email" defaultValue={contact?.email} maxLength={320} autoComplete="off" placeholder="name@company.com" className={`${inputCls} placeholder-gray-400`} /></label>
+                  <label className="block"><span className={labelCls}>Phone</span><input name="spoc_phone" type="tel" defaultValue={contact?.phone} maxLength={40} pattern="[\d\s\(\)\+\.\-]{5,40}" title="Digits, spaces, +, - or brackets" autoComplete="off" placeholder="+91 98450 12345" className={`${inputCls} placeholder-gray-400`} /></label>
+                </div>
+              </fieldset>
+            )}
 
             {/* Industry + Company size */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

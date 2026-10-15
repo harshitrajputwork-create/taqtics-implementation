@@ -12,6 +12,7 @@ import { validateAgreedScope, validateSignedCofAgreement } from '@/lib/cof-agree
 import { scopeLocationCount, ticketSizeFor } from '@/lib/ticket-size'
 import { timezoneVsIst } from '@/lib/timezones'
 import { storeSignedCof } from '@/lib/signed-cof'
+import { contactFields } from '@/lib/contacts'
 
 export async function createClientAction(formData: FormData): Promise<{ error?: string; id?: string }> {
   try {
@@ -50,12 +51,19 @@ export async function createClientAction(formData: FormData): Promise<{ error?: 
     const originalWarnings = scopeWarnings(imported.scope)
     fields.cof_scope = { source: { ...imported.source, agreement }, scope: reviewedScope, warnings: [...new Set([...imported.warnings.filter(w => !originalWarnings.includes(w)), ...scopeWarnings(reviewedScope)])] }
     fields.scoped_steps = plan
+    // Checked before creating the client so a bad phone number is fixed first.
+    const text = (key: string) => { const value = formData.get(key); return typeof value === 'string' ? value : '' }
+    const contact = text('spoc_name').trim() ? contactFields({ name: text('spoc_name'), department: text('spoc_department'), email: text('spoc_email'), phone: text('spoc_phone') }) : null
     const fromTrial = String(formData.get('from_trial') || '') || null
     const result = await supabase.rpc('create_implementation_with_cof_workflow', { client_fields: fields, from_trial: fromTrial, fallback_steps: PLAN_TEMPLATE })
     if (result.error?.code === 'PGRST202') throw new Error('Client creation needs the latest database migration. Ask an admin to update the database.')
     const id = requireSaved<string>(result, 'create the client')
     // The client exists either way; if this fails, the client page offers to attach the file.
     try { await storeSignedCof(supabase, id, imported.source, file) } catch (error) { console.error(error instanceof Error ? error.message : error) }
+    if (contact) {
+      const { error } = await supabase.from('client_spocs').insert({ client_id: id, ...contact, sort_order: 1 })
+      if (error) console.error('Client contact could not be saved:', error.message)
+    }
     revalidatePath('/dashboard')
     revalidatePath('/trial')
     if (fromTrial) revalidatePath(`/trial/${fromTrial}`)

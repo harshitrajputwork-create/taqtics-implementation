@@ -167,6 +167,7 @@ export interface ClientSpoc {
   name: string
   email: string | null
   department: string | null
+  phone?: string | null
   notes: string | null
   sort_order: number
   created_at: string

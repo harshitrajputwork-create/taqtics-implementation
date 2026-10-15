@@ -2,7 +2,7 @@
 
 import { useClientMutation } from './useClientMutation'
 import { useEffect, useState } from 'react'
-import { UserRoundPlus, SquarePen, Trash2, X, Save, Mail, ChevronDown, ChevronUp, Loader2 } from 'lucide-react'
+import { UserRoundPlus, SquarePen, Trash2, X, Save, Mail, Phone, ChevronDown, ChevronUp, Loader2 } from 'lucide-react'
 import { ContactsIcon } from '@/components/icons'
 import { addSpocAction, updateSpocAction, deleteSpocAction } from './actions'
 import type { ClientSpoc } from '@/lib/types'
@@ -27,7 +27,7 @@ const inputCls = 'w-full px-3 py-2 border border-gray-200 rounded-lg text-sm foc
 
 interface SpocFormProps {
   initial?: ClientSpoc
-  onSave: (fields: { name: string; email: string; department: string; notes: string }) => void
+  onSave: (fields: { name: string; email: string; department: string; phone: string; notes: string }) => void
   onCancel: () => void
   isPending: boolean
 }
@@ -36,10 +36,11 @@ function SpocForm({ initial, onSave, onCancel, isPending }: SpocFormProps) {
   const [name, setName]   = useState(initial?.name ?? '')
   const [email, setEmail] = useState(initial?.email ?? '')
   const [dept, setDept]   = useState(initial?.department ?? '')
+  const [phone, setPhone] = useState(initial?.phone ?? '')
   const [notes, setNotes] = useState(initial?.notes ?? '')
 
   return (
-    <form onSubmit={(event) => { event.preventDefault(); if (name.trim() && !isPending) onSave({ name, email, department: dept, notes }) }} className="bg-blue-50 border border-blue-100 rounded-xl p-3">
+    <form onSubmit={(event) => { event.preventDefault(); if (name.trim() && !isPending) onSave({ name, email, department: dept, phone, notes }) }} className="bg-blue-50 border border-blue-100 rounded-xl p-3">
       <fieldset disabled={isPending} className="space-y-2 min-w-0">
       <label className="block text-xs text-gray-600">Name <span className="text-red-600">*</span>
       <input
@@ -55,6 +56,7 @@ function SpocForm({ initial, onSave, onCancel, isPending }: SpocFormProps) {
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-2">
         <label className="block text-xs text-gray-600">Email<input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" className={inputCls} /></label>
         <label className="block text-xs text-gray-600">Department<input value={dept}  onChange={(e) => setDept(e.target.value)}  placeholder="e.g. Operations" className={inputCls} /></label>
+        <label className="block text-xs text-gray-600 sm:col-span-2 xl:col-span-1">Phone<input type="tel" autoComplete="tel" maxLength={40} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98450 12345" className={inputCls} /></label>
       </div>
       <label className="block text-xs text-gray-600">Notes<textarea
         value={notes}
@@ -97,14 +99,14 @@ export default function ClientSpocs({ spocs: initial, clientId, canEdit }: Props
   const [confirmDel, setConfirm]  = useState<string | null>(null)
   const { isPending, error, start } = useClientMutation()
 
-  function handleAdd(fields: { name: string; email: string; department: string; notes: string }) {
+  function handleAdd(fields: { name: string; email: string; department: string; phone: string; notes: string }) {
     start(async () => {
       await addSpocAction(clientId, fields)
       setAdding(false)
     })
   }
 
-  function handleUpdate(id: string, fields: { name: string; email: string; department: string; notes: string }) {
+  function handleUpdate(id: string, fields: { name: string; email: string; department: string; phone: string; notes: string }) {
     start(async () => {
       await updateSpocAction(id, clientId, fields)
       setEditing(null)
@@ -201,6 +203,12 @@ export default function ClientSpocs({ spocs: initial, clientId, canEdit }: Props
                 >
                   <Mail className="w-3 h-3 flex-shrink-0" />
                   {spoc.email}
+                </a>
+              )}
+              {spoc.phone && (
+                <a href={`tel:${spoc.phone.replace(/[^\d+]/g, '')}`} className="flex items-center gap-1.5 mt-1 text-xs text-blue-600 hover:text-blue-700">
+                  <Phone className="w-3 h-3 flex-shrink-0" aria-hidden="true" />
+                  {spoc.phone}
                 </a>
               )}
 

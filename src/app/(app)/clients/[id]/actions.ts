@@ -9,6 +9,7 @@ import { todayIso } from '@/lib/utils'
 import { locationCount, scopeLocationCount, ticketSizeFor } from '@/lib/ticket-size'
 import { timezoneVsIst } from '@/lib/timezones'
 import { SIGNED_COF_BUCKET } from '@/lib/signed-cof'
+import { contactFields, type ContactInput } from '@/lib/contacts'
 import type { ClientStatus, StepStatus, DeviationCause } from '@/lib/types'
 
 async function clientSession(clientId: string) {
@@ -150,21 +151,17 @@ export async function deleteClientAction(clientId: string): Promise<{ error?: st
   redirect('/dashboard')
 }
 
-function spocFields(fields: { name: string; email?: string; department?: string; notes?: string }) {
-  return { name: requiredText(fields.name, 'Contact name', 200), email: fields.email?.trim() || null, department: fields.department?.trim() || null, notes: fields.notes?.trim() || null }
-}
-
-export async function addSpocAction(clientId: string, fields: { name: string; email?: string; department?: string; notes?: string }) {
+export async function addSpocAction(clientId: string, fields: ContactInput) {
   const session = await clientSession(clientId)
   const { data: last, error } = await session.supabase.from('client_spocs').select('sort_order').eq('client_id', clientId).order('sort_order', { ascending: false }).limit(1)
   if (error) throw new Error('Could not load contacts. Refresh and try again.')
-  requireSaved(await session.supabase.from('client_spocs').insert({ client_id: clientId, ...spocFields(fields), sort_order: (last?.[0]?.sort_order ?? 0) + 1 }).select('id').single(), 'add the contact')
+  requireSaved(await session.supabase.from('client_spocs').insert({ client_id: clientId, ...contactFields(fields), sort_order: (last?.[0]?.sort_order ?? 0) + 1 }).select('id').single(), 'add the contact')
   revalidatePath(`/clients/${clientId}`)
 }
 
-export async function updateSpocAction(spocId: string, clientId: string, fields: { name: string; email?: string; department?: string; notes?: string }) {
+export async function updateSpocAction(spocId: string, clientId: string, fields: ContactInput) {
   const { supabase } = await clientSession(clientId)
-  requireSaved(await supabase.from('client_spocs').update(spocFields(fields)).eq('id', spocId).eq('client_id', clientId).select('id').single(), 'save the contact')
+  requireSaved(await supabase.from('client_spocs').update(contactFields(fields)).eq('id', spocId).eq('client_id', clientId).select('id').single(), 'save the contact')
   revalidatePath(`/clients/${clientId}`)
 }
 

@@ -68,11 +68,20 @@ export interface CofPlanStep {
   scope_item_ids: string[]
 }
 
+/** The client's contact person as read from the COF, for the Client Contacts list. */
+export interface CofContact {
+  name: string
+  department: string
+  email: string
+  phone: string
+}
+
 export interface CofImportResult {
   scope: CofScope
   source: CofSource
   warnings: string[]
   plan: CofPlanStep[]
+  contact?: CofContact | null
 }
 
 export interface ClientScopeRecord {
