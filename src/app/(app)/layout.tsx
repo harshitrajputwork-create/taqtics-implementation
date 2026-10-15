@@ -38,7 +38,7 @@ export default async function AppLayout({
     <div className="tracker-shell flex h-screen overflow-hidden bg-gray-50">
       <a href="#workspace-content" className="skip-link">Skip to content</a>
       <Sidebar user={profile} clients={clients} />
-      <main id="workspace-content" tabIndex={-1} className="tracker-main flex-1 min-w-0 overflow-y-auto overflow-x-hidden pt-14 md:pt-0"><WorkspaceHeader user={profile} clients={clients} preview={IS_DEV_BYPASS} />{IS_DEV_BYPASS && <p className="preview-banner no-print">Sample-data preview. Changes are not saved.</p>}{children}</main>
+      <main id="workspace-content" tabIndex={-1} className="tracker-main relative flex-1 min-w-0 overflow-y-auto overflow-x-hidden pt-14 md:pt-0"><WorkspaceHeader user={profile} clients={clients} preview={IS_DEV_BYPASS} />{IS_DEV_BYPASS && <p className="preview-banner no-print">Sample-data preview. Changes are not saved.</p>}{children}</main>
       <OnboardingTour role={profile.role} />
     </div>
   )
