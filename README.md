@@ -29,7 +29,7 @@ For local review, set `DEV_BYPASS=true` and provide a syntactically valid Supaba
 
 ## Create a client from a COF
 
-Create the client only after the client signs the COF. Upload that PDF or Word file (up to 4 MB in production; 8 MB in local development), review its configuration scope sheet, and record the client signatory, signing date and HTTPS link to the retained signed copy. A team member must confirm that the upload and linked document match. This records an internal review; it is not automatic signature verification.
+Create the client only after the client signs the COF. Upload that PDF or Word file (up to 4 MB in production; 8 MB in local development), and review its configuration scope sheet. The upload is the signed copy: a team member ticks one confirmation that it is the version the client signed, and the app records who confirmed it and when. This is an internal check; the app does not read signatures.
 
 Production uploads and Proposal imports share a 4 MB file limit to leave room for multipart fields within Vercel's 4.5 MB request limit. The browser, extraction API and final client-creation action enforce the same limit. The document parser and isolated local walkthrough retain their 8 MB limit. Larger signed files are not supported in production; direct storage uploads are not implemented.
 
@@ -46,7 +46,7 @@ Two client fields are filled in automatically, never picked by hand. **Ticket si
 
 The agreed scope becomes a fixed record; task edits do not change it. Extra requests are recorded separately in the deviation log. Logging a request does not approve it or change the agreed quantities.
 
-The reviewed scope, source excerpt, filename, SHA-256 and internal signing confirmation are saved with the client. The original file remains in the team's document or signing system, linked from the scope record. The database creates the client, scope and tasks in one transaction and rejects duplicate document bytes. Existing client plans are unchanged; old records without signing details are identified as such.
+The reviewed scope, source excerpt, filename, SHA-256 and internal signing confirmation are saved with the client. The file itself is not stored by this app; keep the signed original in the team's document or signing system. Clients created earlier also show the signatory, signing date and link recorded at the time. The database creates the client, scope and tasks in one transaction and rejects duplicate document bytes. Existing client plans are unchanged; old records without signing details are identified as such.
 
 Apply all migrations in filename order; `20261015120000_simplify_scope_sheet.sql` switches the database to the current scope sheet format.
 

@@ -54,7 +54,7 @@ export default function GoLiveReportDocument({ savedReport, backHref, simulation
       <section className="mb-8"><h2 className="mb-4 text-lg font-semibold text-gray-900">Plan status when this report was saved</h2><div className="overflow-x-auto rounded-xl border border-gray-200"><table className="w-full text-left text-sm"><thead className="border-b border-gray-200 bg-gray-50 text-xs text-gray-600"><tr><th className="px-4 py-3 font-semibold">Day</th><th className="px-4 py-3 font-semibold">Work</th><th className="px-4 py-3 font-semibold">Status</th></tr></thead><tbody className="divide-y divide-gray-100">{report.steps.map((step) => <tr key={step.id}><td className="px-4 py-3 align-top text-gray-500">{step.ideated_day_range}</td><th className="px-4 py-3 text-left align-top font-medium text-gray-800">{step.step_name}</th><td className="px-4 py-3 align-top text-gray-600">{step.status === 'done' ? 'Done' : step.status === 'in_progress' ? 'In progress' : 'Not started'}</td></tr>)}</tbody></table></div></section>
 
       <footer className="border-t border-gray-200 pt-5 text-xs leading-relaxed text-gray-500">
-        <p>Source: {report.source.fileName}{agreement ? ` · ${simulation ? "Simulated signing" : "Signed"} ${formatDate(agreement.signedOn)} · ${agreement.signerName}` : ''}</p>
+        <p>Source: {report.source.fileName}{agreement ? ` · ${simulation ? 'Simulated signing' : 'Signed COF'}${agreement.signedOn ? ` ${formatDate(agreement.signedOn)}` : ''}${agreement.signerName ? ` · ${agreement.signerName}` : ` · confirmed ${formatDate(agreement.confirmedAt)}`}` : ''}</p>
         <p className="mt-2">Report reference: {savedReport.id}. The signed scope and this report remain unchanged after saving.</p>
       </footer>
     </main>

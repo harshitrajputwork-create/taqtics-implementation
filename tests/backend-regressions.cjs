@@ -368,6 +368,14 @@ async function main() {
       }
       assert.equal(Number(await scalar('SELECT count(*) FROM public.clients')),before)
     })
+    await test('the uploaded file is the signed record: signer, date and link are optional',async()=>{
+      const input=structuredClone(scopedFields); input.name='Upload-only client'; input.cof_scope.scope.client.name='Upload-only client'; input.cof_scope.source.sha256='8'.repeat(64)
+      for (const key of ['signedOn','signerName','documentUrl']) delete input.cof_scope.source.agreement[key]
+      const id=await scopedCreate(input)
+      assert.ok(id)
+      const bad=structuredClone(input); bad.cof_scope.source.sha256='7'.repeat(64); bad.cof_scope.source.agreement.signerName=42
+      await assert.rejects(scopedCreate(bad))
+    })
     await test('older COF RPC cannot bypass the signed agreement requirement',async()=>{
       const input=structuredClone(scopedFields); input.cof_scope.source.sha256='8'.repeat(64); delete input.cof_scope.source.agreement
       const before=Number(await scalar('SELECT count(*) FROM public.clients'))

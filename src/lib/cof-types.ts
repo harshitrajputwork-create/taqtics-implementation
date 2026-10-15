@@ -40,9 +40,10 @@ export interface CofScope {
 
 export interface CofAgreement {
   status: 'signed'
-  signedOn: string
-  signerName: string
-  documentUrl: string
+  /** Recorded on clients created before the upload itself served as the signed copy. */
+  signedOn?: string
+  signerName?: string
+  documentUrl?: string
   confirmedBy: string
   confirmedAt: string
   method: 'internal_review'

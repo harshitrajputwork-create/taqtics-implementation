@@ -29,24 +29,21 @@ function test(name,fn) { fn(); passed++; console.log(`PASS ${name}`) }
 const now = new Date('2026-10-10T12:00:00.000Z')
 function form() {
   const result = new FormData()
-  for (const [key,value] of Object.entries({cof_origin:'upload',cof_signed_confirmed:'true',cof_signed_on:'2026-10-10',cof_signer_name:'Client signer',cof_signed_document_url:'https://example.com/signed.pdf',confirmedBy:'forged-user',confirmedAt:'2000-01-01'})) result.set(key,value)
+  for (const [key,value] of Object.entries({cof_origin:'upload',cof_signed_confirmed:'true',confirmedBy:'forged-user',confirmedAt:'2000-01-01'})) result.set(key,value)
   return result
 }
 function scope() { return { version:2,reference:'COF-001',client:{name:'Client',country:'India',accountUrl:'',salesSpoc:''},implementationDays:30,contacts:{clientSpoc:'Client lead',projectManager:'Project lead'},items:[{id:'locations',group:'general',label:'Locations',included:true,quantity:'12'},{id:'tasks-and-checklists',group:'modules',label:'Tasks & Checklists',included:true,quantity:'Up to 2'},{id:'operational-audit',group:'modules',label:'Operational Audit',included:false,quantity:''}],conditions:parseCofConditions(workflowFixture.map(row => row.join('\t')).join('\n')) } }
 test('signed agreement derives reviewer and confirmation time from the server',()=>{
-  assert.deepEqual(validateSignedCofAgreement(form(),'actual-user',now),{status:'signed',signedOn:'2026-10-10',signerName:'Client signer',documentUrl:'https://example.com/signed.pdf',confirmedBy:'actual-user',confirmedAt:now.toISOString(),method:'internal_review'})
+  assert.deepEqual(validateSignedCofAgreement(form(),'actual-user',now),{status:'signed',confirmedBy:'actual-user',confirmedAt:now.toISOString(),method:'internal_review'})
 })
 test('Proposal draft and missing confirmation cannot pass signed review',()=>{
   const draft=form(); draft.set('cof_origin','proposal'); assert.throws(()=>validateSignedCofAgreement(draft,'user',now),/Upload the signed COF/)
   const unsigned=form(); unsigned.delete('cof_signed_confirmed'); assert.throws(()=>validateSignedCofAgreement(unsigned,'user',now),/Confirm/)
 })
-test('signing date rejects future and rolled-over calendar dates',()=>{
-  for (const date of ['2026-10-11','2026-02-30','10-10-2026','']) { const data=form(); data.set('cof_signed_on',date); assert.throws(()=>validateSignedCofAgreement(data,'user',now)) }
-  const data=form(); data.set('cof_signed_on','2024-02-29'); assert.equal(validateSignedCofAgreement(data,'user',now).signedOn,'2024-02-29')
-})
-test('signed copy reference requires HTTPS and rejects credentials or malformed links',()=>{
-  for (const value of ['', 'http://example.com', 'javascript:alert(1)', 'https://user:pass@example.com/file.pdf', 'https://example.com/a b', 'https:\\example.com', 'not a url']) { const data=form(); data.set('cof_signed_document_url',value); assert.throws(()=>validateSignedCofAgreement(data,'user',now)) }
-  for (const value of ['', ' '.repeat(10), 'x'.repeat(201)]) { const data=form(); data.set('cof_signer_name',value); assert.throws(()=>validateSignedCofAgreement(data,'user',now)) }
+test('the upload is the signed record: browser-sent signer, date and link are not stored',()=>{
+  const data=form(); data.set('cof_signer_name','Typed name'); data.set('cof_signed_on','2026-10-01'); data.set('cof_signed_document_url','https://example.com/x.pdf')
+  const agreement=validateSignedCofAgreement(data,'user',now)
+  for (const key of ['signerName','signedOn','documentUrl']) assert.equal(agreement[key],undefined,key)
 })
 test('agreed scope requires a reference, the onboarding period and at least one in-scope row',()=>{
   assert.doesNotThrow(()=>validateAgreedScope(scope()))

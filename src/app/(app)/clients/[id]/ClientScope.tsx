@@ -50,8 +50,8 @@ export default function ClientScope({ record, canEdit = false }: { record: Clien
       </dl>
       {agreement && (
         <div className="mt-4 space-y-1 text-sm text-gray-600">
-          <p className="break-words">Client signatory: {agreement.signerName} · Signed {formatDate(agreement.signedOn)}</p>
-          <p className="text-xs text-gray-500">Signing was confirmed internally on {formatDate(agreement.confirmedAt)}. Refer to the signed COF for the agreement.</p>
+          <p className="break-words">{agreement.signerName && agreement.signedOn ? <>Client signatory: {agreement.signerName} · Signed {formatDate(agreement.signedOn)}</> : <>Signed COF: {source.fileName}</>}</p>
+          <p className="text-xs text-gray-500">Confirmed as the client-signed copy on {formatDate(agreement.confirmedAt)}. Refer to the signed COF for the agreement.</p>
           {signedDocumentUrl && (
             <a href={signedDocumentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 rounded text-sm font-medium text-blue-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600">
               Open signed COF <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span>
