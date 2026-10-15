@@ -23,12 +23,12 @@ export default function HandoverSection({
   client,
   rollout,
   canEdit,
-  rolloutBlocked,
+  showRollout,
 }: {
   client: Client
   rollout: RolloutConfirmation | null
   canEdit: boolean
-  rolloutBlocked?: string | null
+  showRollout: boolean
 }) {
   const { isPending, error, start: startTransition } = useClientMutation()
 
@@ -76,8 +76,9 @@ export default function HandoverSection({
               className="w-full px-4 py-2.5 border border-gray-300 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
             >
               <option value="auto">Automatic</option>
-              {STATUS_OPTIONS.filter(opt => opt.value !== 'handed_over' || client.is_handed_over).map((opt) => (
-                <option key={opt.value} value={opt.value}>
+              {/* Handover happens only from the Journey card; an existing value stays visible. */}
+              {STATUS_OPTIONS.filter(opt => opt.value !== 'handed_over' || status === 'handed_over').map((opt) => (
+                <option key={opt.value} value={opt.value} disabled={opt.value === 'handed_over'}>
                   {opt.label}
                 </option>
               ))}
@@ -90,14 +91,14 @@ export default function HandoverSection({
         )}
       </div>
 
-      {/* Rollout confirmation */}
-      <div className="bg-white rounded-xl border border-gray-200 p-5">
+      {/* Rollout confirmation: clients with a signed COF follow the fee receipt and Go-Live Report instead. */}
+      {showRollout && <div className="bg-white rounded-xl border border-gray-200 p-5">
         <div className="flex items-center justify-between mb-3">
           <h3 className="font-semibold text-gray-900 text-sm flex items-center gap-2">
             <RolloutIcon className="w-4 h-4 text-blue-500" />
             Rollout date
           </h3>
-          {canEdit && !showRolloutForm && !rolloutBlocked && (
+          {canEdit && !showRolloutForm && (
             <button
               onClick={() => setShowRolloutForm(true)}
               className="text-xs text-blue-600 hover:text-blue-700 font-medium inline-flex items-center gap-1.5"
@@ -107,13 +108,12 @@ export default function HandoverSection({
           )}
         </div>
 
-        {rolloutBlocked && <p className="mb-3 text-xs text-amber-800">{rolloutBlocked}</p>}
         {rollout && !showRolloutForm ? (
           <div>
             <p className="text-2xl font-semibold text-gray-900">
               {formatDate(rollout.confirmed_date)}
             </p>
-            <p className="text-xs text-gray-400 mt-0.5">Recorded rollout date. Subscription dates follow the COF.</p>
+            <p className="text-xs text-gray-400 mt-0.5">Recorded rollout date.</p>
             {rollout.notes && (
               <p className="text-sm text-gray-600 mt-2 leading-relaxed">{rollout.notes}</p>
             )}
@@ -165,7 +165,7 @@ export default function HandoverSection({
             </div>
           </div>
         )}
-      </div>
+      </div>}
 
     </div>
   )

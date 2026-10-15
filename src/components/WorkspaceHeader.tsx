@@ -15,7 +15,7 @@ export default function WorkspaceHeader({ user, clients, preview }: { user: Prof
   const path = pathname.split('/').filter(Boolean)
   const client = path[0] === 'clients' ? clients.find(item => item.id === path[1]) : null
   const detail = path[1] === 'new' ? 'New client' : client?.name
-  const reportTitle = path[2] === 'client-update' ? 'Client update' : path[2] === 'journey-report' ? 'Journey report' : null
+  const reportTitle = path[2] === 'client-update' ? 'Client update' : null
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const dialog = useRef<HTMLDialogElement>(null)

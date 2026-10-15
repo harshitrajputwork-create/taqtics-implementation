@@ -28,7 +28,7 @@ import { ArrowLeft, MapPin, Boxes, ExternalLink, Globe2, UserRound, CalendarDays
 import { scopeLocationCount } from '@/lib/ticket-size'
 import { timezoneVsIst } from '@/lib/timezones'
 import { SIGNED_COF_BUCKET } from '@/lib/signed-cof'
-import { PlanIcon, GrowthIcon, ActivityIcon, NotesIcon, ClientUpdateIcon, JourneyReportIcon, HandoverIcon, CompleteIcon } from '@/components/icons'
+import { PlanIcon, GrowthIcon, ActivityIcon, NotesIcon, ClientUpdateIcon, HandoverIcon, CompleteIcon } from '@/components/icons'
 import type { Client, PlanStep, DeviationLogEntry, RolloutConfirmation, Profile, UseCase, ClientUseCase, ActivityEntry, ConfigOption, ClientSpoc, ClientNoteEntry } from '@/lib/types'
 import {
   IS_DEV_BYPASS, MOCK_PROFILE, MOCK_MEMBERS, getMockClient, getMockSteps,
@@ -58,7 +58,6 @@ export default async function ClientDetailPage({
   let members: Profile[] = []
   let configOptions: ConfigOption[] = []
   let clientSpocs: ClientSpoc[] = []
-  let personalNote = ''
   let clientNotes: ClientNoteEntry[] = []
   let currentUserId: string | null = null
   let clientScope: ClientScopeRecord | null = null
@@ -113,7 +112,6 @@ export default async function ClientDetailPage({
       { data: mem, error: memError },
       { data: opts, error: optsError },
       { data: spocs, error: spocsError },
-      { data: pNote, error: pNoteError },
       { data: notesRows, error: notesRowsError },
       { data: scopeRecord, error: scopeError },
     ] = await Promise.all([
@@ -132,14 +130,13 @@ export default async function ClientDetailPage({
       supabase.from('profiles').select('id, full_name, email, role').in('role', ['admin', 'member']).order('full_name'),
       supabase.from('config_options').select('*').order('sort_order'),
       supabase.from('client_spocs').select('*').eq('client_id', id).order('sort_order'),
-      supabase.from('personal_notes').select('content').eq('client_id', id).eq('user_id', user.id).maybeSingle(),
       supabase.from('client_notes').select('*').eq('client_id', id).order('created_at', { ascending: false }),
       p?.role === 'admin' || p?.role === 'member'
         ? supabase.from('client_scope').select('*').eq('client_id', id).maybeSingle()
         : Promise.resolve({ data: null, error: null }),
     ])
 
-    if ([planStepsError, deviationLogError, rolloutError, ucGlobalError, ucIndustryError, cucError, actLogError, memError, optsError, spocsError, pNoteError, notesRowsError].some(Boolean)) {
+    if ([planStepsError, deviationLogError, rolloutError, ucGlobalError, ucIndustryError, cucError, actLogError, memError, optsError, spocsError, notesRowsError].some(Boolean)) {
       throw new Error('Could not load the client details. Please try again.')
     }
     // Existing clients remain readable during rollout of the optional scope
@@ -176,7 +173,6 @@ export default async function ClientDetailPage({
     typedLog     = (deviationLog ?? []) as DeviationLogEntry[]
     typedRollout = rollout as RolloutConfirmation | null
     clientSpocs  = (spocs ?? []) as ClientSpoc[]
-    personalNote = pNote?.content ?? ''
     clientNotes  = (notesRows ?? []) as ClientNoteEntry[]
     currentUserId = user.id
     canEdit =
@@ -284,13 +280,6 @@ export default async function ClientDetailPage({
             <ClientUpdateIcon className="w-4 h-4" />
             Client update
           </Link>
-          <Link
-            href={`/clients/${id}/journey-report`}
-            className="flex items-center justify-center gap-2 px-4 py-2.5 border border-gray-300 text-gray-700 rounded-xl hover:bg-gray-50 transition-colors text-sm font-medium flex-1 md:flex-none"
-          >
-            <JourneyReportIcon className="w-4 h-4" />
-            Journey report
-          </Link>
         </div>
       </div>
 
@@ -308,10 +297,10 @@ export default async function ClientDetailPage({
           <p className="text-sm text-violet-700">
             This account was handed over to{' '}
             <strong>{typedClient.handed_over_to_kam}</strong> on{' '}
-            {formatDate(typedClient.handover_date)}.{' '}
-            <Link href={`/clients/${id}/journey-report`} className="underline hover:no-underline">
-              View journey report
-            </Link>
+            {formatDate(typedClient.handover_date)}.
+            {goLiveReport && <>{' '}<Link href={`/clients/${id}/go-live-report`} className="underline hover:no-underline">
+              View Go-Live Report
+            </Link></>}
           </p>
         </div>
       )}
@@ -349,8 +338,6 @@ export default async function ClientDetailPage({
                 currentUserId={currentUserId}
                 teamEntries={clientNotes.filter((n) => !n.is_personal)}
                 personalEntries={clientNotes.filter((n) => n.is_personal && n.author_id === currentUserId)}
-                legacyTeamNote={typedClient.notes ?? ''}
-                legacyPersonalNote={personalNote}
                 members={members}
                 canEdit={canEdit}
                 canWritePersonal={profile?.role === 'admin' || profile?.role === 'member'}
@@ -410,7 +397,7 @@ export default async function ClientDetailPage({
               client={typedClient}
               rollout={typedRollout}
               canEdit={canEdit}
-              rolloutBlocked={clientScope ? goLiveReport ? 'Rollout is locked once the Go-Live Report is saved.' : !delivery?.fee_received_on ? 'Record fee receipt before confirming rollout.' : null : null}
+              showRollout={!clientScope}
             />
             <ClientSpocs
               spocs={clientSpocs}

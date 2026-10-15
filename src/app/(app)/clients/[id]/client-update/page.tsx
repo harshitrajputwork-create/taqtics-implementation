@@ -6,7 +6,7 @@ import type { Client, PlanStep, DeviationLogEntry, RolloutConfirmation, UseCase,
 import { IS_DEV_BYPASS, getMockClient, getMockSteps } from '@/lib/dev-mock'
 import PrintButton from './PrintButton'
 import { ArrowLeft, Circle, CircleDashed, Compass } from 'lucide-react'
-import { ClientUpdateIcon, JourneyReportIcon, PlanIcon, NotesIcon, GrowthIcon, CompleteIcon } from '@/components/icons'
+import { ClientUpdateIcon, PlanIcon, NotesIcon, GrowthIcon, CompleteIcon } from '@/components/icons'
 
 const stepStageLabel: Record<string, string> = {
   done:        'Complete',
@@ -102,9 +102,6 @@ export default async function ClientUpdatePage({
         <div className="flex flex-wrap items-center gap-4">
           <Link href={`/clients/${id}`} className="inline-flex items-center gap-2 text-sm text-gray-300 hover:text-white transition-colors">
             <ArrowLeft className="w-4 h-4" />Back to client
-          </Link>
-          <Link href={`/clients/${id}/journey-report`} className="inline-flex items-center gap-2 text-sm text-gray-400 hover:text-gray-200 transition-colors">
-            <JourneyReportIcon className="w-4 h-4" />Internal report
           </Link>
         </div>
         <div className="flex flex-wrap items-center gap-3">

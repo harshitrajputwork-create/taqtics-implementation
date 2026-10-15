@@ -198,6 +198,16 @@ async function main() {
       await assert.rejects(db.query("UPDATE public.client_notes SET is_personal=false WHERE content='private'"), /permission denied/)
       await as('member'); assert.equal(Number(await scalar("SELECT count(*) FROM public.client_notes WHERE content='private'")),0)
     })
+    await test('legacy personal notes fold into private client notes once, with no signed-in user',async()=>{
+      await db.exec('RESET ROLE'); await db.query("SELECT set_config('request.jwt.claim.sub','',false)")
+      await db.query("INSERT INTO public.personal_notes(client_id,user_id,content) VALUES ($1,$2,' legacy private '),($1,$3,'  ')",[clientId,ids.member,ids.other])
+      const fold=fs.readFileSync(path.join(root,'supabase/migrations/20261016180000_fold_personal_notes.sql'),'utf8')
+      await db.exec(fold); await db.exec(fold)
+      const rows=(await db.query("SELECT author_id,author_name,content,is_personal FROM public.client_notes WHERE client_id=$1 AND content LIKE 'legacy%'",[clientId])).rows
+      assert.deepEqual(rows,[{author_id:ids.member,author_name:'member@taqtics.co',content:'legacy private',is_personal:true}])
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.client_notes WHERE client_id=$1 AND author_id=$2',[clientId,ids.other])),1,'blank notes are not copied')
+      await as('member')
+    })
     await test('members cannot reassign their client to another member',async()=>{
       await assert.rejects(db.query('UPDATE public.clients SET owner_id=$1 WHERE id=$2',[ids.other,clientId]), /row-level security/)
     })

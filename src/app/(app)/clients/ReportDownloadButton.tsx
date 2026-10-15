@@ -25,7 +25,7 @@ export function reportPageSlices(height: number, pageHeight: number, blocks: Rep
   return pages
 }
 
-export default function ReportDownloadButton({ clientName, report }: { clientName: string; report: 'client-update' | 'journey-report' | 'go-live-report' }) {
+export default function ReportDownloadButton({ clientName, report }: { clientName: string; report: 'client-update' | 'go-live-report' }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 

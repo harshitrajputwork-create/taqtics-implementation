@@ -13,7 +13,6 @@ export {
   ChartGantt as PlanIcon,
   History as ActivityIcon,
   StickyNote as NotesIcon,
-  FileClock as JourneyReportIcon,
   FileChartColumnIncreasing as ClientUpdateIcon,
   CalendarCheck2 as RolloutIcon,
   Handshake as HandoverIcon,

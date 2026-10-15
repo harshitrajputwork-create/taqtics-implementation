@@ -83,15 +83,13 @@ interface Props {
   currentUserId: string | null
   teamEntries: ClientNoteEntry[]
   personalEntries: ClientNoteEntry[]
-  legacyTeamNote: string
-  legacyPersonalNote: string
   members: Profile[]
   canEdit: boolean
   canWritePersonal: boolean
 }
 
 export default function ClientNotes({
-  clientId, currentUserId, teamEntries, personalEntries, legacyTeamNote, legacyPersonalNote, members, canEdit, canWritePersonal,
+  clientId, currentUserId, teamEntries, personalEntries, members, canEdit, canWritePersonal,
 }: Props) {
   const [mode, setMode] = useState<Mode>('team')
   type Draft = { content: string; mentionedIds: string[]; showDeadline: boolean; deadline: string }
@@ -106,7 +104,6 @@ export default function ClientNotes({
   const { isPending, error, setError, start } = useClientMutation()
 
   const entries = mode === 'team' ? teamEntries : personalEntries
-  const legacy = mode === 'team' ? legacyTeamNote : legacyPersonalNote
   const canPost = canEdit || (mode === 'personal' && canWritePersonal)
 
   function post() {
@@ -149,14 +146,6 @@ export default function ClientNotes({
         <div className="flex items-center gap-1.5 mx-3 mt-3 px-2 py-1.5 bg-amber-50 border border-amber-100 rounded-lg">
           <LockKeyhole className="w-3 h-3 text-amber-500 flex-shrink-0" />
           <p className="text-xs text-amber-700">Personal notes are visible only to you.</p>
-        </div>
-      )}
-
-      {/* Legacy single-note continuity */}
-      {legacy && (
-        <div className="mx-3 mt-3 px-3 py-2 bg-gray-50 border border-gray-100 rounded-lg">
-          <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-0.5">Earlier note</p>
-          <p className="text-xs text-gray-500 whitespace-pre-wrap">{legacy}</p>
         </div>
       )}
 
