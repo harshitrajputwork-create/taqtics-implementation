@@ -58,6 +58,12 @@ Choose **Import from Proposal**, open the client's quote, choose **Generate COF*
 
 Transfers require a signed-in Proposal user, the correct popup, matching origins and a one-time browser nonce. They expire after 10 minutes. If signing in closes the browser connection, reopen the import after sign-in. Files are parsed on the Implementation server; they are not sent to an external AI service. Local Proposal development permits `http://127.0.0.1:3100` as the Implementation origin.
 
+## Audit log and deleting clients
+
+**Settings → Audit log** (admins only) lists every addition, change and deletion across clients, plan tasks, onboarding records, notes, trials, team access and settings, plus sign-ins. Filter by activity type (Added, Changed, Deleted, Sign-ins), area, person, date range or a search for a client or record. Changes show each field's old and new value; note text is never copied into the log. Database triggers write the entries, so nothing in the app can skip them, and nobody can edit or delete them. A deleted client's entries remain. Activity before 16 October 2026 was not recorded.
+
+Admins delete a client from the bin icon beside its name. The first step lists what will be removed; the second requires typing the client's name. Deleting removes the client, its plan, scope, onboarding records, contacts, notes and stored signed COF, and cannot be undone.
+
 ## Onboarding after the COF is signed
 
 The process follows the scope sheet's "How Onboarding Works" section:

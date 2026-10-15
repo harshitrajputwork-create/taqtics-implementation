@@ -471,6 +471,33 @@ async function main() {
       const id=await scalar('SELECT public.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify(createFields),JSON.stringify(defaults)])
       assert.equal(Number(await scalar('SELECT count(*) FROM public.plan_steps WHERE client_id=$1',[id])),10)
     })
+    await test('audit log records adds, changes, deletes and sign-ins; only admins read it and nobody can edit it',async()=>{
+      await as('admin')
+      const defaults=loadTs('src/lib/plan-template.ts').PLAN_TEMPLATE
+      const id=await scalar('SELECT public.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify({...createFields,name:'Audited client'}),JSON.stringify(defaults)])
+      const entries=async()=>(await db.query('SELECT action,record_type,record_label,client_name,changes,actor_name FROM public.audit_log WHERE client_id=$1 ORDER BY id',[id])).rows
+      let rows=await entries()
+      assert.deepEqual(rows.map(r=>[r.action,r.record_type]),[['create','client']],'the new plan is part of the creation entry')
+      assert.equal(rows[0].record_label,'Audited client'); assert.ok(rows[0].actor_name)
+      await db.query("UPDATE public.clients SET name='Audited client 2' WHERE id=$1",[id])
+      await db.query("UPDATE public.plan_steps SET step_name='Renamed task' WHERE client_id=$1 AND step_order=1",[id])
+      await db.query("INSERT INTO public.client_notes(client_id,author_id,content,is_personal) VALUES ($1,$2,'secret note text',false)",[id,ids.admin])
+      await db.query('UPDATE public.client_notes SET deadline_done=true WHERE client_id=$1',[id])
+      await db.query('DELETE FROM public.clients WHERE id=$1',[id])
+      rows=await entries()
+      assert.deepEqual(rows.map(r=>[r.action,r.record_type]),[['create','client'],['update','client'],['update','task'],['create','note'],['update','note'],['delete','client']],'cascaded deletes are not logged separately')
+      assert.deepEqual(rows[1].changes.name,['Audited client','Audited client 2'])
+      assert.equal(rows[2].record_label,'Renamed task')
+      assert.deepEqual(rows[4].changes.deadline_done,[false,true])
+      assert(!JSON.stringify(rows).includes('secret'),'note text never reaches the log')
+      assert.equal(rows[5].client_name,'Audited client 2')
+      await assert.rejects(db.query('DELETE FROM public.audit_log'),/permission denied/)
+      await assert.rejects(db.query('UPDATE public.audit_log SET actor_name=NULL'),/permission denied/)
+      await assert.rejects(db.query("INSERT INTO public.audit_log(action,area,record_type) VALUES ('create','x','y')"),/permission denied/)
+      await as('member'); assert.equal(Number(await scalar('SELECT count(*) FROM public.audit_log')),0)
+      await db.exec('RESET ROLE'); await db.query('UPDATE auth.users SET last_sign_in_at=now() WHERE id=$1',[ids.member])
+      await as('admin'); assert.equal(await scalar("SELECT action FROM public.audit_log WHERE record_type='sign-in' AND actor_id=$1 ORDER BY id DESC LIMIT 1",[ids.member]),'sign_in')
+    })
   } finally { await db.close() }
   console.log(`\n${passed} backend regression checks passed.`)
 }

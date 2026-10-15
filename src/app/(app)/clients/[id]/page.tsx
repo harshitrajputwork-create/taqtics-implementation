@@ -9,6 +9,7 @@ import HandoverSection from './HandoverSection'
 import GrowthTab from './GrowthTab'
 import ActivityLog from './ActivityLog'
 import ClientMetaEditor, { TicketSizeBadge } from './ClientMetaEditor'
+import DeleteClientButton from './DeleteClientButton'
 import ClientSpocs from './ClientSpocs'
 import ClientNotes from './ClientNotes'
 import ClientLifecycle from './ClientLifecycle'
@@ -220,6 +221,7 @@ export default async function ClientDetailPage({
               signedScope={!!clientScope}
               scopeLocations={signedScope ? scopeLocationCount(signedScope.scope) : null}
             />
+            {isAdmin && <DeleteClientButton clientId={id} clientName={typedClient.name} taskCount={typedSteps.length} hasSignedFile={signedCofStored} />}
             <StatusBadge status={headerStatus} overdueDays={overdueDays} />
             {typedClient.ticket_size && <TicketSizeBadge size={typedClient.ticket_size} />}
             {typedClient.account_url && (

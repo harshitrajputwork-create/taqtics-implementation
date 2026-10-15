@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
-import { ListChecks } from 'lucide-react'
+import Link from 'next/link'
+import { History, ListChecks } from 'lucide-react'
 import { TeamIcon, SettingsIcon, PlanIcon } from '@/components/icons'
 import TeamClient from '../team/TeamClient'
 import ConfigEditor, { type TemplateStep } from '../config/ConfigEditor'
@@ -53,6 +54,9 @@ export default function SettingsView({
         >
           <SettingsIcon className="w-4 h-4" aria-hidden="true" /> Configuration
         </button>
+        <Link href="/settings/audit" className="flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-gray-500 hover:text-gray-700 transition-colors -mb-px">
+          <History className="w-4 h-4" aria-hidden="true" /> Audit log
+        </Link>
       </div>
 
       {tab === 'team' ? (

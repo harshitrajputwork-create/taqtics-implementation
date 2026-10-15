@@ -16,6 +16,8 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Country lists every country A to Z instead of a short editable list.',
       'Creating a client no longer asks for the signatory, signing date or a link: the uploaded COF is the signed copy, confirmed with one tick.',
       'The signed COF is stored with the client: open it from the client page with View signed COF.',
+      'Settings has an Audit log of every addition, change, deletion and sign-in, with filters.',
+      'Admins can delete a client from its page, with two confirmation steps.',
       'New client plan: add your own steps, delete optional ones, and pick the days for each step on a Day 1–N picker.',
     ],
   },

@@ -90,7 +90,7 @@ export default async function SettingsPage({
         </div>
         <div>
           <h1 className="text-2xl font-semibold text-gray-900">Settings</h1>
-          <p className="text-gray-500 text-sm">Manage team access, dropdown options and the default plan.</p>
+          <p className="text-gray-500 text-sm">Manage team access, dropdown options and the default plan, and review the audit log.</p>
         </div>
       </div>
 
