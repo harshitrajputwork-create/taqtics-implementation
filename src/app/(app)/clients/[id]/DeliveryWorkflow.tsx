@@ -76,7 +76,7 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
     {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
     {saved && <p role="status" className="flex items-center gap-2 text-sm text-green-700"><CheckCircle2 className="h-4 w-4" />{saved}</p>}
 
-    <section className="rounded-xl border border-gray-200 bg-white p-5" aria-labelledby="fee-title">
+    <section id="fee-receipt" className="scroll-mt-24 rounded-xl border border-gray-200 bg-white p-5" aria-labelledby="fee-title">
       <h3 id="fee-title" className="flex items-center gap-2 text-sm font-semibold text-gray-900"><Banknote className="h-4 w-4 text-gray-500" />Fee receipt and onboarding period</h3>
       <dl className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
         <div className="rounded-lg bg-gray-50 p-3"><dt className="text-xs text-gray-500">Onboarding period</dt><dd className="mt-1 font-semibold text-gray-900">{scope.implementationDays} days</dd></div>
@@ -96,7 +96,7 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
       </>}
     </section>
 
-    <section className="rounded-xl border border-gray-200 bg-white p-5" aria-labelledby="inputs-title">
+    <section id="client-inputs" className="scroll-mt-24 rounded-xl border border-gray-200 bg-white p-5" aria-labelledby="inputs-title">
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 id="inputs-title" className="flex items-center gap-2 text-sm font-semibold text-gray-900"><ClipboardList className="h-4 w-4 text-gray-500" />Client inputs</h3><span className="text-xs text-gray-500">{received} of {dependencies.length} received</span></div>
       <p className="mt-2 text-sm text-gray-600">Tick off what the client has shared. Anything missing at the end of the period is done later under monthly Professional Support hours.</p>
       <ul className="mt-4 divide-y divide-gray-100">
@@ -123,7 +123,7 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
       <p className="mt-4 border-t border-gray-100 pt-3 text-sm text-gray-600">Extra items or quantities need a Change Request (CRF) or Professional Services. <a href="#deviation-log" className="font-medium text-blue-600 underline underline-offset-2">Log an extra request</a>.</p>
     </section>
 
-    <section className="rounded-xl border border-gray-200 bg-white p-5" aria-labelledby="go-live-report-title">
+    <section id="go-live-report" className="scroll-mt-24 rounded-xl border border-gray-200 bg-white p-5" aria-labelledby="go-live-report-title">
       <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 id="go-live-report-title" className="flex items-center gap-2 text-sm font-semibold text-gray-900"><FileCheck2 className="h-4 w-4 text-gray-500" />Go-Live Report</h3><p className="mt-2 text-sm text-gray-600">Summarise what was configured against each in-scope row. Handover needs a saved report.</p></div>{report && <Link href={reportHref ?? `/clients/${clientId}/go-live-report`} className={button}><FileText className="h-4 w-4" />Open report</Link>}</div>
       {report ? <p className="mt-4 flex items-center gap-2 text-sm text-green-700"><CheckCircle2 className="h-4 w-4" />Saved {formatDate(report.created_at)}. The report is final.</p> : <>
         {!reportReady && <p className="mt-3 rounded-lg bg-gray-50 p-3 text-sm text-gray-600">{!delivery?.fee_received_on ? 'Available once the fee is received.' : `Available when all tasks are done or on ${end ? formatDate(end) : 'the last day of the period'}.`}</p>}

@@ -10,6 +10,8 @@ import GrowthTab from './GrowthTab'
 import ActivityLog from './ActivityLog'
 import ClientMetaEditor, { TicketSizeBadge } from './ClientMetaEditor'
 import DeleteClientButton from './DeleteClientButton'
+import { ActionChecklist, NextStepBanner } from './NextActions'
+import { clientActions } from '@/lib/client-actions'
 import ClientSpocs from './ClientSpocs'
 import ClientNotes from './ClientNotes'
 import ClientLifecycle from './ClientLifecycle'
@@ -21,7 +23,7 @@ import type { ClientScopeRecord } from '@/lib/cof-types'
 import ScrollToHashHighlight from '@/components/ScrollToHashHighlight'
 import RefreshButton from '@/components/RefreshButton'
 import { MOCK_CONFIG_OPTIONS } from '@/lib/dev-config'
-import { formatDate, effectiveStatus, getInitials } from '@/lib/utils'
+import { formatDate, effectiveStatus, getInitials, todayIso } from '@/lib/utils'
 import { ArrowLeft, MapPin, Boxes, ExternalLink, Globe2, UserRound, CalendarDays, Milestone } from 'lucide-react'
 import { scopeLocationCount } from '@/lib/ticket-size'
 import { timezoneVsIst } from '@/lib/timezones'
@@ -193,6 +195,14 @@ export default async function ClientDetailPage({
     typedSteps.map((s) => ({ status: s.status, ideated_day_range: s.ideated_day_range })),
   )
 
+  const { actions, progress } = clientActions({
+    steps: typedSteps,
+    kickoff: typedClient.kickoff_date,
+    isHandedOver: typedClient.is_handed_over,
+    signed: signedScope ? { days: signedScope.scope.implementationDays, delivery, dependencies, report: goLiveReport, fileStored: signedCofStored } : undefined,
+    today: todayIso(),
+  })
+
   return (
     <div className="tracker-page p-4 sm:p-6 lg:p-8 w-full">
       <ScrollToHashHighlight />
@@ -290,6 +300,7 @@ export default async function ClientDetailPage({
         <div><span className="flex items-center gap-1.5"><CompleteIcon className="w-3.5 h-3.5" />Plan completion</span><strong>{typedSteps.filter(s => s.status === 'done').length} / {typedSteps.length} steps</strong></div>
         <div><span className="flex items-center gap-1.5"><Milestone className="w-3.5 h-3.5" />Next milestone</span><strong>{[...typedSteps].sort((a, b) => a.step_order - b.step_order).find(s => s.status !== 'done')?.step_name || (typedSteps.length ? 'All steps complete' : 'No plan steps')}</strong></div>
       </div>
+      <NextStepBanner clientId={id} actions={actions} progress={progress} onPlanTab={activeTab === 'plan'} />
       {/* Handover banner */}
       {typedClient.is_handed_over && (
         <div className="bg-violet-50 border border-violet-200 rounded-xl px-5 py-4 mb-6 flex items-center gap-3">
@@ -362,8 +373,8 @@ export default async function ClientDetailPage({
         <div className="flex flex-col xl:flex-row gap-6 xl:items-start">
           {/* Left: Plan timeline — fills all remaining space */}
           <div className="flex-1 min-w-0 space-y-8">
-            {signedScope && <ClientScope record={signedScope} canEdit={canEdit} fileStored={signedCofStored} />}
             {signedScope && <DeliveryWorkflow clientId={id} scope={signedScope.scope} delivery={delivery} dependencies={dependencies} report={goLiveReport} openTasks={typedSteps.filter(step => step.status !== 'done' && !step.scope_item_ids?.some(ref => ref === 'go-live-report' || ref === 'handover')).length} canEdit={canEdit} preview={IS_DEV_BYPASS} />}
+            <div id="plan" className="scroll-mt-24">
             <PlanTimeline
               steps={typedSteps}
               clientId={id}
@@ -372,17 +383,21 @@ export default async function ClientDetailPage({
               signedDays={signedScope?.scope.implementationDays || undefined}
               blockedSteps={signedScope ? Object.fromEntries(typedSteps.map(step => [step.id, stepBlockedReason(step, delivery, goLiveReport)])) : undefined}
             />
+            </div>
             <DeviationLogSection
               entries={typedLog}
               clientId={id}
               canEdit={canEdit}
               members={members}
             />
-
+            {/* Reference: the agreed scope and signed file sit below the work. */}
+            {signedScope && <div id="cof-scope" className="scroll-mt-24"><ClientScope record={signedScope} canEdit={canEdit} fileStored={signedCofStored} /></div>}
           </div>
 
           {/* Right: Actions — fixed width */}
-          <div className="w-full xl:w-72 flex-shrink-0 space-y-4">
+          <div className="w-full xl:w-80 flex-shrink-0 space-y-4">
+            <ActionChecklist actions={actions} progress={progress} />
+            <div id="journey" className="scroll-mt-24">
             <ClientLifecycle
               client={typedClient}
               owner={owner}
@@ -390,6 +405,7 @@ export default async function ClientDetailPage({
               configOptions={configOptions}
               handoverBlocked={clientScope && !goLiveReport ? 'Save the Go-Live Report before handing over this client.' : null}
             />
+            </div>
             <HandoverSection
               client={typedClient}
               rollout={typedRollout}

@@ -18,6 +18,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       'The signed COF is stored with the client: open it from the client page with View signed COF.',
       'Settings has an Audit log of every addition, change, deletion and sign-in, with filters.',
       'Admins can delete a client from its page, with two confirmation steps.',
+      'Client pages lead with the next step and a To do list with the onboarding stage; the agreed scope moves below the plan.',
       'New client plan: add your own steps, delete optional ones, and pick the days for each step on a Day 1–N picker.',
     ],
   },
