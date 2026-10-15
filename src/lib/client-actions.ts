@@ -43,11 +43,11 @@ export function clientActions({ steps, kickoff, isHandedOver, signed, today }: {
 
   if (isHandedOver) return { actions, progress: signed ? progressOf(true, true, true, true, day, signed.days, end, true) : null }
 
-  if (signed && !feeOn) actions.push({ key: 'fee', label: 'Record the fee receipt', detail: 'Day 1 is the receipt date. Tasks stay locked until it is recorded.', href: '#fee-receipt', urgent: true })
+  if (signed && !feeOn) actions.push({ key: 'fee', label: 'Record the fee receipt', detail: 'Tasks unlock once it\'s recorded.', href: '#fee-receipt', urgent: true })
 
   const reportDue = !!signed && !!feeOn && !signed.report && (open.length === 0 || (!!end && today >= end))
   if (reportDue) actions.push({ key: 'report', label: 'Save the Go-Live Report', detail: open.length ? `The onboarding period ended on ${formatDate(end)}. Record what was configured and what is outstanding.` : 'Every task is done. Record what was configured.', href: '#go-live-report', urgent: true })
-  if (signed?.report) actions.push({ key: 'handover', label: 'Hand over to the account manager', detail: 'The Go-Live Report is saved. Choose the KAM to close onboarding.', href: '#journey', urgent: false })
+  if (signed?.report) actions.push({ key: 'handover', label: 'Hand over to the account manager', detail: 'The Go-Live Report is saved.', href: '#journey', urgent: false })
 
   if (feeOn && !signed?.report) {
     const overdue = open.filter(step => { const range = dayRange(step.ideated_day_range); return !!range && day !== null && day > range.endDay })
@@ -63,7 +63,7 @@ export function clientActions({ steps, kickoff, isHandedOver, signed, today }: {
   }
 
   // Filing the document is housekeeping, so it comes last.
-  if (signed && !signed.fileStored) actions.push({ key: 'file', label: 'Attach the signed COF', detail: 'The signed file is not stored with this client yet.', href: '#cof-scope', urgent: false })
+  if (signed && !signed.fileStored) actions.push({ key: 'file', label: 'Attach the signed COF', detail: 'Upload the file this client was created from.', href: '#cof-scope', urgent: false })
 
   // Urgent first; otherwise keep the order above.
   actions.sort((a, b) => Number(b.urgent) - Number(a.urgent))

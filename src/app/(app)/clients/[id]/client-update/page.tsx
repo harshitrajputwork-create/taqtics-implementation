@@ -35,7 +35,7 @@ export default async function ClientUpdatePage({
     .select('*, owner:profiles!owner_id(id, full_name, email)')
     .eq('id', id)
     .maybeSingle()
-  if (clientError) throw new Error('Could not load the client. Please try again.')
+  if (clientError) throw new Error('Could not load the client. Try again.')
   if (!client) notFound()
 
   const { data: planSteps, error: planStepsError } = await supabase
@@ -65,7 +65,7 @@ export default async function ClientUpdatePage({
   ])
 
   if ([planStepsError, deviationLogError, rolloutError, cucError, ucGlobalError, ucIndustryError].some(Boolean)) {
-    throw new Error('Could not load the report data. Please try again.')
+    throw new Error('Could not load the report data. Try again.')
   }
 
   const clientUseCases = (cuc ?? []) as ClientUseCase[]
@@ -105,7 +105,7 @@ export default async function ClientUpdatePage({
         {/* Header */}
         <div className="border-b-2 border-gray-900 pb-6 mb-8">
           <p className="flex items-center gap-2 text-xs font-semibold text-gray-400 uppercase tracking-widest mb-2">
-            <ClientUpdateIcon className="w-4 h-4" />Implementation Update · Taqtics
+            <ClientUpdateIcon className="w-4 h-4" />Onboarding update · Taqtics
           </p>
           <h1 className="text-3xl font-semibold text-gray-900">{typedClient.name}</h1>
           <div className="flex flex-wrap items-center gap-4 mt-3 text-sm text-gray-500">
@@ -129,13 +129,13 @@ export default async function ClientUpdatePage({
           </div>
           <div className="border border-gray-200 rounded-xl p-4">
             <p className="text-xs text-gray-500 font-medium uppercase tracking-wide mb-1">Progress</p>
-            <p className="font-semibold text-gray-900">{doneCount} / {typedSteps.length} milestones</p>
+            <p className="font-semibold text-gray-900">{doneCount} / {typedSteps.length} tasks</p>
           </div>
         </div>
 
         {/* Steps */}
         <div className="mb-10">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2"><PlanIcon className="w-5 h-5 text-gray-500" />Implementation milestones</h2>
+          <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2"><PlanIcon className="w-5 h-5 text-gray-500" />Onboarding plan</h2>
           <div className="space-y-2">
             {typedSteps.map((step) => (
               <div
@@ -187,11 +187,11 @@ export default async function ClientUpdatePage({
         {/* Growth section */}
         {(usingItems.length > 0 || notYetItems.length > 0) && (
           <div className="mb-10">
-            <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2"><GrowthIcon className="w-5 h-5 text-gray-500" />Value & growth</h2>
+            <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2"><GrowthIcon className="w-5 h-5 text-gray-500" />Use cases</h2>
 
             {usingItems.length > 0 && (
               <div className="mb-5">
-                <h3 className="text-sm font-semibold text-gray-600 mb-3">What you&apos;re already getting value from</h3>
+                <h3 className="text-sm font-semibold text-gray-600 mb-3">Use cases in place</h3>
                 <div className="space-y-2">
                   {usingItems.map((uc) => (
                     <div key={uc.id} className="flex items-start gap-3 px-4 py-3 bg-green-50 border border-green-200 rounded-xl">
@@ -230,8 +230,7 @@ export default async function ClientUpdatePage({
           <div className="mb-10">
             <div className="border-2 border-violet-200 rounded-xl px-5 py-4 bg-violet-50">
               <p className="text-sm text-violet-800">
-                Implementation complete. Account transitioned to your dedicated success manager{' '}
-                <strong>{typedClient.handed_over_to_kam}</strong> on{' '}
+                Onboarding complete. <strong>{typedClient.handed_over_to_kam}</strong> is your account manager from{' '}
                 <strong>{formatDate(typedClient.handover_date)}</strong>.
               </p>
             </div>

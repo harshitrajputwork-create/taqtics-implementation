@@ -46,7 +46,7 @@ export const PLAN_TEMPLATE: TemplateStep[] = [
     step_name: 'Go-Live & rollout date confirmed',
     ideated_day_range: 'D16–D23',
     description:
-      'Agree rollout date with client over email. This confirmed date is the go-live anchor for the billing cycle — not raw store activity.',
+      'Agree rollout date with client over email. The billing cycle starts from this confirmed date.',
   },
   {
     step_order: 7,
@@ -60,7 +60,7 @@ export const PLAN_TEMPLATE: TemplateStep[] = [
     step_name: 'Growth plan shared',
     ideated_day_range: 'D25',
     description:
-      'Share what similar clients in the same sector are doing, and how this client can get more value — including upsell of modules/stores not yet in scope.',
+      'Share what similar clients in the same sector are doing, and how this client can get more value, including modules or stores not yet in scope.',
   },
   {
     step_order: 9,
@@ -71,9 +71,9 @@ export const PLAN_TEMPLATE: TemplateStep[] = [
   },
   {
     step_order: 10,
-    step_name: 'KAM handover',
+    step_name: 'Account manager handover',
     ideated_day_range: 'D30',
     description:
-      'Handover to KAM with journey report. Full store adoption is KAM\'s ongoing responsibility, not implementation\'s.',
+      'Hand over to the account manager, who then owns store adoption.',
   },
 ]

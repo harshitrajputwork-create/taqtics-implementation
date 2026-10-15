@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 import QuickCapture from './QuickCapture'
 
-export const metadata = { title: 'Quick Note — Implementation Tracker' }
+export const metadata = { title: 'Quick task — Implementation Tracker' }
 
 export default async function QuickPage() {
   let clients: { id: string; name: string }[] = []

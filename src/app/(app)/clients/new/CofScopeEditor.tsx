@@ -20,7 +20,7 @@ export default function CofScopeEditor({ scope, onChange, warnings, importWarnin
   return (
     <div className="space-y-5">
       <section className="form-section space-y-4" aria-labelledby="cof-scope-title">
-        <div className="form-section-heading"><h2 id="cof-scope-title">Review the agreed scope</h2><p>Check each row against the signed COF and correct anything that was read wrongly.</p></div>
+        <div className="form-section-heading"><h2 id="cof-scope-title">Review the agreed scope</h2><p>Correct any row that was read wrongly.</p></div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <label className="block"><span className={labelCls}>COF reference</span><input value={scope.reference} onChange={(e) => onChange({ ...scope, reference: e.target.value })} className={inputCls} /></label>
           <label className="block"><span className={labelCls}>Onboarding period (days)</span><input type="number" min={1} max={366} step={1} value={scope.implementationDays ?? ''} placeholder="Not specified" onChange={(e) => onChange({ ...scope, implementationDays: e.target.value === '' ? null : Number(e.target.value) })} className={inputCls} /></label>
@@ -57,7 +57,7 @@ export default function CofScopeEditor({ scope, onChange, warnings, importWarnin
       </section>
 
       <section className="form-section space-y-4" aria-labelledby="cof-conditions-title">
-        <div className="form-section-heading"><h3 id="cof-conditions-title" className="flex items-center gap-2 text-sm font-semibold text-gray-900"><ShieldCheck className="w-4 h-4 text-gray-500" />How onboarding works</h3><p>These clauses come from the uploaded COF and cannot be edited here.</p></div>
+        <div className="form-section-heading"><h3 id="cof-conditions-title" className="flex items-center gap-2 text-sm font-semibold text-gray-900"><ShieldCheck className="w-4 h-4 text-gray-500" />COF terms</h3><p>Read-only.</p></div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {[
             ['Starts on fee receipt', conditions.feeBeforeKickoff && conditions.startOnFeeReceipt, conditions.clauses.fee],

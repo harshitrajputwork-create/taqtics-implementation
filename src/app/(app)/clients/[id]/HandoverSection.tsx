@@ -13,10 +13,10 @@ import { RolloutIcon } from '@/components/icons'
 import type { ClientStatus } from '@/lib/types'
 
 const STATUS_OPTIONS: { value: ClientStatus; label: string; color: string }[] = [
-  { value: 'on_track', label: 'On Track', color: 'text-green-600' },
-  { value: 'at_risk', label: 'At Risk', color: 'text-amber-600' },
-  { value: 'blocked_on_client', label: 'Blocked on Client', color: 'text-red-600' },
-  { value: 'handed_over', label: 'Handed Over', color: 'text-violet-600' },
+  { value: 'on_track', label: 'On track', color: 'text-green-600' },
+  { value: 'at_risk', label: 'At risk', color: 'text-amber-600' },
+  { value: 'blocked_on_client', label: 'Blocked on client', color: 'text-red-600' },
+  { value: 'handed_over', label: 'Handed over', color: 'text-violet-600' },
 ]
 
 export default function HandoverSection({
@@ -85,7 +85,7 @@ export default function HandoverSection({
             </Select>
           </div>
         ) : (
-          <p className="text-sm font-medium text-gray-700 capitalize">
+          <p className="text-sm font-medium text-gray-700">
             {STATUS_OPTIONS.find((s) => s.value === (status === 'auto' ? effectiveStatus(client.is_handed_over, null, client.kickoff_date, client.plan_steps ?? []).status : status))?.label}
           </p>
         )}
@@ -113,7 +113,6 @@ export default function HandoverSection({
             <p className="text-2xl font-semibold text-gray-900">
               {formatDate(rollout.confirmed_date)}
             </p>
-            <p className="text-xs text-gray-400 mt-0.5">Recorded rollout date.</p>
             {rollout.notes && (
               <p className="text-sm text-gray-600 mt-2 leading-relaxed">{rollout.notes}</p>
             )}

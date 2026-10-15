@@ -94,11 +94,11 @@ export function validateReportDeliveries(value: unknown, scope: CofScope): Scope
 }
 
 export function stepBlockedReason(step: PlanStep, delivery: DeliveryRecord | null, report: GoLiveReport | null): string | null {
-  if (!delivery) return 'The COF delivery conditions are missing for this client.'
-  if (!delivery.fee_received_on) return 'Record the onboarding fee receipt to start work.'
+  if (!delivery) return 'This client\'s COF terms are missing.'
+  if (!delivery.fee_received_on) return 'Record the fee receipt to start work.'
   const ids = step.scope_item_ids || []
   const closing = ids.includes('go-live-report') || ids.includes('handover')
-  if (report && !closing) return 'This onboarding is recorded in the saved Go-Live Report.'
-  if (closing && !report) return 'Save the Go-Live Report before completing this step.'
+  if (report && !closing) return 'Locked: the Go-Live Report is saved.'
+  if (closing && !report) return 'Save the Go-Live Report before completing this task.'
   return null
 }

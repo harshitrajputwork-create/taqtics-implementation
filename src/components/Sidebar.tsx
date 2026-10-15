@@ -185,7 +185,7 @@ export default function Sidebar({ user, clients }: SidebarProps) {
         <div className={cn('w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0', accentBg)}>
           {isTrial ? <TrialIcon className="w-3.5 h-3.5 text-white" /> : <ImplementationIcon className="w-3.5 h-3.5 text-white" />}
         </div>
-        <p className="text-slate-900 font-semibold text-sm">{isTrial ? 'Free Trials' : 'Implementation'}</p>
+        <p className="text-slate-900 font-semibold text-sm">{isTrial ? 'Free trials' : 'Implementation'}</p>
         <button type="button" aria-label="Search workspace" onClick={() => window.dispatchEvent(new Event('workspace:search'))} className="ml-auto p-2 text-slate-500"><Search className="w-5 h-5" /></button>
       </div>
 
@@ -261,7 +261,7 @@ export default function Sidebar({ user, clients }: SidebarProps) {
         ) : (
           <Link
             href={isTrial ? '/dashboard' : '/trial'}
-            title={isTrial ? 'Switch to Implementation' : 'Switch to Free Trial'}
+            title={isTrial ? 'Switch to implementation' : 'Switch to free trials'}
             data-tour="mode-toggle"
             className="flex items-center justify-center mt-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
           >
@@ -275,7 +275,7 @@ export default function Sidebar({ user, clients }: SidebarProps) {
         {/* Top links */}
         <div className="space-y-0.5 flex-shrink-0">
           {isTrial ? (
-            <NavLink href="/trial" label="Trial Dashboard" icon={TrialIcon} />
+            <NavLink href="/trial" label="Free trials" icon={TrialIcon} />
           ) : (
             <>
               <NavLink href="/dashboard" label="Overview" icon={OverviewIcon} />

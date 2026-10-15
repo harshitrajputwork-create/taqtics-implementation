@@ -68,7 +68,7 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
 
   return <section id="delivery-workflow" className="space-y-4" aria-labelledby="delivery-workflow-title">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><h2 id="delivery-workflow-title" className="flex items-center gap-2 text-lg font-semibold text-gray-900"><ShieldCheck className="h-5 w-5 text-gray-500" />Onboarding</h2><p className="mt-1 text-sm text-gray-600">Fee receipt, client inputs and the Go-Live Report for COF {scope.reference}.</p></div>
+      <div><h2 id="delivery-workflow-title" className="flex items-center gap-2 text-lg font-semibold text-gray-900"><ShieldCheck className="h-5 w-5 text-gray-500" />Onboarding</h2><p className="mt-1 text-sm text-gray-600">COF {scope.reference}</p></div>
       <span className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-600"><LockKeyhole className="h-3.5 w-3.5" />{simulation ? 'COF terms · simulation' : 'Signed terms'}</span>
     </div>
     {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
@@ -82,7 +82,7 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
         <div className="rounded-lg bg-gray-50 p-3"><dt className="text-xs text-gray-500">Period ends</dt><dd className="mt-1 font-semibold text-gray-900">{end ? formatDate(end) : 'Set when the fee is received'}</dd></div>
       </dl>
       {delivery?.fee_received_on ? <p className="mt-3 break-words text-sm text-gray-600">Payment reference: {delivery.fee_reference}</p> : <>
-        <p className="mt-3 text-sm text-gray-600">Work starts on the day the onboarding fee is received. Record it to start the plan.</p>
+        <p className="mt-3 text-sm text-gray-600">Record the fee receipt to start the plan.</p>
         {canEdit && delivery && <form className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2" onSubmit={(event) => submit(event, recordFee, 'Fee receipt recorded. The onboarding period has started.')}>
           <fieldset disabled={!editable || isPending} className="contents">
             <label className="block"><span className={label}>Fee received on</span><DateInput name="fee_received_on" required max={today} className={input} /></label>
@@ -139,8 +139,8 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
               </tr>)}</tbody>
             </table></div>
             <input type="hidden" name="deliveries" value={JSON.stringify(deliveries)} />
-            <label className="block"><span className={label}>Outstanding work</span><textarea name="outstanding" maxLength={5000} rows={2} required={openTasks > 0} className={input} placeholder={openTasks > 0 ? 'Open tasks and who completes them under Professional Support' : 'Optional'} /></label>
-            <p className="text-xs text-gray-500">Saving fixes the report. It does not send anything to the client.</p>
+            <label className="block"><span className={label}>Outstanding work</span><textarea name="outstanding" maxLength={5000} rows={2} required={openTasks > 0} className={input} placeholder={openTasks > 0 ? 'Open tasks and who completes them' : 'Optional'} /></label>
+            <p className="text-xs text-gray-500">You can't edit the report after saving.</p>
             <button type="submit" className={button}>{isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileCheck2 className="h-4 w-4" />}Save Go-Live Report</button>
           </fieldset>
         </form>}

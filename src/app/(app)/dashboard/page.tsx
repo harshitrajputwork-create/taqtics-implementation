@@ -65,11 +65,7 @@ export default async function DashboardPage() {
       {/* Header */}
       <div className="product-page-heading">
         <div>
-          <p className="page-eyebrow">Workspace overview</p>
           <h1 className="text-2xl font-semibold text-gray-900">Implementations</h1>
-          <p className="text-gray-500 mt-0.5 text-sm">
-            Manage delivery from kickoff to KAM handover.
-          </p>
         </div>
         {profile?.role !== 'visitor' && (
           <Link

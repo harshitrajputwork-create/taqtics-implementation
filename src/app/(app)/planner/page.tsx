@@ -108,7 +108,7 @@ export default async function PlannerPage() {
           <PlannerIcon aria-hidden="true" className="w-5 h-5 text-blue-600" />
         </div>
         <div>
-          <p className="page-eyebrow">Personal workspace</p><h1 className="text-2xl font-semibold text-gray-900">Planner</h1>
+          <h1 className="text-2xl font-semibold text-gray-900">Planner</h1>
           <p className="text-gray-500 text-sm">Private tasks for your teams and accounts.</p>
         </div>
       </div>

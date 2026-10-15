@@ -15,7 +15,7 @@ import type { ConfigOption } from '@/lib/types'
 const SECTION_LABELS: Record<string, string> = {
   sales_spoc: 'Sales SPOC',
   module: 'Modules',
-  kam: 'KAM',
+  kam: 'Account manager',
 }
 
 const SECTION_ICONS: Record<string, LucideIcon> = {

@@ -68,13 +68,13 @@ test('labels and agreed values come from the signed scope, and text is trimmed a
 })
 test('tasks only wait for fee receipt and the Go-Live Report; client inputs never block them', () => {
   const step = { scope_item_ids: ['item:tasks-and-checklists'] }, delivery = { fee_received_on: '2099-01-01' }
-  assert.match(stepBlockedReason(step, null, null), /delivery conditions are missing/)
+  assert.match(stepBlockedReason(step, null, null), /COF terms are missing/)
   assert.match(stepBlockedReason(step, { fee_received_on: null }, null), /fee receipt/)
   assert.equal(stepBlockedReason(step, delivery, null), null)
   assert.equal(stepBlockedReason({ scope_item_ids: [] }, delivery, null), null)
   assert.match(stepBlockedReason({ scope_item_ids: ['go-live-report'] }, delivery, null), /Save the Go-Live Report/)
   assert.equal(stepBlockedReason({ scope_item_ids: ['handover'] }, delivery, {}), null)
-  assert.match(stepBlockedReason(step, delivery, {}), /saved Go-Live Report/)
+  assert.match(stepBlockedReason(step, delivery, {}), /Go-Live Report is saved/)
 })
 test('ticket size follows the location count bands', () => {
   const { ticketSizeFor, locationCount, scopeLocationCount } = loadTs('src/lib/ticket-size.ts')

@@ -124,7 +124,7 @@ export default function TeamClient({
           Pre-assign a role
         </h2>
         <p className="text-sm text-gray-500 mb-4">
-          Set a role for a @taqtics.co Google account before its first sign-in. The role applies when the person signs in; this does not send an email. Accounts without a pre-assigned role receive Visitor access.
+          Set a role for a @taqtics.co Google account before its first sign-in. No email is sent. Accounts without a pre-assigned role get Visitor access.
         </p>
         <form onSubmit={event => { event.preventDefault(); sendInvite() }} className="flex items-center gap-3 flex-wrap">
           <input
@@ -169,10 +169,7 @@ export default function TeamClient({
                 <div className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center flex-shrink-0">
                   <UserRound className="w-4 h-4 text-gray-400" aria-hidden="true" />
                 </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-gray-900 break-words">{inv.email}</p>
-                  <p className="text-xs text-gray-400">Not signed in yet</p>
-                </div>
+                <p className="flex-1 min-w-0 text-sm font-medium text-gray-900 break-words">{inv.email}</p>
                 <span className={cn('text-xs font-medium px-2 py-0.5 rounded-full capitalize', ROLE_COLORS[inv.role])}>
                   {inv.role}
                 </span>
@@ -237,9 +234,9 @@ export default function TeamClient({
       {/* Role legend */}
       <div className="bg-gray-50 rounded-xl p-4 text-sm text-gray-600 space-y-1.5">
         <p className="font-semibold text-gray-900 text-xs uppercase tracking-wide mb-2 flex items-center gap-2"><ShieldCheck className="w-4 h-4" aria-hidden="true" />Role permissions</p>
-        <p><span className={cn('inline font-medium text-xs px-1.5 py-0.5 rounded-full mr-2', ROLE_COLORS.admin)}>Admin</span>Full access · manage team, use case library, all clients</p>
-        <p><span className={cn('inline font-medium text-xs px-1.5 py-0.5 rounded-full mr-2', ROLE_COLORS.member)}>Member</span>Create & edit their own clients · view all clients</p>
-        <p><span className={cn('inline font-medium text-xs px-1.5 py-0.5 rounded-full mr-2', ROLE_COLORS.visitor)}>Visitor</span>Read-only access to all clients · no editing</p>
+        <p><span className={cn('inline font-medium text-xs px-1.5 py-0.5 rounded-full mr-2', ROLE_COLORS.admin)}>Admin</span>Manage the team, the use case library and all clients</p>
+        <p><span className={cn('inline font-medium text-xs px-1.5 py-0.5 rounded-full mr-2', ROLE_COLORS.member)}>Member</span>Create and edit their own clients, view all clients</p>
+        <p><span className={cn('inline font-medium text-xs px-1.5 py-0.5 rounded-full mr-2', ROLE_COLORS.visitor)}>Visitor</span>View all clients, read-only</p>
         <p className="text-xs text-gray-400 pt-1">Removing a member revokes their access and deletes their personal notes, planner tasks and notifications. Clients they owned stay, unassigned.</p>
       </div>
     </div>

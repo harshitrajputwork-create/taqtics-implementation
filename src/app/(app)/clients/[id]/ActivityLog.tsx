@@ -72,7 +72,7 @@ export default function ActivityLog({ entries }: { entries: ActivityEntry[] }) {
                       <span className="font-medium text-gray-900">{e.user_name ?? 'Someone'}</span>
                       {' '}{e.action}
                       {e.detail && (
-                        <span className="text-gray-500"> — <em className="not-italic text-gray-600">{e.detail}</em></span>
+                        <span className="text-gray-500">: <em className="not-italic text-gray-600">{e.detail}</em></span>
                       )}
                     </p>
                     <p className="text-xs text-gray-400 mt-0.5">{timeAgo(e.created_at)}</p>

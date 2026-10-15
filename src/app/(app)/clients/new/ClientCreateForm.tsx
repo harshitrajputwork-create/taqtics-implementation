@@ -2,7 +2,7 @@
 
 import { createContext, startTransition, useActionState, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, ArrowRight, Check, FileCheck2 } from 'lucide-react'
+import { ArrowLeft, ArrowRight, FileCheck2 } from 'lucide-react'
 import { createClientAction } from './actions'
 import { actionErrorMessage } from '@/lib/action-error'
 import { buildScopePlan, planScopeProblem, scopeWarnings } from '@/lib/cof-plan'
@@ -74,7 +74,7 @@ export default function ClientCreateForm({ userId, isAdmin, members, configOptio
       return null
     } catch (cause) {
       requestAnimationFrame(() => errorRef.current?.focus())
-      return actionErrorMessage(cause, 'Could not create the client. Your details are still here; please try again.')
+      return actionErrorMessage(cause, 'Could not create the client. Your details are still here. Try again.')
     }
   }, null)
 
@@ -104,7 +104,7 @@ export default function ClientCreateForm({ userId, isAdmin, members, configOptio
   }
 
   function changeScope(next: CofScope) {
-    if (planEdited && !window.confirm('Changing the scope will rebuild the plan and replace your step edits. Continue?')) return
+    if (planEdited && !window.confirm('Changing the scope will rebuild the plan and replace your task edits. Continue?')) return
     const locationsChanged = !scope || locationsQuantity(scope) !== locationsQuantity(next)
     setScope(next)
     setPlan(buildScopePlan(next))
@@ -149,7 +149,7 @@ export default function ClientCreateForm({ userId, isAdmin, members, configOptio
       try { validateCofUploadSize(file) } catch { showValidationError(COF_UPLOAD_SIZE_ERROR); return }
       if (origin !== 'upload' || !signedConfirmed) { showValidationError('Upload the client-signed COF and confirm its signing details before creating the client.'); return }
       if (!scope.items.some((item) => item.included)) { showValidationError('Mark at least one row In scope before creating the client.'); return }
-      if (!plan.length || plan.length > 100 || plan.some((step) => !step.step_name.trim() || (parsePlanDayRange(step.ideated_day_range)?.endDay ?? Infinity) > (scope.implementationDays || 30))) { showValidationError('Check the plan: every step needs a name and days within the onboarding period.'); return }
+      if (!plan.length || plan.length > 100 || plan.some((step) => !step.step_name.trim() || (parsePlanDayRange(step.ideated_day_range)?.endDay ?? Infinity) > (scope.implementationDays || 30))) { showValidationError('Check the plan: every task needs a name and days within the onboarding period.'); return }
       const planProblem = planScopeProblem(plan, scope)
       if (planProblem) { showValidationError(planProblem); return }
       const data = new FormData(event.currentTarget)
@@ -183,11 +183,10 @@ export default function ClientCreateForm({ userId, isAdmin, members, configOptio
             <input type="hidden" name="cof_reviewed" value={reviewed ? 'true' : 'false'} />
             {imported && <SignedCofConfirmation key={imported.source.sha256} origin={origin} confirmed={signedConfirmed} onConfirm={(value) => { setSignedConfirmed(value); setReviewed(false) }} onReplace={() => goTo(1)} />}
             <ClientDetailsFields cofBased contact={imported?.contact} locations={scope ? scopeLocationCount(scope) : null} details={details} onDetailsChange={changeDetails} userId={userId} isAdmin={isAdmin} members={members} configOptions={configOptions} />
-            {scope && <CofPlanReview steps={plan} scope={scope} edited={planEdited} onChange={(steps) => { setPlan(steps.map((step, index) => ({ ...step, step_order: index + 1 }))); setPlanEdited(true); setReviewed(false) }} onRegenerate={() => { if (scope && window.confirm('Replace your step edits with a fresh plan from the reviewed scope?')) { setPlan(buildScopePlan(scope)); setPlanEdited(false); setReviewed(false) } }} />}
+            {scope && <CofPlanReview steps={plan} scope={scope} edited={planEdited} onChange={(steps) => { setPlan(steps.map((step, index) => ({ ...step, step_order: index + 1 }))); setPlanEdited(true); setReviewed(false) }} onRegenerate={() => { if (scope && window.confirm('Replace your task edits with a fresh plan from the reviewed scope?')) { setPlan(buildScopePlan(scope)); setPlanEdited(false); setReviewed(false) } }} />}
             <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 space-y-3">
               {warnings.length > 0 && <details><summary className="cursor-pointer text-sm font-medium text-amber-800">{warnings.length} scope {warnings.length === 1 ? 'item needs' : 'items need'} confirmation</summary><ul className="mt-2 list-disc pl-5 space-y-1 text-sm text-gray-600">{warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></details>}
-              <label className="flex items-start gap-3 text-sm text-gray-800 cursor-pointer"><input type="checkbox" name="cof-review-confirmation" checked={reviewed} onChange={(event) => setReviewed(event.target.checked)} className="mt-0.5 w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 shrink-0" /><span>The scope rows, quantities and onboarding period match the signed COF. I have checked the client details and plan.</span></label>
-              {reviewed && <p className="flex items-center gap-1.5 text-xs text-blue-700"><Check className="w-4 h-4" />Review confirmed. The scope and plan are ready to save.</p>}
+              <label className="flex items-start gap-3 text-sm text-gray-800 cursor-pointer"><input type="checkbox" name="cof-review-confirmation" checked={reviewed} onChange={(event) => setReviewed(event.target.checked)} className="mt-0.5 w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 shrink-0" /><span>Scope, client details and plan match the signed COF.</span></label>
             </div>
             <div className="flex flex-wrap items-center gap-3 border-t border-gray-100 pt-6"><button type="button" onClick={() => goTo(2)} className="inline-flex items-center gap-1.5 px-3 py-2 text-sm text-gray-600"><ArrowLeft className="w-4 h-4" />Back to scope</button><fieldset disabled={!reviewed || !file || !scope || origin !== 'upload' || !signedConfirmed} className="min-w-0 flex flex-wrap items-center gap-3"><SubmitButton /></fieldset></div>
           </fieldset>

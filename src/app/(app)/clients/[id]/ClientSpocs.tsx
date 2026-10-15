@@ -55,13 +55,13 @@ function SpocForm({ initial, onSave, onCancel, isPending }: SpocFormProps) {
       </label>
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-2">
         <label className="block text-xs text-gray-600">Email<input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" className={inputCls} /></label>
-        <label className="block text-xs text-gray-600">Department<input value={dept}  onChange={(e) => setDept(e.target.value)}  placeholder="e.g. Operations" className={inputCls} /></label>
+        <label className="block text-xs text-gray-600">Role<input value={dept}  onChange={(e) => setDept(e.target.value)}  placeholder="e.g. Head of Operations" className={inputCls} /></label>
         <label className="block text-xs text-gray-600 sm:col-span-2 xl:col-span-1">Phone<input type="tel" autoComplete="tel" maxLength={40} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98450 12345" className={inputCls} /></label>
       </div>
       <label className="block text-xs text-gray-600">Notes<textarea
         value={notes}
         onChange={(e) => setNotes(e.target.value)}
-        placeholder="Role or contact notes"
+        placeholder="Contact notes"
         rows={2}
         className={`${inputCls} resize-none`}
       />
@@ -125,7 +125,7 @@ export default function ClientSpocs({ spocs: initial, clientId, canEdit }: Props
   return (
     <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
       <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-        <h3 className="text-sm font-semibold text-gray-800 flex items-center gap-2"><ContactsIcon className="w-4 h-4 text-gray-500" />Client Contacts</h3>
+        <h3 className="text-sm font-semibold text-gray-800 flex items-center gap-2"><ContactsIcon className="w-4 h-4 text-gray-500" />Client contacts</h3>
         {canEdit && !adding && (
           <button
             onClick={() => setAdding(true)}
@@ -140,7 +140,7 @@ export default function ClientSpocs({ spocs: initial, clientId, canEdit }: Props
         {error && <p role="alert" className="text-xs text-red-600 px-4 py-3">{error}</p>}
         {spocs.length === 0 && !adding && (
           <p className="text-xs text-gray-400 text-center py-5">
-            No contacts yet.{canEdit && ' Select Add to add one.'}
+            No contacts yet.
           </p>
         )}
 

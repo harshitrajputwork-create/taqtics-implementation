@@ -45,7 +45,7 @@ export default function GrowthTab({
       <div className="text-center py-20 text-gray-400">
         <UseCasesIcon className="w-10 h-10 mx-auto mb-3 opacity-30" />
         <p className="text-sm font-medium">No use cases in the library for {industry ?? 'this industry'} yet.</p>
-        <p className="text-xs mt-1">Ask an admin to add entries to the Use Case Library.</p>
+        <p className="text-xs mt-1">Ask an admin to add use cases to the library.</p>
       </div>
     )
   }
@@ -60,10 +60,7 @@ export default function GrowthTab({
         <GrowthIcon className="w-5 h-5 text-blue-500 mt-0.5 flex-shrink-0" />
         <div className="text-sm text-blue-800">
           <p className="font-semibold mb-0.5">Use case adoption</p>
-          <p className="text-blue-700">
-            Toggle which use cases this client currently uses. These selections appear in the Client Update export.
-            Live example links are for internal reference and are excluded from exports.
-          </p>
+          <p className="text-blue-700">Mark the use cases this client uses.</p>
         </div>
       </div>
 
@@ -152,10 +149,10 @@ export default function GrowthTab({
       {/* Preview */}
       {(using.length > 0 || notYet.length > 0) && (
         <div className="bg-gray-50 rounded-xl p-5 text-sm text-gray-600">
-          <p className="font-semibold text-gray-900 text-xs uppercase tracking-wide mb-3">Preview in Client Update export</p>
+          <p className="font-semibold text-gray-900 text-xs uppercase tracking-wide mb-3">Preview in client update</p>
           {using.length > 0 && (
             <div className="mb-3">
-              <p className="font-medium text-gray-700 mb-1 flex items-center gap-1.5"><CompleteIcon className="w-4 h-4" />Already getting value from</p>
+              <p className="font-medium text-gray-700 mb-1 flex items-center gap-1.5"><CompleteIcon className="w-4 h-4" />Use cases in place</p>
               <ul className="space-y-0.5 pl-3">
                 {using.map((uc) => <li key={uc.id} className="text-gray-500">· {uc.title}</li>)}
               </ul>

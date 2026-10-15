@@ -27,26 +27,26 @@ async function refreshClient(session: MutationSession, clientId: string) {
 
 export async function updateStepAction(stepId: string, clientId: string, status: StepStatus, realDate?: string) {
   const session = await clientSession(clientId)
-  if (!['not_started', 'in_progress', 'done'].includes(status)) throw new Error('Choose a valid step status.')
+  if (!['not_started', 'in_progress', 'done'].includes(status)) throw new Error('Choose a valid task status.')
   const step = requireSaved<{ step_name: string }>(await session.supabase.from('plan_steps').update({
     status, real_date_completed: status === 'done' ? dateOnly(realDate ?? todayIso(), 'Completion date', false) : null,
-  }).eq('id', stepId).eq('client_id', clientId).select('step_name').single(), 'save the step')
-  await logAction(session, clientId, status === 'done' ? 'marked step done' : status === 'in_progress' ? 'started step' : 'reset step', step.step_name)
+  }).eq('id', stepId).eq('client_id', clientId).select('step_name').single(), 'save the task')
+  await logAction(session, clientId, status === 'done' ? 'marked task done' : status === 'in_progress' ? 'started task' : 'reset task', step.step_name)
   await refreshClient(session, clientId)
 }
 
 export async function updateStepNotesAction(stepId: string, clientId: string, notes: string, clientVisible = false) {
   const session = await clientSession(clientId)
-  requireSaved(await session.supabase.from('plan_steps').update({ notes: notes.trim() || null, notes_client_visible: clientVisible }).eq('id', stepId).eq('client_id', clientId).select('id').single(), 'save the step notes')
-  await logAction(session, clientId, 'updated step notes')
+  requireSaved(await session.supabase.from('plan_steps').update({ notes: notes.trim() || null, notes_client_visible: clientVisible }).eq('id', stepId).eq('client_id', clientId).select('id').single(), 'save the task notes')
+  await logAction(session, clientId, 'updated task notes')
   await refreshClient(session, clientId)
 }
 
 export async function updateStepConfigAction(stepId: string, clientId: string, stepName: string, range: string) {
   const session = await clientSession(clientId)
-  const name = requiredText(stepName, 'Step name', 200)
-  requireSaved(await session.supabase.from('plan_steps').update({ step_name: name, ideated_day_range: normalizedDayRange(range) }).eq('id', stepId).eq('client_id', clientId).select('id').single(), 'save the step')
-  await logAction(session, clientId, 'edited step', name)
+  const name = requiredText(stepName, 'Task name', 200)
+  requireSaved(await session.supabase.from('plan_steps').update({ step_name: name, ideated_day_range: normalizedDayRange(range) }).eq('id', stepId).eq('client_id', clientId).select('id').single(), 'save the task')
+  await logAction(session, clientId, 'edited task', name)
   await refreshClient(session, clientId)
 }
 
@@ -54,7 +54,8 @@ export async function updateClientStatusAction(clientId: string, statusOverride:
   const session = await clientSession(clientId)
   if (statusOverride !== null && !['on_track', 'at_risk', 'blocked_on_client'].includes(statusOverride)) throw new Error('Use the handover form to mark a client as handed over.')
   requireSaved(await session.supabase.from('clients').update({ status_override: statusOverride }).eq('id', clientId).select('id').single(), 'save the client status')
-  await logAction(session, clientId, 'changed status', statusOverride ?? 'auto')
+  const labels: Record<string, string> = { on_track: 'On track', at_risk: 'At risk', blocked_on_client: 'Blocked on client' }
+  await logAction(session, clientId, 'changed status', statusOverride ? labels[statusOverride] : 'Automatic')
   await refreshClient(session, clientId)
 }
 
@@ -86,9 +87,9 @@ export async function setRolloutDateAction(clientId: string, confirmedDate: stri
 
 export async function markHandedOverAction(clientId: string, kamName: string, handoverDate: string) {
   const session = await clientSession(clientId)
-  const name = requiredText(kamName, 'KAM name', 200)
+  const name = requiredText(kamName, 'Account manager name', 200)
   requireSaved(await session.supabase.from('clients').update({ is_handed_over: true, status_override: 'handed_over', handed_over_to_kam: name, handover_date: dateOnly(handoverDate, 'Handover date', false) }).eq('id', clientId).select('id').single(), 'save the handover')
-  await logAction(session, clientId, 'handed over to KAM', name)
+  await logAction(session, clientId, 'handed over to account manager', name)
   await refreshClient(session, clientId)
 }
 
@@ -106,7 +107,7 @@ export async function updateClientMetaAction(clientId: string, fields: {
   if (fields.country !== undefined) payload.tz_offset = timezoneVsIst(fields.country)
   if (fields.company_size !== undefined) {
     const { data: scopeRecord, error } = await session.supabase.from('client_scope').select('scope').eq('client_id', clientId).maybeSingle()
-    if (error && !['42P01', 'PGRST205'].includes(error.code)) throw new Error('Could not load the COF scope. Please try again.')
+    if (error && !['42P01', 'PGRST205'].includes(error.code)) throw new Error('Could not load the COF scope. Try again.')
     const scope = (scopeRecord?.scope ?? null) as { version?: number; items?: { label: string; included: boolean; quantity: string }[] } | null
     payload.ticket_size = ticketSizeFor(scope?.version === 2 && scope.items ? scopeLocationCount({ items: scope.items }) : locationCount(fields.company_size))
   }

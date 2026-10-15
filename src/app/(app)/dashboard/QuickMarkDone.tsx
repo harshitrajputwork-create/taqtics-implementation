@@ -26,7 +26,7 @@ export default function QuickMarkDone({ clientId, stepId, stepName }: { clientId
         await updateStepAction(stepId, clientId, 'done', date)
         setDone(true)
         dialog.current?.close()
-      } catch (reason) { setError(actionErrorMessage(reason, 'Could not complete this step. Try again.')) }
+      } catch (reason) { setError(actionErrorMessage(reason, 'Could not complete this task. Try again.')) }
     })
   }
 
@@ -40,7 +40,7 @@ export default function QuickMarkDone({ clientId, stepId, stepName }: { clientId
     <dialog ref={dialog} className="workspace-dialog" aria-labelledby={`${id}-title`} onCancel={event => { if (isPending) event.preventDefault() }} onClick={event => { if (event.target === dialog.current && !isPending) dialog.current.close() }}>
       <form onSubmit={confirm} className="p-6">
         <div className="flex items-start justify-between gap-4 mb-5">
-          <div><h2 id={`${id}-title`} className="text-base font-semibold text-slate-900">Complete step</h2><p className="text-sm text-slate-500 mt-1">{stepName}</p></div>
+          <div><h2 id={`${id}-title`} className="text-base font-semibold text-slate-900">Complete task</h2><p className="text-sm text-slate-500 mt-1">{stepName}</p></div>
           <button type="button" disabled={isPending} aria-label="Close completion date" onClick={() => dialog.current?.close()} className="p-2 -m-2 text-slate-500"><X className="w-4 h-4" /></button>
         </div>
         <label htmlFor={`${id}-date`} className="block text-sm text-slate-700 mb-2">Completion date</label>

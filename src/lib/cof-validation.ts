@@ -41,8 +41,8 @@ export function validateScope(value: unknown): CofScope {
 }
 
 export function validateScopePlan(value: unknown): CofPlanStep[] {
-  const plan = rows(value, 'Implementation plan', 100)
-  if (!plan.length) throw new Error('The implementation plan needs at least one task.')
+  const plan = rows(value, 'Onboarding plan', 100)
+  if (!plan.length) throw new Error('The onboarding plan needs at least one task.')
   return plan.map((s, i) => {
     const name = text(s.step_name, `Task ${i + 1} name`, 200)
     if (!name) throw new Error(`Task ${i + 1} needs a name.`)

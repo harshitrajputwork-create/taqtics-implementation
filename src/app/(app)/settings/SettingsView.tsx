@@ -65,9 +65,7 @@ export default function SettingsView({
           <div className="mb-10">
             <div className="mb-5">
               <h2 className="text-base font-semibold text-gray-900 flex items-center gap-2"><ListChecks className="w-4 h-4 text-gray-500" aria-hidden="true" />Dropdown options</h2>
-              <p className="text-sm text-gray-500 mt-1">
-                Values available in the Sales SPOC, KAM and Modules selectors when creating or editing a client. Countries use the built-in list of all countries.
-              </p>
+              <p className="text-sm text-gray-500 mt-1">Options for Sales SPOC, account manager and Modules.</p>
             </div>
             {optionsMigrationMissing && (
               <div className="mb-4 px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-800">
@@ -88,7 +86,7 @@ export default function SettingsView({
             </div>
             {stepsMigrationMissing && (
               <div className="mb-4 px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-800">
-                The saved plan could not be loaded. The default steps below are read-only until the connection is restored.
+                Couldn't load the saved plan. Showing defaults, read-only.
               </div>
             )}
             <ConfigEditor initialSteps={steps} readOnly={stepsMigrationMissing || steps.some(step => step.id.startsWith('local-'))} />

@@ -27,7 +27,7 @@ export default function SubmitButton() {
         </Link>
       )}
       {pending && (
-        <span className="text-sm text-gray-400">Setting up the implementation plan…</span>
+        <span className="text-sm text-gray-400">Setting up the onboarding plan…</span>
       )}
     </>
   )

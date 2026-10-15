@@ -43,10 +43,10 @@ export default function CofImportPanel({ proposalUrl, onImported, onBusyChange }
       if (response.status === 413) throw new Error(COF_UPLOAD_SIZE_ERROR)
       const result = await response.json() as CofImportResult & { error?: string }
       if (!response.ok || result.error) throw new Error(result.error || 'The COF could not be read. Try another file.')
-      if (!result.scope || !result.source || !Array.isArray(result.plan)) throw new Error('The COF response was incomplete. Please try again.')
+      if (!result.scope || !result.source || !Array.isArray(result.plan)) throw new Error('The COF response was incomplete. Try again.')
       if (!controller.signal.aborted) onImportedRef.current(result, file, origin)
     } catch (cause) {
-      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Could not read the COF. Please try again.')
+      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Could not read the COF. Try again.')
     } finally {
       if (request.current === controller) { request.current = null; setBusy(false) }
     }
@@ -112,7 +112,7 @@ export default function CofImportPanel({ proposalUrl, onImported, onBusyChange }
 
   return (
     <section className="form-section space-y-5" aria-labelledby="cof-import-title">
-      <div className="form-section-heading"><h2 id="cof-import-title">Import the COF</h2><p>The client-signed COF sets the implementation scope. A quote-generator import lets you preview it before signing.</p></div>
+      <div className="form-section-heading"><h2 id="cof-import-title">Import the COF</h2><p>Upload the signed COF, or import a draft from Proposal to preview its scope.</p></div>
       <div className="flex flex-wrap gap-2" role="group" aria-label="COF import method">
         {(['upload', 'proposal'] as const).map((option) => <button key={option} type="button" aria-pressed={mode === option} disabled={busy || waiting} onClick={() => { setMode(option); setError('') }} className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium ${mode === option ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-gray-200 bg-white text-gray-600'} disabled:opacity-50`}>{option === 'upload' ? <FileUp className="w-4 h-4" /> : <ExternalLink className="w-4 h-4" />}{option === 'upload' ? 'Upload COF' : 'Import from Proposal'}</button>)}
       </div>
@@ -120,13 +120,12 @@ export default function CofImportPanel({ proposalUrl, onImported, onBusyChange }
         <div className="rounded-xl border border-dashed border-gray-300 bg-gray-50 p-5">
           <label htmlFor="cof-file-upload" className="block text-sm font-medium text-gray-800 mb-2">Client-signed COF file</label>
           <input id="cof-file-upload" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" disabled={busy} aria-describedby="cof-file-help" onChange={(event) => { const file = event.target.files?.[0]; if (file) void parseFile(file, 'upload'); event.target.value = '' }} className="block w-full text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-white file:px-4 file:py-2 file:font-medium file:text-blue-700" />
-          <p id="cof-file-help" className="mt-2 text-xs text-gray-500">PDF or DOCX with readable text, up to {MAX_COF_UPLOAD_MB} MB. Check the signature, then review the extracted scope against this document.</p>
+          <p id="cof-file-help" className="mt-2 text-xs text-gray-500">PDF or DOCX with readable text, up to {MAX_COF_UPLOAD_MB} MB.</p>
         </div>
       ) : (
         <div className="space-y-3">
           <p className="text-sm text-gray-600">Open the client’s quote in Proposal and choose <span className="font-medium text-gray-800">Generate COF</span>. Review its configuration scope, then choose <span className="font-medium text-gray-800">Import COF to Implementation</span>.</p>
           {!waiting && <button type="button" disabled={busy} onClick={openProposal} className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium disabled:opacity-50"><ExternalLink className="w-4 h-4" />Open Proposal</button>}
-          <p className="text-xs text-gray-500">Generating a COF does not confirm client acceptance. After signing, upload that version here to create the client.</p>
         </div>
       )}
       {(busy || waiting) && <div role="status" className="flex flex-wrap items-center gap-3 text-sm text-gray-600"><Loader2 className="w-4 h-4 animate-spin" /><span className="break-words">{busy ? `Reading ${fileName}…` : 'Waiting for the COF from Proposal…'}</span><button type="button" onClick={cancel} className="inline-flex items-center gap-1 text-gray-700 underline"><X className="w-4 h-4" />Cancel</button></div>}

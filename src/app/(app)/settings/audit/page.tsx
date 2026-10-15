@@ -90,10 +90,10 @@ export default async function AuditLogPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="tracker-page tracker-page--5xl p-4 sm:p-6 lg:p-8 w-full">
-      <Link href="/dashboard" className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 mb-6 w-fit"><ArrowLeft className="w-4 h-4" aria-hidden="true" />Dashboard</Link>
+      <Link href="/dashboard" className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 mb-6 w-fit"><ArrowLeft className="w-4 h-4" aria-hidden="true" />Overview</Link>
       <div className="flex items-center gap-3 mb-8">
         <div className="w-10 h-10 bg-gray-100 rounded-xl flex items-center justify-center"><SettingsIcon className="w-5 h-5 text-gray-600" aria-hidden="true" /></div>
-        <div><h1 className="text-2xl font-semibold text-gray-900">Settings</h1><p className="text-gray-500 text-sm">Manage team access, dropdown options and the default plan, and review the audit log.</p></div>
+        <h1 className="text-2xl font-semibold text-gray-900">Settings</h1>
       </div>
       <nav aria-label="Settings sections" className="flex gap-1 mb-8 border-b border-gray-200">
         <Link href="/settings?tab=team" className={`${tab} border-transparent text-gray-500 hover:text-gray-700`}><TeamIcon className="w-4 h-4" aria-hidden="true" />Team</Link>
@@ -101,7 +101,7 @@ export default async function AuditLogPage({ searchParams }: { searchParams: Pro
         <span aria-current="page" className={`${tab} border-blue-600 text-blue-600`}><History className="w-4 h-4" aria-hidden="true" />Audit log</span>
       </nav>
 
-      <p className="mb-5 text-sm text-gray-500">Every addition, change and deletion across clients, plans, onboarding, notes, trials, team and settings, plus sign-ins. Entries cannot be edited or removed. Times are IST.</p>
+      <p className="mb-5 text-sm text-gray-500">Changes and sign-ins. Entries can't be edited. Times in IST.</p>
       <AuditFilters counts={counts} people={people} />
       <div className="mt-4 overflow-x-auto rounded-xl border border-gray-200 bg-white">
         <table className="w-full min-w-[760px] text-left text-sm">

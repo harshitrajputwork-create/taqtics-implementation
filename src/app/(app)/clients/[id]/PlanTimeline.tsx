@@ -136,15 +136,15 @@ function StepRow({
       await updateStepNotesAction(step.id, clientId, notesInput, clientVisibleNote)
       setSaveState('saved')
     } catch (cause) {
-      setError(actionErrorMessage(cause, 'Could not save the notes. Please try again.'))
+      setError(actionErrorMessage(cause, 'Could not save the notes. Try again.'))
       setSaveState('idle')
     }
   }
 
   function saveConfig() {
-    if (!editName.trim()) { setError('Enter a step name.'); return }
+    if (!editName.trim()) { setError('Enter a task name.'); return }
     if (!parsePlanDayRange(editRange)) { setError('Use a day range such as D1 or D2–D5. The end day must follow the start day.'); return }
-    if (signedDays && parsePlanDayRange(editRange)!.endDay > signedDays) { setError(`Keep this step within the signed ${signedDays}-day period.`); return }
+    if (signedDays && parsePlanDayRange(editRange)!.endDay > signedDays) { setError(`Keep this task within the signed ${signedDays}-day period.`); return }
     startTransition(async () => { await updateStepConfigAction(step.id, clientId, editName, editRange); setEditing(false) })
   }
 
@@ -172,24 +172,24 @@ function StepRow({
             <div className="flex items-center gap-2 flex-wrap">
               <input
                 disabled={isPending}
-                aria-label="Step name"
+                aria-label="Task name"
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
                 className="text-sm border border-blue-300 rounded-md px-2 py-1 text-gray-800 focus:outline-none focus:ring-1 focus:ring-blue-400 w-48"
-                placeholder="Step name"
+                placeholder="Task name"
               />
               <input
                 disabled={isPending}
-                aria-label="Step day range"
+                aria-label="Task days"
                 value={editRange}
                 onChange={(e) => setEditRange(e.target.value)}
                 className="text-xs border border-blue-300 rounded-md px-2 py-1 text-gray-600 font-mono w-24 focus:outline-none focus:ring-1 focus:ring-blue-400"
                 placeholder="D1 or D2-D5"
               />
-              <button aria-label="Save step details" onClick={saveConfig} disabled={isPending} className="text-green-600 hover:text-green-700">
+              <button aria-label="Save task details" onClick={saveConfig} disabled={isPending} className="text-green-600 hover:text-green-700">
                 <Save className="w-4 h-4" />
               </button>
-              <button aria-label="Cancel step edit" onClick={() => { setEditing(false); setEditName(step.step_name); setEditRange(step.ideated_day_range) }} className="text-gray-400 hover:text-gray-600">
+              <button aria-label="Cancel task edit" onClick={() => { setEditing(false); setEditName(step.step_name); setEditRange(step.ideated_day_range) }} className="text-gray-400 hover:text-gray-600">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -216,7 +216,7 @@ function StepRow({
 
         {/* edit config (admin only) */}
         {canEdit && !editing && !showMarkDone && (
-          <button aria-label={`Edit ${step.step_name}`} onClick={() => { setEditing(true); setExpanded(false); setShowMarkDone(false) }} title="Edit step name / day range" className="text-gray-500 hover:text-blue-600 flex-shrink-0">
+          <button aria-label={`Edit ${step.step_name}`} onClick={() => { setEditing(true); setExpanded(false); setShowMarkDone(false) }} title="Edit task name and days" className="text-gray-500 hover:text-blue-600 flex-shrink-0">
             <SquarePen className="w-3.5 h-3.5" />
           </button>
         )}
@@ -251,7 +251,7 @@ function StepRow({
         <div className="px-4 sm:px-14 pb-4 flex items-center gap-3 flex-wrap">
           <label className="text-xs text-gray-500 font-medium">Completion date</label>
           <DateInput
-            aria-label="Step completion date"
+            aria-label="Task completion date"
             max={today()}
             value={dateInput}
             onChange={(e) => setDateInput(e.target.value)}
@@ -280,7 +280,7 @@ function StepRow({
                   value={notesInput}
                   onChange={(e) => { setNotesInput(e.target.value); setSaveState('idle') }}
                   rows={2}
-                  placeholder="Add a note about this step"
+                  placeholder="Add a note about this task"
                   className="flex-1 text-sm border border-gray-200 rounded-lg px-3 py-2 text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-blue-500 resize-none"
                 />
                 <button
@@ -303,7 +303,7 @@ function StepRow({
                   onChange={(e) => { setClientVisibleNote(e.target.checked); setSaveState('idle') }}
                   className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                 />
-                Show in Client Update export
+                Show in client update
               </label>
             </div>
           ) : (
@@ -558,7 +558,7 @@ function GanttChart({
                       {canComplete && (
                         <div className="absolute inset-0 flex items-center justify-start pl-2 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" style={{ paddingLeft: barLeft }}>
                           <span className="text-[10px] text-blue-600 font-medium bg-white/90 border border-blue-100 px-1.5 py-0.5 rounded shadow-sm whitespace-nowrap">
-                            Click · pick date · mark done
+                            Click to mark done
                           </span>
                         </div>
                       )}
@@ -623,7 +623,6 @@ function GanttChart({
             <span className="flex items-center gap-1.5">
               <span className="inline-block w-3 h-2 rounded-full bg-green-500" /> Done
             </span>
-            {canEdit && <span>· Click bar to mark done</span>}
           </div>
         </div>
       </div>
@@ -662,7 +661,7 @@ export default function PlanTimeline({
       <div className="plan-panel-heading flex flex-wrap gap-3 items-center justify-between mb-3">
         <div>
           <div className="flex items-baseline gap-2">
-            <h2 className="font-semibold text-gray-900 flex items-center gap-2"><PlanIcon className="w-4 h-4 text-gray-500" />{planDays}-day implementation plan</h2>
+            <h2 className="font-semibold text-gray-900 flex items-center gap-2"><PlanIcon className="w-4 h-4 text-gray-500" />{planDays}-day onboarding plan</h2>
             <span className="text-xs font-semibold text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded-full">
               {doneCount}/{sorted.length}
             </span>
@@ -670,7 +669,6 @@ export default function PlanTimeline({
           {dateRange && (
             <p className="text-xs text-gray-500 mt-0.5">{dateRange}{signedDays ? ' · Signed period' : ''}</p>
           )}
-          {signedDays && !kickoffDate && <p className="mt-1 text-xs text-gray-500">Dates start when fee receipt is recorded.</p>}
         </div>
 
         <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-1">
@@ -694,15 +692,15 @@ export default function PlanTimeline({
             )}
           >
             <ListChecks className="w-3.5 h-3.5" />
-            Steps
+            Tasks
           </button>
         </div>
       </div>
 
-      {steps.length === 0 && <p className="text-sm text-gray-500 py-6">No plan steps have been added for this client.</p>}
-      {steps.some((s) => !parsePlanDayRange(s.ideated_day_range)) && <p role="alert" className="text-xs text-amber-700 mb-3">Some steps have an invalid day range. Open Steps and edit their schedules.</p>}
-      {signedDays && steps.some((s) => parseDayRange(s.ideated_day_range).endDay > signedDays) && <p role="alert" className="mb-3 text-xs text-amber-800">A step extends beyond the signed period. Edit its schedule or record the remaining work for Professional Support.</p>}
-      {view === 'gantt' && Object.values(blockedSteps).some(Boolean) && <p className="mb-3 flex items-center gap-2 text-xs text-amber-800"><LockKeyhole className="h-3.5 w-3.5 shrink-0" />Some steps are locked by delivery conditions. Open Steps to see what is required.</p>}
+      {steps.length === 0 && <p className="text-sm text-gray-500 py-6">No tasks in this plan yet.</p>}
+      {steps.some((s) => !parsePlanDayRange(s.ideated_day_range)) && <p role="alert" className="text-xs text-amber-700 mb-3">Some tasks have an invalid day range. Open Tasks and edit their days.</p>}
+      {signedDays && steps.some((s) => parseDayRange(s.ideated_day_range).endDay > signedDays) && <p role="alert" className="mb-3 text-xs text-amber-800">A task ends after the signed period. Edit its days or record the remaining work for Professional Support.</p>}
+      {view === 'gantt' && Object.values(blockedSteps).some(Boolean) && <p className="mb-3 flex items-center gap-2 text-xs text-amber-800"><LockKeyhole className="h-3.5 w-3.5 shrink-0" />Some tasks are locked. Open Tasks to see why.</p>}
       {/* progress bar */}
       <div className="h-1.5 bg-gray-200 rounded-full mb-4 overflow-hidden">
         <div
@@ -738,11 +736,6 @@ export default function PlanTimeline({
         </div>
       )}
 
-      {canEdit && view === 'steps' && (
-        <p className="text-xs text-gray-400 mt-2">
-          Select a status circle to update a step. Use “Mark done” to record a completion date, or edit to change the name and schedule.
-        </p>
-      )}
     </div>
   )
 }

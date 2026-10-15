@@ -71,7 +71,7 @@ export default async function ClientDetailPage({
       .eq('id', id)
       .maybeSingle(),
   ])
-  if (profileError || clientError) throw new Error('Could not load the client. Please try again.')
+  if (profileError || clientError) throw new Error('Could not load the client. Try again.')
   profile = p
   if (!client) notFound()
 
@@ -112,12 +112,12 @@ export default async function ClientDetailPage({
   ])
 
   if ([planStepsError, deviationLogError, rolloutError, ucGlobalError, ucIndustryError, cucError, actLogError, memError, optsError, spocsError, notesRowsError].some(Boolean)) {
-    throw new Error('Could not load the client details. Please try again.')
+    throw new Error('Could not load the client details. Try again.')
   }
   // Existing clients remain readable during rollout of the optional scope
   // table. Other query failures must not silently hide a saved scope.
   if (scopeError && !['42P01', 'PGRST205'].includes(scopeError.code)) {
-    throw new Error('Could not load the COF scope. Please try again.')
+    throw new Error('Could not load the COF scope. Try again.')
   }
   clientScope = scopeRecord as ClientScopeRecord | null
   if (clientScope?.source.sha256) {
@@ -260,8 +260,8 @@ export default async function ClientDetailPage({
       <div className="account-summary">
         <div><span className="flex items-center gap-1.5"><UserRound className="w-3.5 h-3.5" />Implementation owner</span><strong>{owner?.full_name || owner?.email || 'Unassigned'}</strong></div>
         <div><span className="flex items-center gap-1.5"><CalendarDays className="w-3.5 h-3.5" />Kickoff</span><strong>{clientScope && !delivery?.fee_received_on ? 'Awaiting fee receipt' : formatDate(typedClient.kickoff_date)}</strong></div>
-        <div><span className="flex items-center gap-1.5"><CompleteIcon className="w-3.5 h-3.5" />Plan completion</span><strong>{typedSteps.filter(s => s.status === 'done').length} / {typedSteps.length} steps</strong></div>
-        <div><span className="flex items-center gap-1.5"><Milestone className="w-3.5 h-3.5" />Next milestone</span><strong>{[...typedSteps].sort((a, b) => a.step_order - b.step_order).find(s => s.status !== 'done')?.step_name || (typedSteps.length ? 'All steps complete' : 'No plan steps')}</strong></div>
+        <div><span className="flex items-center gap-1.5"><CompleteIcon className="w-3.5 h-3.5" />Plan completion</span><strong>{typedSteps.filter(s => s.status === 'done').length} / {typedSteps.length} tasks</strong></div>
+        <div><span className="flex items-center gap-1.5"><Milestone className="w-3.5 h-3.5" />Next task</span><strong>{[...typedSteps].sort((a, b) => a.step_order - b.step_order).find(s => s.status !== 'done')?.step_name || (typedSteps.length ? 'All tasks done' : 'No tasks')}</strong></div>
       </div>
       <NextStepBanner clientId={id} actions={actions} progress={progress} onPlanTab={activeTab === 'plan'} />
       {/* Handover banner */}
@@ -282,7 +282,7 @@ export default async function ClientDetailPage({
       {/* Tab nav */}
       <div className="account-tabs flex gap-1 mb-6 border-b border-gray-200">
         {[
-          { value: 'plan', label: `${signedScope?.scope.implementationDays || Math.ceil(Math.max(30, ...typedSteps.map((step) => parsePlanDayRange(step.ideated_day_range)?.endDay ?? 1)) / 5) * 5}-Day Plan`, icon: PlanIcon },
+          { value: 'plan', label: `${signedScope?.scope.implementationDays || Math.ceil(Math.max(30, ...typedSteps.map((step) => parsePlanDayRange(step.ideated_day_range)?.endDay ?? 1)) / 5) * 5}-day plan`, icon: PlanIcon },
           { value: 'growth', label: 'Growth', icon: GrowthIcon },
           { value: 'activity', label: 'Activity', icon: ActivityIcon },
           { value: 'notes', label: 'Notes', icon: NotesIcon },

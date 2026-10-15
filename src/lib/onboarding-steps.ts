@@ -27,8 +27,8 @@ const CORE_STEPS: TourStep[] = [
   {
     path: '/trial',
     selector: '[data-tour="trial-dashboard"]',
-    title: 'Free Trial',
-    description: 'Open a trial account to view its demo access, use cases and notes.',
+    title: 'Free trials',
+    description: 'Open a trial to see its demo logins, use case and notes.',
   },
   {
     path: '/dashboard',
@@ -40,29 +40,29 @@ const CORE_STEPS: TourStep[] = [
     path: '/dashboard',
     clickPath: [FIRST_CLIENT_ROW, '[data-tour="tab-growth"]'],
     selector: '[data-tour="growth-tab"]',
-    title: 'Growth: use cases & exports',
-    description: 'Select the use cases a client uses. Selections appear in the Client Update export.',
+    title: 'Growth',
+    description: 'Use cases you select here appear in the Client Update export.',
   },
   {
     path: '/dashboard',
     clickPath: [FIRST_CLIENT_ROW, '[data-tour="tab-notes"]'],
     selector: '[data-tour="client-notes"]',
-    title: 'Team and personal notes',
-    description: 'Open Notes to log team updates or private notes, mention a teammate, and set a deadline.',
+    title: 'Notes',
+    description: 'Log team or private notes. Type @ to mention a teammate, and add a due date if needed.',
   },
 ]
 
 const PLANNER_STEP: TourStep = {
   path: '/planner',
   selector: '[data-tour="planner-main"]',
-  title: 'Planner and activity',
-  description: 'Manage your private tasks and view recent account notes.',
+  title: 'Planner',
+  description: 'Your private tasks and the latest note from each account.',
 }
 
 const ADMIN_STEP: TourStep = {
   path: '/planner',
   selector: '[data-tour="admin-links"]',
-  title: 'Use Cases & Settings',
+  title: 'Use cases and settings',
   description: 'Manage the use case library, team roles, dropdown options and default onboarding plan.',
 }
 

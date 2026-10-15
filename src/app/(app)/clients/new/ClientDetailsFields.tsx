@@ -49,7 +49,7 @@ export default function ClientDetailsFields({ details, onDetailsChange, onModule
 
           {/* ── LEFT COLUMN ── */}
           <div className="form-section space-y-5">
-            <div className="form-section-heading"><span className="page-eyebrow">01 / Account</span><h2 className="flex items-center gap-2"><ClientIcon className="w-4 h-4 text-gray-500" />Client details</h2><p>Identify the account and its implementation scope.</p></div>{/* Client name */}
+            <div className="form-section-heading"><span className="page-eyebrow">01 / Account</span><h2 className="flex items-center gap-2"><ClientIcon className="w-4 h-4 text-gray-500" />Client details</h2></div>{/* Client name */}
             <div>
               <label htmlFor="client-name" className={labelCls}>Client name <span className="text-red-500">*</span></label>
               <input id="client-name" name="name" required value={details.name} onChange={(e) => onDetailsChange({ name: e.target.value })} placeholder="e.g. Lenskart, Wow Momo, PVR Inox"
@@ -73,7 +73,7 @@ export default function ClientDetailsFields({ details, onDetailsChange, onModule
             {cofBased && (
               <fieldset key={JSON.stringify(contact ?? null)} className="rounded-xl border border-gray-200 p-4">
                 <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-gray-500">Client contact</legend>
-                <p className="mb-3 text-xs text-gray-500">{contact ? 'Read from the COF. Check it; it is added to Client Contacts.' : 'Not found in the COF. Add one here or later from the client page.'}</p>
+                <p className="mb-3 text-xs text-gray-500">{contact ? 'Read from the COF. It is added to client contacts.' : 'Not found in the COF. Add one here or later from the client page.'}</p>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <label className="block"><span className={labelCls}>Name</span><input name="spoc_name" defaultValue={contact?.name} maxLength={200} autoComplete="off" placeholder="Contact name" className={`${inputCls} placeholder-gray-400`} /></label>
                   <label className="block"><span className={labelCls}>Role</span><input name="spoc_department" defaultValue={contact?.department} maxLength={200} autoComplete="off" placeholder="e.g. Head of Operations" className={`${inputCls} placeholder-gray-400`} /></label>
@@ -102,14 +102,14 @@ export default function ClientDetailsFields({ details, onDetailsChange, onModule
             {/* Notes */}
             <div className="flex-1">
               <label htmlFor="client-notes" className={labelCls}>Notes (optional)</label>
-              <textarea id="client-notes" name="notes" rows={5} placeholder="Implementation scope and notes"
+              <textarea id="client-notes" name="notes" rows={5} placeholder="Anything the team should know"
                 className={`${inputCls} resize-none placeholder-gray-400`} />
             </div>
           </div>
 
           {/* ── RIGHT COLUMN ── */}
           <div className="form-section space-y-5">
-            <div className="form-section-heading"><span className="page-eyebrow">02 / Delivery</span><h2 className="flex items-center gap-2"><CalendarDays className="w-4 h-4 text-gray-500" />Ownership & schedule</h2><p>{cofBased ? 'Set the owner. Record fee receipt on the client page to start implementation.' : 'Set the owner and kickoff date.'}</p></div>{/* Ticket size */}
+            <div className="form-section-heading"><span className="page-eyebrow">02 / Delivery</span><h2 className="flex items-center gap-2"><CalendarDays className="w-4 h-4 text-gray-500" />Ownership & schedule</h2><p>{cofBased ? 'Set the owner.' : 'Set the owner and kickoff date.'}</p></div>{/* Ticket size */}
             <div>
               <p className={labelCls}>Ticket size</p>
               <div className={readOnlyCls} title={TICKET_SIZE_RULE}>
@@ -124,7 +124,7 @@ export default function ClientDetailsFields({ details, onDetailsChange, onModule
               <div>
                 <label htmlFor="client-sales_spoc" className={labelCls}>Sales SPOC</label>
                 <Select id="client-sales_spoc" name="sales_spoc" value={details.salesSpoc} onChange={(e) => onDetailsChange({ salesSpoc: e.target.value })} className={inputCls}>
-                  <option value="">— none —</option>
+                  <option value="">None</option>
                   {prefill?.salesSpoc && !spocOptions.some((o) => o.label === prefill.salesSpoc) && <option value={prefill.salesSpoc}>{prefill.salesSpoc}</option>}
                   {spocOptions.map((o) => <option key={o.id} value={o.label}>{o.label}</option>)}
                 </Select>
@@ -132,7 +132,7 @@ export default function ClientDetailsFields({ details, onDetailsChange, onModule
               <div>
                 <label htmlFor="client-country" className={labelCls}>Country</label>
                 <Select id="client-country" name="country" value={details.country} onChange={(e) => onDetailsChange({ country: e.target.value })} className={inputCls}>
-                  <option value="">— none —</option>
+                  <option value="">None</option>
                   {prefill?.country && !COUNTRIES.includes(prefill.country) && <option value={prefill.country}>{prefill.country}</option>}
                   {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
                 </Select>
@@ -151,7 +151,7 @@ export default function ClientDetailsFields({ details, onDetailsChange, onModule
               <div>
                 <label htmlFor="client-billing_type" className={labelCls}>Billing type</label>
                 <Select id="client-billing_type" name="billing_type" className={inputCls}>
-                  <option value="">— none —</option>
+                  <option value="">None</option>
                   <option value="User-wise">User-wise</option>
                   <option value="Store-wise">Store-wise</option>
                 </Select>
@@ -193,8 +193,8 @@ export default function ClientDetailsFields({ details, onDetailsChange, onModule
 
             {/* Kickoff date */}
             {cofBased ? <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
-              <p className="text-sm font-medium text-blue-900">Kickoff follows fee receipt</p>
-              <p className="mt-1 text-sm text-blue-800">The client is created with a pending start date. Once the onboarding fee is received, record its date and payment reference. That date becomes Day 1 of the onboarding period.</p>
+              <p className="text-sm font-medium text-blue-900">Kickoff is the fee receipt date</p>
+              <p className="mt-1 text-sm text-blue-800">Record it on the client page.</p>
             </div> : <div>
               <label htmlFor="client-kickoff_date" className={labelCls}>Kickoff date (Day 1)</label>
               <KickoffDateInput className={inputCls} />

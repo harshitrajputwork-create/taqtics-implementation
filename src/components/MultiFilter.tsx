@@ -12,6 +12,7 @@ const filterIcons = {
   'Ticket size': Tags,
   Size: Ruler,
   KAM: Handshake,
+  'Account manager': Handshake,
 }
 
 export function unique(arr: (string | null | undefined)[]): string[] {

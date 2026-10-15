@@ -134,7 +134,7 @@ export default function NotificationBell({ expanded }: Props) {
           <div className="max-h-96 overflow-y-auto">
             {upcoming.length > 0 && (
               <div className="border-b border-gray-100">
-                <p className="px-4 pt-2.5 pb-1 text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Upcoming deadlines</p>
+                <p className="px-4 pt-2.5 pb-1 text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Upcoming due dates</p>
                 {upcoming.map((r) => (
                   <button
                     key={r.id}

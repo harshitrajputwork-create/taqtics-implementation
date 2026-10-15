@@ -74,7 +74,7 @@ function NoteRow({ note, currentUserId, onDelete, onToggleDeadline }: {
         <button
           onClick={() => isOwn && onToggleDeadline(!note.deadline_done)}
           disabled={!isOwn}
-          aria-label={`${note.deadline_done ? 'Mark deadline open' : 'Mark deadline done'}: ${formatDate(note.deadline)}`}
+          aria-label={`${note.deadline_done ? 'Mark not done' : 'Mark done'}: due ${formatDate(note.deadline)}`}
           aria-pressed={note.deadline_done}
           className={`flex items-center gap-1 mt-1.5 text-[11px] font-medium px-2 py-0.5 rounded-full border transition-colors ${
             note.deadline_done ? 'bg-green-50 text-green-700 border-green-200'
@@ -295,7 +295,7 @@ export default function TrialDetailClient({
   function exportCredentialsCsv() {
     downloadCsv(
       `${trial.name.replace(/[^a-z0-9]+/gi, '-')}-demo-logins.csv`,
-      ['ID', 'One-time temporary password', ...columns],
+      ['ID', 'Temporary password', ...columns],
       credentials.filter((c) => c.id.trim()).map((c) => [c.id, c.password, ...columns.map((col) => c.extra?.[col] ?? '')]),
     )
   }
@@ -318,7 +318,7 @@ export default function TrialDetailClient({
     setSaveError(null)
     start(async () => {
       try { await toggleTrialNoteDeadlineDoneAction(id, trial.id, done) }
-      catch (error) { setNotes(previous); setSaveError(actionErrorMessage(error, 'Could not update the deadline.')) }
+      catch (error) { setNotes(previous); setSaveError(actionErrorMessage(error, 'Could not update the due date.')) }
     })
   }
 
@@ -358,12 +358,12 @@ export default function TrialDetailClient({
                 <DateInput value={startDate} onChange={(e) => setStartDate(e.target.value)} className={`${inputCls} w-full`} />
               </div>
               <div>
-                <label className="text-xs text-gray-400 block mb-1">Target end (flexible)</label>
+                <label className="text-xs text-gray-400 block mb-1">Target end date</label>
                 <DateInput value={endDate} onChange={(e) => setEndDate(e.target.value)} className={`${inputCls} w-full`} />
               </div>
             </div>
             <div>
-              <label className="text-xs text-gray-400 block mb-1.5">Size of account</label>
+              <label className="text-xs text-gray-400 block mb-1.5">Ticket size</label>
               <div className="flex gap-2 flex-wrap">
                 {TICKET_SIZES.map((s) => (
                   <button
@@ -425,7 +425,7 @@ export default function TrialDetailClient({
                 ) : (
                   <div className="space-y-2">
                     <p className="text-xs text-red-700">
-                      This permanently deletes <strong>{trial.name}</strong> and its notes. This cannot be undone.
+                      Deletes <strong>{trial.name}</strong> and its notes. This can't be undone.
                     </p>
                     <p className="text-xs text-gray-500">
                       Type <strong>{trial.name}</strong> to confirm.
@@ -532,7 +532,7 @@ export default function TrialDetailClient({
             href={`/clients/new?fromTrial=${trial.id}`}
             className="flex items-center gap-1.5 px-4 py-2 bg-gray-900 text-white text-sm font-semibold rounded-xl hover:bg-gray-800 transition-colors w-fit"
           >
-            <ImplementationIcon aria-hidden="true" className="w-4 h-4" />Convert to Implementation <ArrowRight aria-hidden="true" className="w-4 h-4" />
+            <ImplementationIcon aria-hidden="true" className="w-4 h-4" />Convert to implementation <ArrowRight aria-hidden="true" className="w-4 h-4" />
           </Link>
         ) : null}
       </div>
@@ -553,8 +553,7 @@ export default function TrialDetailClient({
           )}
         </div>
         <p className="text-xs text-gray-400 mb-3">
-          Demo account logins and temporary passwords. Use the section above for use case notes.
-          Paste several IDs at once into an ID field (one per line) to add them all in one go.
+          Paste several IDs (one per line) to add a row for each.
           {suggestedPassword && <> New rows default to <span className="font-mono text-gray-600">{suggestedPassword}</span>.</>}
         </p>
 
@@ -565,7 +564,7 @@ export default function TrialDetailClient({
               style={{ gridTemplateColumns: `1.4fr 1.2fr ${columns.map(() => '1fr').join(' ')} auto` }}
             >
               <span>ID</span>
-              <span>One-time temp password</span>
+              <span>Temporary password</span>
               {columns.map((col) => (
                 <span key={col} className="flex items-center gap-1 normal-case">
                   {col}
@@ -597,7 +596,7 @@ export default function TrialDetailClient({
                   value={c.password}
                   onChange={(e) => updateCredentialField(i, 'password', e.target.value)}
                   onBlur={() => saveCredentials()}
-                  placeholder="One-time temp password"
+                  placeholder="Temporary password"
                   readOnly={isVisitor}
                   className={inputCls}
                 />
@@ -726,16 +725,16 @@ export default function TrialDetailClient({
           {showDeadline ? (
             <div className="flex items-center gap-2">
               <DateInput value={deadline} onChange={(e) => setDeadline(e.target.value)} className="text-xs border border-gray-200 rounded-md px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-purple-500" />
-              <button onClick={() => { setShowDeadline(false); setDeadline('') }} aria-label="Remove note deadline" className="text-gray-300 hover:text-gray-500"><X aria-hidden="true" className="w-3.5 h-3.5" /></button>
+              <button onClick={() => { setShowDeadline(false); setDeadline('') }} aria-label="Remove due date" className="text-gray-300 hover:text-gray-500"><X aria-hidden="true" className="w-3.5 h-3.5" /></button>
             </div>
           ) : (
             <button onClick={() => setShowDeadline(true)} className="flex items-center gap-1 text-xs text-gray-400 hover:text-gray-600">
-              <CalendarClock className="w-3.5 h-3.5" /> Add deadline / reminder
+              <CalendarClock className="w-3.5 h-3.5" /> Add due date
             </button>
           )}
           <div className="flex items-center justify-between gap-2">
             {!content.trim() && spokeWith.trim() && (
-              <p className="text-[11px] text-amber-600">Add a note before posting. The contact name is optional.</p>
+              <p className="text-[11px] text-amber-600">Add a note to post.</p>
             )}
             <button
               onClick={postNote}

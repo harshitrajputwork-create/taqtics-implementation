@@ -46,7 +46,7 @@ export default function SignedCofFile({ clientId, fileName, isPdf, stored, canEd
           {pending ? 'Attaching…' : 'Attach signed COF'}
         </button>
         <input ref={picker} type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(event) => attach(event.target.files?.[0])} />
-        <p className="text-xs text-gray-500">Choose {fileName}, the file this client was created from. Other files are refused.</p>
+        <p className="text-xs text-gray-500">Choose {fileName}, the file this client was created from.</p>
         {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
       </div>
     )

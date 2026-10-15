@@ -24,7 +24,7 @@ Confirm a new target database's migration history and take its normal backup bef
 
 `20261010173859_persist_cof_scope_and_scoped_plans.sql` adds immutable COF scope records and task scope references. It creates the `create_implementation_from_cof` endpoint and extends atomic creation to save the client, reviewed scope and scoped plan together. It retains the previous endpoint and default-plan behavior for older callers. New COF creation fails with a migration error until the new endpoint exists; it cannot silently create a default plan on an older database. Apply this migration and refresh PostgREST's schema cache before enabling imports against the target project.
 
-COF scope records are visible to current members and admins, and may be inserted by the client owner or an admin. Their content and import timestamps cannot be updated through the authenticated API. The source SHA-256 has a unique index, so repeat imports of identical bytes fail without disclosing another client's ID. Revised files with the same COF reference are allowed. Deleting a client cascades to its scope snapshot. The app retains only reviewed fields, an Annexure excerpt and provenance; no original file is stored.
+COF scope records are visible to current members and admins, and may be inserted by the client owner or an admin. Their content and import timestamps cannot be updated through the authenticated API. The source SHA-256 has a unique index, so repeat imports of identical bytes fail without disclosing another client's ID. Revised files with the same COF reference are allowed. Deleting a client cascades to its scope snapshot. The scope record holds the reviewed fields, an Annexure excerpt and provenance. The signed file is stored separately, in the private `signed-cofs` Supabase Storage bucket.
 
 A table CHECK and the creation RPC share an immutable, invoker-rights JSON validator. Direct Data API inserts must satisfy the same source, scope, warning and size requirements, preventing incomplete snapshots from breaking the client detail view.
 
@@ -34,7 +34,7 @@ The disposable database tests cover reviewed scope persistence, scoped tasks ins
 
 `20261010220000_align_proposal_product_catalog.sql` follows these migrations and aligns module choices with the eight products in Taqtics Proposal. It updates configuration only; existing client/trial selections and custom options are retained.
 
-## Signed-scope delivery workflow — 12 October 2026
+## Signed-scope delivery workflow (12 October 2026)
 
 The suite covers backend access rules, COF extraction and actions, agreement, conditions, workflow helpers, PostgreSQL workflow rules, workflow actions and the local COF sandbox. Every migration executes locally. The workflow suite verifies generated 30/60/90-day plans, receipt-before-progress/rollout, ownership, immutable fee/kickoff, task dependency gates, late input routing, scope/quantity limits, final-report timing and completeness, immutable report snapshots, handover gates and historical activation. It includes direct table/API writes and late submissions after report finalization.
 

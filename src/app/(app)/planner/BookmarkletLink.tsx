@@ -28,9 +28,9 @@ export default function BookmarkletLink() {
           onClick={(e) => e.preventDefault()}
           className="inline-block px-2 py-0.5 bg-white border border-gray-300 rounded-md text-gray-700 font-medium cursor-grab active:cursor-grabbing hover:border-blue-400 hover:text-blue-600"
         >
-          Quick note
+          Quick task
         </a>{' '}
-        to your bookmarks bar to add planner notes from any page.
+        to your bookmarks bar to add planner tasks from any page.
       </span>
     </div>
   )

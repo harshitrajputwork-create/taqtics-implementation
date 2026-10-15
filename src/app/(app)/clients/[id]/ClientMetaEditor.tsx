@@ -173,14 +173,14 @@ export default function ClientMetaEditor({ client, members, configOptions, canEd
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Field label="Sales SPOC">
                   <Select value={spoc} onChange={(e) => setSpoc(e.target.value)} className={inputCls}>
-                    <option value="">— none —</option>
+                    <option value="">None</option>
                     {spoc && !spocOptions.some((o) => o.label === spoc) && <option value={spoc}>{spoc}</option>}
                     {spocOptions.map((o) => <option key={o.id} value={o.label}>{o.label}</option>)}
                   </Select>
                 </Field>
                 <Field label="Country">
                   <Select value={country} onChange={(e) => setCountry(e.target.value)} className={inputCls}>
-                    <option value="">— none —</option>
+                    <option value="">None</option>
                     {country && !COUNTRIES.includes(country) && <option value={country}>{country}</option>}
                     {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
                   </Select>
@@ -197,7 +197,7 @@ export default function ClientMetaEditor({ client, members, configOptions, canEd
                 </Field>
                 <Field label="Billing type">
                   <Select value={billingType} onChange={(e) => setBillingType(e.target.value)} className={inputCls}>
-                    <option value="">— none —</option>
+                    <option value="">None</option>
                     {billingType && !['User-wise', 'Store-wise'].includes(billingType) && <option value={billingType}>{billingType}</option>}
                     <option value="User-wise">User-wise</option>
                     <option value="Store-wise">Store-wise</option>
@@ -207,7 +207,7 @@ export default function ClientMetaEditor({ client, members, configOptions, canEd
 
               {/* Modules */}
               <Field label="Modules">
-                {signedScope && <p className="text-xs text-gray-500 mb-2">Products are fixed by the signed COF. Record additions as a separate scope request.</p>}
+                {signedScope && <p className="text-xs text-gray-500 mb-2">Set by the signed COF. Log additions as an extra scope request.</p>}
                 <div className="flex gap-1.5 flex-wrap">
                   {moduleLabels.map((module) => (
                     <button
@@ -248,7 +248,7 @@ export default function ClientMetaEditor({ client, members, configOptions, canEd
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Field label="Implementation owner">
                   <Select disabled={!isAdmin} value={ownerId} onChange={(e) => setOwnerId(e.target.value)} className={inputCls}>
-                    <option value="">— unassigned —</option>
+                    <option value="">Unassigned</option>
                     {ownerId && !members.some((m) => m.id === ownerId) && <option value={ownerId}>{client.owner?.full_name ?? client.owner?.email ?? 'Current owner'}</option>}
                     {members.map((m) => (
                       <option key={m.id} value={m.id}>{m.full_name ?? m.email}</option>

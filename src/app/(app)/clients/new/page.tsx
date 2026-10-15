@@ -27,7 +27,7 @@ export default async function NewClientPage({
       : Promise.resolve({ data: null, error: null }),
   ])
 
-  if (profileError || membersError || optionsError || trialRes.error) throw new Error('Could not load the client form. Please try again.')
+  if (profileError || membersError || optionsError || trialRes.error) throw new Error('Could not load the client form. Try again.')
   if (fromTrial && !trialRes.data) notFound()
 
   if (profile?.role !== 'admin' && profile?.role !== 'member') redirect('/dashboard')
@@ -53,14 +53,11 @@ export default async function NewClientPage({
           Back to dashboard
         </Link>
         <h1 className="text-2xl font-semibold text-gray-900 flex items-center gap-2.5"><ClientIcon className="w-6 h-6 text-blue-600" />New client</h1>
-        <p className="text-gray-500 mt-1 text-sm">
-          After the client signs, copy the agreed COF scope into the implementation plan.
-        </p>
       </div>
 
       {prefill && (
         <div className="mb-6 px-4 py-3 bg-purple-50 border border-purple-200 rounded-xl text-sm text-purple-800">
-          Trial details have been copied into this form. Review them before creating the implementation.
+          Trial details are filled in. Check them before creating the client.
         </div>
       )}
 

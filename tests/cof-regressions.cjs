@@ -339,7 +339,7 @@ async function main() {
   await test('an older database cannot silently create the default plan for a COF import', async () => {
     const {action,calls,revalidated}=actionHarness({data:null,error:{code:'PGRST202',message:'Function was not found'}})
     const result=await action.createClientAction(reviewedForm())
-    assert.match(result.error,/latest database migration/); assert.equal(result.id,undefined)
+    assert.match(result.error,/Apply the latest migration/); assert.equal(result.id,undefined)
     assert.equal(calls.length,1); assert.equal(calls[0].name,'create_implementation_with_cof_workflow')
     assert.deepEqual(revalidated,[])
   })

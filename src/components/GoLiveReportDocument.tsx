@@ -25,10 +25,10 @@ export default function GoLiveReportDocument({ savedReport, backHref, simulation
         <h1 className="text-3xl font-semibold text-gray-900">{clientName}</h1>
         <p className="mt-3 text-sm text-gray-600">COF {scope.reference} · Saved {formatDate(savedReport.created_at)}</p>
         {simulation && <p className="mt-3 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">Local simulation using the uploaded COF. Signing, fee receipt and delivery events are demo records. The original COF is unsigned.</p>}
-        <p className="mt-3 text-xs leading-relaxed text-gray-500">Internal delivery record. Downloading this report does not send it to the client. Subscription dates remain governed by the signed COF.</p>
+        <p className="mt-3 text-xs leading-relaxed text-gray-500">Internal delivery record.</p>
       </header>
 
-      <section className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3" aria-label="Implementation period">
+      <section className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3" aria-label="Onboarding period">
         <div className="rounded-xl border border-gray-200 p-4"><p className="flex items-center gap-2 text-xs font-medium text-gray-500"><Banknote className="h-4 w-4" />Fee received / Day 1</p><p className="mt-2 text-base font-semibold text-gray-900">{formatDate(report.fee_received_on)}</p></div>
         <div className="rounded-xl border border-gray-200 p-4"><p className="flex items-center gap-2 text-xs font-medium text-gray-500"><CalendarDays className="h-4 w-4" />Onboarding period</p><p className="mt-2 text-base font-semibold text-gray-900">{scope.implementationDays} calendar days</p></div>
         <div className="rounded-xl border border-gray-200 p-4"><p className="flex items-center gap-2 text-xs font-medium text-gray-500"><CalendarDays className="h-4 w-4" />Period ended</p><p className="mt-2 text-base font-semibold text-gray-900">{formatDate(report.period_end)}</p></div>
@@ -45,7 +45,7 @@ export default function GoLiveReportDocument({ savedReport, backHref, simulation
       <section className="mb-8"><h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-gray-900"><ClipboardList className="h-5 w-5 text-gray-500" />Client inputs</h2><div className="overflow-x-auto rounded-xl border border-gray-200"><table className="w-full text-left text-sm">
         <thead className="border-b border-gray-200 bg-gray-50 text-xs text-gray-600"><tr><th className="px-4 py-3 font-semibold">Input</th><th className="px-4 py-3 font-semibold">Status</th><th className="px-4 py-3 font-semibold">Received</th><th className="px-4 py-3 font-semibold">Note</th></tr></thead>
         <tbody className="divide-y divide-gray-100">{report.dependencies.map((item) => <tr key={item.dependency_key}><th className="px-4 py-3 align-top font-medium text-gray-800">{item.label}</th><td className="px-4 py-3 align-top text-gray-600">{inputLabels[dependencyState(item, report.period_end, recordedOn)]}</td><td className="px-4 py-3 align-top text-gray-600">{item.received_on ? formatDate(item.received_on) : '—'}</td><td className="whitespace-pre-wrap px-4 py-3 align-top text-gray-600">{item.notes || '—'}</td></tr>)}</tbody>
-      </table></div><p className="mt-3 text-sm leading-relaxed text-gray-600">Inputs missing at the end of the period, or received after it, are completed under monthly Professional Support hours. This does not extend the onboarding period.</p></section>
+      </table></div><p className="mt-3 text-sm leading-relaxed text-gray-600">Inputs missing at the end of the period, or received after it, are completed under monthly Professional Support hours.</p></section>
 
       <section className="mb-8"><h2 className="mb-3 text-lg font-semibold text-gray-900">Outstanding work and follow-up</h2><p className="whitespace-pre-wrap text-sm leading-relaxed text-gray-700">{report.outstanding}</p></section>
 
@@ -55,7 +55,7 @@ export default function GoLiveReportDocument({ savedReport, backHref, simulation
 
       <footer className="border-t border-gray-200 pt-5 text-xs leading-relaxed text-gray-500">
         <p>Source: {report.source.fileName}{agreement ? ` · ${simulation ? 'Simulated signing' : 'Signed COF'}${agreement.signedOn ? ` ${formatDate(agreement.signedOn)}` : ''}${agreement.signerName ? ` · ${agreement.signerName}` : ` · confirmed ${formatDate(agreement.confirmedAt)}`}` : ''}</p>
-        <p className="mt-2">Report reference: {savedReport.id}. The signed scope and this report remain unchanged after saving.</p>
+        <p className="mt-2">Report reference: {savedReport.id}</p>
       </footer>
     </main>
   </div>

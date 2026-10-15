@@ -139,7 +139,7 @@ export async function addTrialNoteAction(
       author_name: authorName,
       content: text,
       is_personal: false,
-      deadline: dateOnly(deadline, 'Deadline'),
+      deadline: dateOnly(deadline, 'Due date'),
       mentioned_ids: mentionedIds,
       spoke_with: spokeWith?.trim() || null,
     })
@@ -169,7 +169,7 @@ export async function deleteTrialNoteAction(noteId: string, trialAccountId: stri
 
 export async function toggleTrialNoteDeadlineDoneAction(noteId: string, trialAccountId: string, done: boolean) {
   const { supabase, user } = await requireMutation()
-  requireSaved(await supabase.from('client_notes').update({ deadline_done: done }).eq('id', noteId).eq('trial_account_id', trialAccountId).eq('author_id', user.id).select('id').single(), 'update the note deadline')
+  requireSaved(await supabase.from('client_notes').update({ deadline_done: done }).eq('id', noteId).eq('trial_account_id', trialAccountId).eq('author_id', user.id).select('id').single(), 'update the note due date')
   revalidatePath(`/trial/${trialAccountId}`)
   revalidatePath('/planner')
 }

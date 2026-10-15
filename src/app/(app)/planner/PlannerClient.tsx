@@ -159,7 +159,7 @@ export default function PlannerClient({
         else if (n.clientId) await toggleNoteDeadlineDoneAction(n.id, n.clientId, !n.deadline_done)
       } catch (error) {
         setNoteDeadlines(prev => prev.map(x => x.id === n.id ? n : x))
-        setAddError(actionErrorMessage(error, 'Could not update the deadline.'))
+        setAddError(actionErrorMessage(error, 'Could not update the due date.'))
       }
     })
   }
@@ -191,9 +191,9 @@ export default function PlannerClient({
           className={`${inputCls} w-full`}
         /></label>
         <div className="tracker-task-fields grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-3 mb-3">
-          <label className="tracker-field"><span>Team</span><input value={team} onChange={(e) => setTeam(e.target.value)} placeholder="Team" list="planner-team-options" className={inputCls} /></label>
-          <label className="tracker-field"><span>Person</span><input value={person} onChange={(e) => setPerson(e.target.value)} placeholder="Person" list="planner-person-options" className={inputCls} /></label>
-          <label className="tracker-field"><span>Account</span><input value={account} onChange={(e) => setAccount(e.target.value)} placeholder="Account (any name)" list="planner-account-options" className={inputCls} /></label>
+          <label className="tracker-field"><span>Team</span><input value={team} onChange={(e) => setTeam(e.target.value)} list="planner-team-options" className={inputCls} /></label>
+          <label className="tracker-field"><span>Person</span><input value={person} onChange={(e) => setPerson(e.target.value)} list="planner-person-options" className={inputCls} /></label>
+          <label className="tracker-field"><span>Account</span><input value={account} onChange={(e) => setAccount(e.target.value)} placeholder="Client, trial or any name" list="planner-account-options" className={inputCls} /></label>
           <label className="tracker-field"><span>Priority</span><Select value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)} className={inputCls}>
             {PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
           </Select></label>
@@ -219,7 +219,7 @@ export default function PlannerClient({
           onClick={() => setSortMode('deadline')}
           className={`flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full border transition-colors ${sortMode === 'deadline' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300'}`}
         >
-          <CalendarClock className="w-3 h-3" /> Deadline
+          <CalendarClock className="w-3 h-3" /> Due date
         </button>
         <button
           onClick={() => setSortMode('priority')}
@@ -284,17 +284,14 @@ export default function PlannerClient({
     </div>
 
     {(latestUpdates.length > 0 || noteDeadlines.length > 0) && <div className="w-full 2xl:w-80 flex-shrink-0 space-y-6">
-      {/* Where things stand — latest note per client, no deadline required */}
+      {/* Latest note per account */}
       {latestUpdates.length > 0 && (
         <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
           <div className="px-4 py-2.5 border-b border-gray-100 flex items-start justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-semibold text-gray-800 flex items-center gap-1.5">
-                <NotesIcon aria-hidden="true" className="w-4 h-4 text-gray-400" />
-                Where things stand
-              </h3>
-              <p className="text-xs text-gray-400 mt-0.5">The latest note from each account.</p>
-            </div>
+            <h3 className="text-sm font-semibold text-gray-800 flex items-center gap-1.5">
+              <NotesIcon aria-hidden="true" className="w-4 h-4 text-gray-400" />
+              Latest notes
+            </h3>
             <button
               onClick={() => setTeamOnly((v) => !v)}
               title={teamOnly ? 'Showing team notes only' : 'Showing your personal notes too'}
@@ -328,7 +325,7 @@ export default function PlannerClient({
       {noteDeadlines.length > 0 && (
         <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
           <div className="px-4 py-2.5 border-b border-gray-100">
-            <h3 className="text-sm font-semibold text-gray-800 flex items-center gap-2"><CalendarClock aria-hidden="true" className="w-4 h-4 text-gray-400" />Deadlines from client notes</h3>
+            <h3 className="text-sm font-semibold text-gray-800 flex items-center gap-2"><CalendarClock aria-hidden="true" className="w-4 h-4 text-gray-400" />Due dates from notes</h3>
           </div>
           <div className="divide-y divide-gray-50">
             {noteDeadlines.map((n) => {
@@ -337,7 +334,7 @@ export default function PlannerClient({
                 <div key={n.id} className="flex items-start gap-3 px-4 py-3">
                   <button
                     onClick={() => toggleNoteDone(n)}
-                    aria-label={`${n.deadline_done ? 'Mark deadline open' : 'Mark deadline done'}: ${n.content}`}
+                    aria-label={`${n.deadline_done ? 'Mark not done' : 'Mark done'}: ${n.content}`}
                     aria-pressed={n.deadline_done}
                     className={`w-4 h-4 mt-0.5 rounded border flex-shrink-0 flex items-center justify-center transition-colors ${n.deadline_done ? 'bg-green-500 border-green-500' : 'border-gray-300 hover:border-gray-400'}`}
                   >
@@ -398,9 +395,9 @@ function TaskRow({
     return (
       <fieldset disabled={busy} className="px-4 py-3 bg-blue-50/50 min-w-0">
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3 mb-3">
-          <label className="tracker-field"><span>Team</span><input value={team} onChange={(e) => setTeam(e.target.value)} placeholder="Team" list="planner-team-options" className={inputCls} /></label>
-          <label className="tracker-field"><span>Person</span><input value={person} onChange={(e) => setPerson(e.target.value)} placeholder="Person" list="planner-person-options" className={inputCls} /></label>
-          <label className="tracker-field"><span>Account</span><input value={account} onChange={(e) => setAccount(e.target.value)} placeholder="Account (any name)" list="planner-account-options" className={inputCls} /></label>
+          <label className="tracker-field"><span>Team</span><input value={team} onChange={(e) => setTeam(e.target.value)} list="planner-team-options" className={inputCls} /></label>
+          <label className="tracker-field"><span>Person</span><input value={person} onChange={(e) => setPerson(e.target.value)} list="planner-person-options" className={inputCls} /></label>
+          <label className="tracker-field"><span>Account</span><input value={account} onChange={(e) => setAccount(e.target.value)} placeholder="Client, trial or any name" list="planner-account-options" className={inputCls} /></label>
           <label className="tracker-field"><span>Priority</span><Select value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)} className={inputCls}>
             {PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
           </Select></label>

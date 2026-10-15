@@ -20,7 +20,7 @@ function taskPayload(fields: TaskFields) {
     if (!['Low', 'Medium', 'High', 'Urgent'].includes(fields.priority)) throw new Error('Choose a valid priority.')
     payload.priority = fields.priority
   }
-  if (fields.deadline !== undefined) payload.deadline = dateOnly(fields.deadline, 'Deadline')
+  if (fields.deadline !== undefined) payload.deadline = dateOnly(fields.deadline, 'Due date')
   return payload
 }
 

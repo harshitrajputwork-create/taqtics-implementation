@@ -76,7 +76,6 @@ export default function DeviationLogSection({
         `Requested change: ${note.trim()}`,
         `Impact on timeline or effort: ${impact.trim() || 'Not assessed'}`,
         `Approval reference: ${approvalReference.trim() || 'Not recorded'}`,
-        'The agreed COF scope remains unchanged. Review any approval reference before scheduling this work.',
       ].join('\n\n')
       : note
     startTransition(async () => {
@@ -91,7 +90,7 @@ export default function DeviationLogSection({
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <h2 className="font-semibold text-gray-900 flex items-center gap-2">
           <DeviationIcon className="w-4 h-4 text-amber-500" />
-          Deviation Log
+          Deviation log
           {entries.length > 0 && (
             <span className="text-xs font-normal text-gray-400 bg-gray-100 rounded-full px-2 py-0.5">
               {entries.length}
@@ -159,15 +158,15 @@ export default function DeviationLogSection({
                     onChange={(e) => setClientVisible(e.target.checked)}
                     className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                   />
-                  Visible in Client Update
+                  Visible in client update
                 </label>
               </div>
             </div>
             {entryType === 'scope_request' && (
-              <p className="mb-3 text-sm text-amber-900">Saved as Pending review. Record any written approval reference below; the agreed COF scope stays unchanged.</p>
+              <p className="mb-3 text-sm text-amber-900">Saved as Pending review.</p>
             )}
             <label className="text-xs font-medium text-gray-600 mb-1.5 block">
-              {entryType === 'scope_request' ? 'Requested change *' : 'Describe the delay or blocker.'} Type @ to mention a teammate.
+              {entryType === 'scope_request' ? 'Requested change *' : 'Delay or blocker *'}
             </label>
             <MentionTextarea
               value={note}
@@ -177,7 +176,7 @@ export default function DeviationLogSection({
               onMentionedIdsChange={setMentionedIds}
               rows={3}
               autoFocus
-              placeholder={entryType === 'scope_request' ? 'e.g. Two additional audit templates beyond the signed COF scope.' : 'e.g. Client SPOC unavailable for D11 sign-off. Rescheduled to 15 Sep. Reason: internal audit week.'}
+              placeholder={entryType === 'scope_request' ? 'e.g. Two more audit templates than the signed COF. Type @ to mention a teammate.' : 'e.g. Client SPOC unavailable for D11 sign-off, moved to 15 Sep. Type @ to mention a teammate.'}
               className="w-full text-sm border border-gray-300 rounded-lg px-3 py-2.5 text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-amber-400 resize-none"
             />
             {entryType === 'scope_request' && (
@@ -205,7 +204,6 @@ export default function DeviationLogSection({
                     placeholder="Amendment reference, email link or approval date."
                     className="w-full resize-y rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-amber-400"
                   />
-                  <p className="mt-1 text-xs text-gray-600">An approval reference is a note for review. It does not mark this request as approved.</p>
                 </div>
               </div>
             )}

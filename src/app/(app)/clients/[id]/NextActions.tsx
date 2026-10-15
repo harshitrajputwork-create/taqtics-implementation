@@ -26,7 +26,7 @@ export function NextStepBanner({ clientId, actions, progress, onPlanTab }: { cli
   if (!next) {
     return (
       <section aria-label="Next step" className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4">
-        <p className="flex items-center gap-2 text-sm font-medium text-emerald-800"><CircleCheck className="h-5 w-5" aria-hidden="true" />All caught up. Nothing needs action on this client.</p>
+        <p className="flex items-center gap-2 text-sm font-medium text-emerald-800"><CircleCheck className="h-5 w-5" aria-hidden="true" />Nothing to do on this client.</p>
         {progress && <PeriodMeter progress={progress} />}
       </section>
     )
@@ -43,7 +43,7 @@ export function NextStepBanner({ clientId, actions, progress, onPlanTab }: { cli
       </div>
       {progress && <PeriodMeter progress={progress} />}
       <Link href={to(next.href)} className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold text-white transition-colors ${next.urgent ? 'bg-amber-600 hover:bg-amber-700' : 'bg-blue-600 hover:bg-blue-700'}`}>
-        {next.key === 'next' || next.key === 'overdue' ? 'Open plan' : 'Do it now'}<ArrowRight className="h-4 w-4" aria-hidden="true" />
+        {next.key === 'next' || next.key === 'overdue' ? 'Open plan' : 'Open'}<ArrowRight className="h-4 w-4" aria-hidden="true" />
       </Link>
     </section>
   )

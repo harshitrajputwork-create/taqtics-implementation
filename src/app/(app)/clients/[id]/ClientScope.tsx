@@ -31,7 +31,7 @@ export default function ClientScope({ record, canEdit = false, fileStored = fals
           <div className="flex flex-wrap items-center gap-2">
             <h2 id="cof-scope-heading" className="text-base font-semibold text-gray-900">Agreed COF scope</h2>
             <span className={`rounded-md px-2 py-1 text-xs font-medium ${agreement ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}`}>
-              {agreement ? 'Signing internally confirmed' : 'Signing not recorded'}
+              {agreement ? 'Signed copy confirmed' : 'Signing not recorded'}
             </span>
           </div>
           <p className="mt-1 break-words text-sm text-gray-500">
@@ -42,7 +42,7 @@ export default function ClientScope({ record, canEdit = false, fileStored = fals
       <div className="mt-4 flex flex-wrap gap-2" aria-label="Included modules">
         {included.filter(item => item.group === 'modules').map(item => <span key={item.id} className="rounded-md bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">{item.label}</span>)}
       </div>
-      <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Agreed implementation limits">
+      <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Agreed onboarding limits">
         {summary.map(([label, value]) => (
           <div key={label} className="min-w-0 rounded-lg border border-gray-100 bg-gray-50 p-3">
             <dt className="text-xs text-gray-500">{label}</dt>
@@ -53,7 +53,7 @@ export default function ClientScope({ record, canEdit = false, fileStored = fals
       {agreement && (
         <div className="mt-4 space-y-1 text-sm text-gray-600">
           <p className="break-words">{agreement.signerName && agreement.signedOn ? <>Client signatory: {agreement.signerName} · Signed {formatDate(agreement.signedOn)}</> : <>Signed COF: {source.fileName}</>}</p>
-          <p className="text-xs text-gray-500">Confirmed as the client-signed copy on {formatDate(agreement.confirmedAt)}. Refer to the signed COF for the agreement.</p>
+          <p className="text-xs text-gray-500">Confirmed as the signed copy on {formatDate(agreement.confirmedAt)}.</p>
           {source.kind === 'upload' && source.sha256 && <div className="pt-2"><SignedCofFile clientId={record.client_id} fileName={source.fileName} isPdf={signedCofExtension(source) === 'pdf'} stored={fileStored} canEdit={canEdit} /></div>}
           {signedDocumentUrl && (
             <a href={signedDocumentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 rounded text-sm font-medium text-blue-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600">
@@ -63,9 +63,8 @@ export default function ClientScope({ record, canEdit = false, fileStored = fals
         </div>
       )}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2">
-        <p className="max-w-2xl text-sm text-gray-700">This saved scope is fixed. Editing the plan does not change the agreed rows or quantities.</p>
         <a href="#deviation-log" className="inline-flex min-h-11 items-center rounded text-sm font-medium text-blue-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600">
-          {canEdit ? 'Record an extra request' : 'View scope requests'}
+          {canEdit ? 'Log an extra request' : 'View scope requests'}
         </a>
       </div>
 
@@ -114,7 +113,6 @@ export default function ClientScope({ record, canEdit = false, fileStored = fals
             <p className="break-words">{source.fileName} · {source.annexure}</p>
             <p className="mt-1 text-gray-500">{source.kind === 'proposal' ? 'Imported from Proposal' : 'Uploaded COF'} · Saved {formatDate(record.imported_at)}</p>
             {source.proposalId && <p className="mt-1 break-words text-gray-500">Proposal reference: {source.proposalId}</p>}
-            <p className="mt-2 text-xs text-gray-500">The reviewed scope and document excerpt are retained.</p>
             <details className="mt-3">
               <summary className="w-fit cursor-pointer text-xs font-medium text-gray-600">View source excerpt and document fingerprint</summary>
               <p className="mt-3 break-all font-mono text-xs text-gray-500">SHA-256: {source.sha256}</p>

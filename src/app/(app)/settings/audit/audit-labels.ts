@@ -19,7 +19,7 @@ export const AUDIT_AREAS = [
 const FIELD_LABELS: Record<string, string> = {
   owner_id: 'owner', kickoff_date: 'kickoff', ideated_day_range: 'days', step_name: 'name', real_date_completed: 'completed on',
   is_handed_over: 'handed over', status_override: 'status override', kam_name: 'account manager', fee_received_on: 'fee received on',
-  deadline_done: 'deadline done', is_personal: 'personal', account_url: 'account URL', tz_offset: 'timezone',
+  deadline: 'due date', deadline_done: 'due date done', is_personal: 'personal', account_url: 'account URL', tz_offset: 'timezone',
 }
 
 export function fieldLabel(key: string): string {

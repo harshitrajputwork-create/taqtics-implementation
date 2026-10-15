@@ -8,7 +8,7 @@ import { OverviewIcon, PlannerIcon, TrialIcon, UseCasesIcon, SettingsIcon } from
 import type { Profile } from '@/lib/types'
 import { getInitials } from '@/lib/utils'
 
-const titles: Record<string, string> = { dashboard: 'Overview', clients: 'Clients', trial: 'Free trials', planner: 'Planner', library: 'Use-case library', settings: 'Settings', changelog: 'What’s new' }
+const titles: Record<string, string> = { dashboard: 'Overview', clients: 'Clients', trial: 'Free trials', planner: 'Planner', library: 'Use case library', settings: 'Settings', changelog: 'What’s new' }
 export default function WorkspaceHeader({ user, clients }: { user: Profile; clients: { id: string; name: string }[] }) {
   const pathname = usePathname()
   const router = useRouter()
@@ -22,11 +22,11 @@ export default function WorkspaceHeader({ user, clients }: { user: Profile; clie
   const trigger = useRef<HTMLButtonElement>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
   const destinations = [
-    { name: 'Implementation overview', href: '/dashboard', icon: OverviewIcon },
+    { name: 'Overview', href: '/dashboard', icon: OverviewIcon },
     { name: 'Free trials', href: '/trial', icon: TrialIcon },
-    { name: 'Planner & activity', href: '/planner', icon: PlannerIcon },
+    { name: 'Planner', href: '/planner', icon: PlannerIcon },
     ...(user.role !== 'visitor' ? [{ name: 'New client', href: '/clients/new', icon: CirclePlus }] : []),
-    ...(user.role === 'admin' ? [{ name: 'Use-case library', href: '/library', icon: UseCasesIcon }, { name: 'Settings', href: '/settings', icon: SettingsIcon }] : []),
+    ...(user.role === 'admin' ? [{ name: 'Use case library', href: '/library', icon: UseCasesIcon }, { name: 'Settings', href: '/settings', icon: SettingsIcon }] : []),
   ]
   const matches = clients.filter(c => c.name.toLowerCase().includes(query.trim().toLowerCase()))
   const pages = destinations.filter(p => p.name.toLowerCase().includes(query.trim().toLowerCase()))

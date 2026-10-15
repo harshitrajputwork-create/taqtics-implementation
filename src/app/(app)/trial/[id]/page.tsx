@@ -31,7 +31,7 @@ export default async function TrialDetailPage({ params }: { params: Promise<{ id
       <ScrollToHashHighlight />
       <Link href="/trial" className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 mb-5 w-fit">
         <ArrowLeft aria-hidden="true" className="w-4 h-4" />
-        Free Trial
+        Free trials
       </Link>
 
       <TrialDetailClient

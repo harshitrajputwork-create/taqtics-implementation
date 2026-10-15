@@ -13,10 +13,10 @@ export async function GET(request: Request) {
     if (!error) {
       return NextResponse.redirect(`${origin}${next}`)
     }
-    // The enforce_taqtics_domain() trigger (migration 018) rejects sign-up
-    // for non-@taqtics.co accounts by raising a Postgres exception — that
-    // message ends up here. It's our own text, safe to show directly.
-    return NextResponse.redirect(`${origin}/login?error=${encodeURIComponent(error.message)}`)
+    // The enforce_taqtics_domain() trigger (migration 018) rejects non-@taqtics.co sign-ups.
+    // Only a fixed code goes in the URL; the login page maps it to its own text.
+    const reason = /restricted to Taqtics/i.test(error.message) ? 'domain' : 'auth_failed'
+    return NextResponse.redirect(`${origin}/login?error=${reason}`)
   }
 
   return NextResponse.redirect(`${origin}/login?error=auth_failed`)

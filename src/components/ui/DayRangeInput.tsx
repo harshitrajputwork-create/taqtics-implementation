@@ -100,7 +100,7 @@ export default function DayRangeInput({ value, onChange, total, id, className = 
         <div ref={panel} id={dialogId} role="dialog" aria-label={ariaLabel ?? 'Choose days'} className="ui-menu ui-calendar ui-day-range" style={position.style}
           onKeyDown={onKey} onClick={event => event.stopPropagation()}
           onBlur={event => { const next = event.relatedTarget as Node | null; if (next && !panel.current?.contains(next) && next !== trigger.current) setOpen(false) }}>
-          <p className="ui-calendar-title" aria-live="polite">{start === null ? 'Choose the first day' : `Day ${start} – choose the last day`}</p>
+          <p className="ui-calendar-title" aria-live="polite">{start === null ? 'Choose the first day' : `From day ${start}. Choose the last day.`}</p>
           <p className="ui-day-range-hint">Onboarding days 1–{total}. Day 1 is the fee receipt date.</p>
           <div ref={grid} role="group" aria-label="Onboarding days" className="ui-day-range-grid">
             {Array.from({ length: total }, (_, i) => i + 1).map(day => {
@@ -113,7 +113,7 @@ export default function DayRangeInput({ value, onChange, total, id, className = 
           </div>
           <div className="ui-calendar-foot">
             {start !== null
-              ? <button type="button" onClick={() => commit(start, start)}>Just Day {start}</button>
+              ? <button type="button" onClick={() => commit(start, start)}>Only day {start}</button>
               : <button type="button" onClick={() => commit(1, total)}>Whole period</button>}
             <button type="button" onClick={close}>Cancel</button>
           </div>

@@ -12,13 +12,13 @@ export default async function GoLiveReportPage({ params }: { params: Promise<{ i
   const { supabase, user } = await getSessionUser()
   if (!user) redirect('/login')
   const { data: profile, error: profileError } = await supabase.from('profiles').select('role').eq('id', user.id).maybeSingle()
-  if (profileError) throw new Error('Could not check access to this report. Please try again.')
+  if (profileError) throw new Error('Could not check access to this report. Try again.')
   if (!profile || !['admin', 'member'].includes(profile.role)) notFound()
   const [clientResult, reportResult] = await Promise.all([
     supabase.from('clients').select('name').eq('id', id).maybeSingle(),
     supabase.from('go_live_reports').select('*').eq('client_id', id).maybeSingle(),
   ])
-  if (clientResult.error || reportResult.error) throw new Error('Could not load the Go-Live Report. Please try again.')
+  if (clientResult.error || reportResult.error) throw new Error('Could not load the Go-Live Report. Try again.')
   if (!clientResult.data) notFound()
   const savedReport = reportResult.data as GoLiveReport | null
 

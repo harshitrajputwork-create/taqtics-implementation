@@ -75,7 +75,7 @@ export function parseCofConditions(excerpt: string): CofConditions {
 }
 
 export function validateCofConditions(value: unknown): CofConditions {
-  const invalid = () => new Error('COF workflow conditions are invalid. Upload the signed COF again.')
+  const invalid = () => new Error('The COF terms are invalid. Upload the signed COF again.')
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalid()
   const data = value as Record<string, unknown>
   if (data.version !== 1 || typeof data.feeBeforeKickoff !== 'boolean' || typeof data.startOnFeeReceipt !== 'boolean' || typeof data.goLiveReportRequired !== 'boolean' || !['professional_support_no_extension', 'review_required'].includes(String(data.lateSubmissionPolicy))) throw invalid()
@@ -99,19 +99,19 @@ export function validateCofConditions(value: unknown): CofConditions {
 }
 
 export function cofConditionWarnings(conditions?: CofConditions): string[] {
-  if (!conditions) return ['The COF workflow conditions have not been captured. Upload the complete signed scope sheet before creating the client.']
+  if (!conditions) return ['The COF terms were not read. Upload the complete signed scope sheet.']
   const warnings: string[] = []
   if (!conditions.feeBeforeKickoff || !conditions.startOnFeeReceipt) warnings.push('Review the signed COF start condition: the fee receipt rule is missing or differs from the supported scope sheet.')
   if (conditions.dependencies.length !== DEPENDENCIES.length) warnings.push('Review the client dependencies clause in the signed COF; the required inputs could not be confirmed.')
   if (conditions.lateSubmissionPolicy !== 'professional_support_no_extension') warnings.push('Review the signed COF late submission clause; the support hours and fixed period rule could not be confirmed.')
   if (conditions.exclusions.length !== EXCLUSIONS.length) warnings.push('Review the exclusions in the signed COF; the excluded work could not be confirmed.')
   if (!conditions.goLiveReportRequired) warnings.push('Review the Go-Live Report clause in the signed COF; the reporting requirement could not be confirmed.')
-  if (!recognized(conditions.clauses.changeControl, 'changeControl')) warnings.push('Review the signed COF change control terms; additional or modified conditions need review before this workflow can be used.')
+  if (!recognized(conditions.clauses.changeControl, 'changeControl')) warnings.push('Review the signed COF change control terms; they include extra or changed conditions.')
   return warnings
 }
 
 export function assertCofConditionsReady(conditions?: CofConditions): void {
   if (conditions) validateCofConditions(conditions)
   const warnings = cofConditionWarnings(conditions)
-  if (warnings.length) throw new Error(`${warnings.join(' ')} Creation is blocked until the signed terms are supported; do not replace them with default conditions.`)
+  if (warnings.length) throw new Error(`${warnings.join(' ')} Creation is blocked until these terms are supported.`)
 }

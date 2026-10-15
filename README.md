@@ -27,7 +27,7 @@ The module selectors use the eight products from Taqtics Proposal. The catalog m
 
 Create the client only after the client signs the COF. Upload that PDF or Word file (up to 4 MB in production; 8 MB in local development), and review its configuration scope sheet. The upload is the signed copy: a team member ticks one confirmation that it is the version the client signed, and the app records who confirmed it and when. This is an internal check; the app does not read signatures.
 
-Production uploads and Proposal imports share a 4 MB file limit to leave room for multipart fields within Vercel's 4.5 MB request limit. The browser, extraction API and final client-creation action enforce the same limit. The document parser and isolated local walkthrough retain their 8 MB limit. Larger signed files are not supported in production; direct storage uploads are not implemented.
+Production uploads and Proposal imports share a 4 MB file limit to leave room for multipart fields within Vercel's 4.5 MB request limit. The browser, extraction API and final client-creation action enforce the same limit. The document parser and isolated local walkthrough retain their 8 MB limit. Larger signed files can't be uploaded in production.
 
 The importer reads the scope sheet (**Platform Configuration & Onboarding Scope**), whatever its annexure number:
 
@@ -48,7 +48,7 @@ Apply all migrations in filename order; `20261015120000_simplify_scope_sheet.sql
 
 ### Import directly from Proposal
 
-Set `NEXT_PUBLIC_PROPOSAL_APP_URL` to the Proposal app address. In Proposal, deploy the accompanying handoff changes and set `IMPLEMENTATION_APP_ORIGINS` to the exact HTTPS origin of this Implementation app. Proposal must approve that origin before it will transfer a document.
+Set `NEXT_PUBLIC_PROPOSAL_APP_URL` to the Proposal app address. The Proposal app must allow this app's origin: set its `IMPLEMENTATION_APP_ORIGINS` to the exact HTTPS origin of this Implementation app. Proposal transfers documents only to origins on that list.
 
 Choose **Import from Proposal**, open the client's quote, choose **Generate COF**, complete the configuration scope and select **Import COF to Implementation**. The generated PDF returns for scope preview. It cannot create a client: upload the client-signed version after signing, which replaces the preview scope. There is no signature-completion webhook in this connection. Existing Proposal downloads are not an archive; signed files can be uploaded directly. Saved quotes do not contain previously entered COF scope fields.
 
@@ -64,7 +64,7 @@ Admins delete a client from the bin icon beside its name. The first step lists w
 
 The process follows the scope sheet's "How Onboarding Works" section:
 
-1. **Fee receipt starts the clock.** The client is created with kickoff pending. The owner or an admin records the date the onboarding fee was received and its payment reference. Day 1 is that date, and the onboarding period sets a fixed end date. Tasks cannot start before it. This is an internal finance check, not a payment integration.
+1. **Fee receipt starts the clock.** The client is created with kickoff pending. The owner or an admin records the date the onboarding fee was received and its payment reference. Day 1 is that date, and the onboarding period sets a fixed end date. Tasks cannot start before it. This is an internal finance record. No payment system is connected.
 2. **Client inputs are a checklist.** Tick off the client SPOC, source material, user details, trainer nominations and device access as they arrive, with a received date and a note. They never block tasks. Anything missing at the end of the period, or received after it, is flagged for monthly Professional Support and does not extend the period.
 3. **The plan follows the scope.** Each in-scope row keeps its task; those tasks can be renamed or rescheduled but not deleted. Extra internal tasks can be added. Rows not in scope cannot be added to the plan: extra work goes through a Change Request (CRF) or Professional Services and is logged in the deviation log.
 4. **Go-Live Report.** Once every task is done, or the period has ended, record a result for each in-scope row (Configured, Partly configured or Not configured, with a note for any gap), a summary and any outstanding work. The saved report is fixed and can be downloaded as a PDF. Handover requires it. The app does not send it to the client or change subscription dates.
@@ -78,7 +78,7 @@ $env:LOCAL_COF_SANDBOX = 'true'
 npx next dev --turbopack --hostname 127.0.0.1 --port 3100
 ```
 
-Open `http://127.0.0.1:3100/sandbox/cof`. Upload the COF, review the extracted scope and simulate signing. The sandbox then saves fee receipts, client inputs, task progress and a final report in `.local-demo/cof-workflow`, using the same migrations, database functions and access rules as the team workspace. It never connects to hosted Supabase. Signing and payment are explicitly simulated; the source document remains unsigned and unchanged. A past simulated signing/receipt date lets the walkthrough demonstrate the fixed cutoff and late submissions. The sandbox is unavailable in production and rejects non-loopback requests. `/sandbox/cof` skips workspace sign-in only when `NODE_ENV` is `development`, `LOCAL_COF_SANDBOX=true` and the request host is loopback; every other page still requires sign-in.
+Open `http://127.0.0.1:3100/sandbox/cof`. Upload the COF, review the extracted scope and simulate signing. The sandbox then saves fee receipts, client inputs, task progress and a final report in `.local-demo/cof-workflow`, using the same migrations, database functions and access rules as the team workspace. It never connects to hosted Supabase. Signing and payment are simulated, and the source document is left unchanged. A past simulated signing/receipt date lets the walkthrough demonstrate the fixed cutoff and late submissions. The sandbox is unavailable in production and rejects non-loopback requests. `/sandbox/cof` skips workspace sign-in only when `NODE_ENV` is `development`, `LOCAL_COF_SANDBOX=true` and the request host is loopback; every other page still requires sign-in.
 
 Run `node tests/local-cof-sandbox-regressions.cjs` for the local sandbox guard checks. Set `LOCAL_COF_TEST_PDF` to an absolute sample COF path to include the real PDF extraction-to-report checks.
 

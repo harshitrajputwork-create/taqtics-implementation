@@ -1,5 +1,4 @@
-// Shared account-size tiers — used by clients' "Ticket size" and trial
-// accounts' "Size of account" so both look and mean the same thing.
+// Ticket size tiers, shared by clients and trial accounts.
 export const TICKET_SIZES = ['Small', 'Medium', 'Large', 'Enterprise']
 
 export const TICKET_SIZE_COLOR: Record<string, string> = {

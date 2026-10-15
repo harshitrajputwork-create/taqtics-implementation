@@ -95,7 +95,7 @@ export default function TrialDashboardClient({ initialTrials, configOptions, isV
         </div>
         <div>
           <p className="page-eyebrow">Account pipeline</p><h1 className="text-2xl font-semibold text-gray-900">Free trials</h1>
-          <p className="text-gray-500 text-sm">Track accounts before implementation · {counts.Active ?? 0} active</p>
+          <p className="text-gray-500 text-sm">Track accounts before implementation</p>
         </div>
       </div>
 
@@ -104,18 +104,18 @@ export default function TrialDashboardClient({ initialTrials, configOptions, isV
         <fieldset disabled={isPending} className="bg-white border border-gray-200 rounded-xl p-4 mb-6 min-w-0">
           <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3 flex items-center gap-2"><TrialIcon aria-hidden="true" className="w-4 h-4" />Add a trial</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3 mb-3">
-            <label className="tracker-field"><span>Account name</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Account name" className={inputCls} /></label>
-            <label className="tracker-field"><span>Trial URL</span><input value={trialUrl} onChange={(e) => setTrialUrl(e.target.value)} placeholder="Trial URL" className={inputCls} /></label>
+            <label className="tracker-field"><span>Account name</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Acme Retail" className={inputCls} /></label>
+            <label className="tracker-field"><span>Trial URL</span><input value={trialUrl} onChange={(e) => setTrialUrl(e.target.value)} placeholder="https://acme.taqtics.co/" className={inputCls} /></label>
             <label className="tracker-field"><span>Sales SPOC</span><Select value={salesSpoc} onChange={(e) => setSalesSpoc(e.target.value)} className={inputCls}>
-              <option value="">Sales SPOC</option>
+              <option value="">Select…</option>
               {spocOptions.map((o) => <option key={o.id} value={o.label}>{o.label}</option>)}
             </Select></label>
             <label className="tracker-field"><span>Country</span><Select value={country} onChange={(e) => setCountry(e.target.value)} className={inputCls}>
-              <option value="">Country</option>
+              <option value="">Select…</option>
               {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
             </Select></label>
-            <label className="tracker-field"><span>Account size</span><Select value={companySize} onChange={(e) => setCompanySize(e.target.value)} className={inputCls}>
-              <option value="">Size of account</option>
+            <label className="tracker-field"><span>Ticket size</span><Select value={companySize} onChange={(e) => setCompanySize(e.target.value)} className={inputCls}>
+              <option value="">Select…</option>
               {TICKET_SIZES.map((s) => <option key={s} value={s}>{s}</option>)}
             </Select></label>
           </div>
@@ -156,7 +156,7 @@ export default function TrialDashboardClient({ initialTrials, configOptions, isV
         <span className="w-px h-5 bg-gray-200 mx-1" />
         {countryOpts.length > 0 && <MultiFilter label="Country" options={countryOpts} selected={countryF} onChange={setCountryF} accentColor="purple" />}
         {spocOpts.length > 0 && <MultiFilter label="Sales SPOC" options={spocOpts} selected={spocF} onChange={setSpocF} accentColor="purple" />}
-        {sizeOpts.length > 0 && <MultiFilter label="Size" options={sizeOpts} selected={sizeF} onChange={setSizeF} accentColor="purple" />}
+        {sizeOpts.length > 0 && <MultiFilter label="Ticket size" options={sizeOpts} selected={sizeF} onChange={setSizeF} accentColor="purple" />}
         {!!anyFilter && (
           <button
             onClick={() => { setCountryF([]); setSpocF([]); setSizeF([]) }}
@@ -170,7 +170,7 @@ export default function TrialDashboardClient({ initialTrials, configOptions, isV
       {/* Table */}
       <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
         {filtered.length === 0 ? (
-          <div className="py-16 text-center text-gray-400 text-sm"><TrialIcon aria-hidden="true" className="w-8 h-8 mx-auto mb-3 text-purple-400" />{search || anyFilter ? 'No trial accounts match these filters.' : trials.length ? 'No accounts in this status. Select another status to view them.' : 'No trial accounts yet. Add an account to start tracking a trial.'}</div>
+          <div className="py-16 text-center text-gray-400 text-sm"><TrialIcon aria-hidden="true" className="w-8 h-8 mx-auto mb-3 text-purple-400" />{search || anyFilter ? 'No trial accounts match these filters.' : trials.length ? 'No accounts in this status.' : 'No trial accounts yet. Add an account to start tracking a trial.'}</div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">
@@ -179,7 +179,7 @@ export default function TrialDashboardClient({ initialTrials, configOptions, isV
                   <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-6 py-3">Account</th>
                   <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Country</th>
                   <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Sales SPOC</th>
-                  <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Size</th>
+                  <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Ticket size</th>
                   <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">In trial</th>
                   <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Status</th>
                   <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Subdomain</th>

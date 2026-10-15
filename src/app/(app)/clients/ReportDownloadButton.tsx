@@ -36,7 +36,7 @@ export default function ReportDownloadButton({ clientName, report }: { clientNam
     try {
       const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')])
       const element = document.getElementById('report-content')
-      if (!element) throw new Error('The report is not ready. Please reload and try again.')
+      if (!element) throw new Error('The report is not ready. Reload and try again.')
       await document.fonts.ready
 
       const blocks: ReportBlock[] = []
@@ -84,7 +84,7 @@ export default function ReportDownloadButton({ clientName, report }: { clientNam
         slice.width = canvas.width
         slice.height = bottom - top
         const context = slice.getContext('2d')
-        if (!context) throw new Error('Your browser could not prepare the PDF. Please try again.')
+        if (!context) throw new Error('Your browser could not prepare the PDF. Try again.')
         context.drawImage(canvas, 0, top, canvas.width, slice.height, 0, 0, canvas.width, slice.height)
         if (page > 0) pdf.addPage()
         pdf.addImage(slice.toDataURL('image/png'), 'PNG', margin, margin, contentWidth, slice.height * contentWidth / canvas.width, undefined, 'FAST')
@@ -92,7 +92,7 @@ export default function ReportDownloadButton({ clientName, report }: { clientNam
       const safeName = clientName.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'client'
       pdf.save(`${safeName}-${report}.pdf`)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not generate the PDF. Please try again.')
+      setError(cause instanceof Error ? cause.message : 'Could not generate the PDF. Try again.')
     } finally {
       setLoading(false)
     }

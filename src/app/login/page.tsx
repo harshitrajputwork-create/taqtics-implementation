@@ -23,9 +23,10 @@ function LoginForm() {
   const supabase = createClient()
   const searchParams = useSearchParams()
   const error = searchParams.get('error')
-  const errorMessage = error === 'auth_failed'
-    ? 'Sign-in failed — please try again.'
-    : error
+  // Fixed text only: the query string is user-controlled.
+  const errorMessage = !error ? null
+    : error === 'domain' ? 'Sign in with your @taqtics.co Google account.'
+    : 'Sign-in failed. Try again.'
 
   async function signInWithGoogle() {
     if (loading) return
@@ -53,7 +54,7 @@ function LoginForm() {
           </div>
           <h1 className="text-2xl font-semibold text-gray-900">Implementation Tracker</h1>
           <p className="text-gray-500 mt-1.5 text-sm">
-            Taqtics internal tool · Sign in to continue
+            Sign in with your @taqtics.co Google account.
           </p>
         </div>
 
@@ -90,9 +91,6 @@ function LoginForm() {
           {loading ? 'Redirecting to Google…' : 'Continue with Google'}
         </button>
 
-        <p className="text-center text-xs text-gray-400 mt-6">
-          Access is restricted to Taqtics team members
-        </p>
       </div>
     </div>
   )

@@ -62,7 +62,7 @@ export default function QuickCapture({ clients, trials, teamSuggestions, personS
         setTask('')
         inputRef.current?.focus()
       } catch (error) {
-        setError(actionErrorMessage(error, 'Could not save the note. Try again.'))
+        setError(actionErrorMessage(error, 'Could not save the task. Try again.'))
       }
     })
   }
@@ -75,14 +75,14 @@ export default function QuickCapture({ clients, trials, teamSuggestions, personS
             <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center flex-shrink-0">
               <NotesIcon aria-hidden="true" className="w-4 h-4 text-white" />
             </div>
-            <h1 className="text-base font-semibold text-gray-900">Quick Note</h1>
+            <h1 className="text-base font-semibold text-gray-900">Quick task</h1>
           </div>
           {isPopup ? (
-            <button onClick={() => window.close()} aria-label="Close quick note" title="Close" className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg">
+            <button onClick={() => window.close()} aria-label="Close quick task" title="Close" className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg">
               <X className="w-4 h-4" />
             </button>
           ) : (
-            <Link href="/planner" className="inline-flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-700 font-medium"><PlannerIcon aria-hidden="true" className="w-3.5 h-3.5" />Open Planner<ArrowRight aria-hidden="true" className="w-3.5 h-3.5" /></Link>
+            <Link href="/planner" className="inline-flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-700 font-medium"><PlannerIcon aria-hidden="true" className="w-3.5 h-3.5" />Open planner<ArrowRight aria-hidden="true" className="w-3.5 h-3.5" /></Link>
           )}
         </div>
 
@@ -93,7 +93,7 @@ export default function QuickCapture({ clients, trials, teamSuggestions, personS
             value={task}
             onChange={(e) => setTask(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') save() }}
-            placeholder="What's on your mind?"
+            placeholder="What needs to happen?"
             className={`${inputCls} text-base py-2.5`}
           />
 
@@ -102,7 +102,7 @@ export default function QuickCapture({ clients, trials, teamSuggestions, personS
             className="flex items-center gap-1 text-xs text-gray-400 hover:text-gray-600 mt-2.5"
           >
             {showDetails ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-            {showDetails ? 'Hide details' : 'Team, account, priority, deadline…'}
+            {showDetails ? 'Hide details' : 'Add details'}
           </button>
 
           {showDetails && (
@@ -115,7 +115,7 @@ export default function QuickCapture({ clients, trials, teamSuggestions, personS
                 <input aria-label="Team" value={team} onChange={(e) => setTeam(e.target.value)} placeholder="Team" list="qc-team" className={inputCls} />
                 <input aria-label="Person" value={person} onChange={(e) => setPerson(e.target.value)} placeholder="Person" list="qc-person" className={inputCls} />
               </div>
-              <input aria-label="Account" value={account} onChange={(e) => setAccount(e.target.value)} placeholder="Account (any name)" list="qc-account" className={inputCls} />
+              <input aria-label="Account" value={account} onChange={(e) => setAccount(e.target.value)} placeholder="Account: client, trial or any name" list="qc-account" className={inputCls} />
               <div className="flex gap-1.5 flex-wrap">
                 {PRIORITIES.map((p) => (
                   <button
@@ -151,12 +151,12 @@ export default function QuickCapture({ clients, trials, teamSuggestions, personS
           {error && (
             <div role="alert" className="flex items-start gap-1.5 mt-2.5 px-3 py-2 bg-red-50 border border-red-200 rounded-lg">
               <RiskIcon aria-hidden="true" className="w-3.5 h-3.5 text-red-500 flex-shrink-0 mt-0.5" />
-              <p className="text-xs text-red-700">Could not save: {error}</p>
+              <p className="text-xs text-red-700">{error}</p>
             </div>
           )}
         </fieldset>
 
-        <p className="text-xs text-gray-400 text-center mt-3">Press Enter to save · goes straight to your Planner</p>
+        <p className="text-xs text-gray-400 text-center mt-3">Press Enter to save. Tasks go to your planner.</p>
       </div>
     </div>
   )
