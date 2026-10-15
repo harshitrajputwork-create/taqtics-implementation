@@ -23,7 +23,7 @@ Vercel is connected to the private GitHub repository with the application at the
 
 ## Database
 
-The first 26 migrations, through `20261012140000_harden_auth_notifications_trials.sql`, have been applied to the Mumbai project in filename order. `20261015120000_simplify_scope_sheet.sql` (the simplified scope sheet and guided onboarding) must be applied before COF clients are created with this version. All 21 public tables have row-level security. The seeded catalog matches the Singapore project: 229 use cases, 10 step templates and 37 configuration options. The Singapore project held no client, trial or note data, so none was copied. Its [hosted verification](tests/hosted-verification-2026-10-12.md) describes the earlier Singapore setup.
+All 27 migrations, through `20261015120000_simplify_scope_sheet.sql` (the simplified scope sheet and guided onboarding), have been applied to the Mumbai project in filename order. A test client, DEMO Mock Retail, was created on 12 October in the earlier scope format; it can be deleted. All 21 public tables have row-level security. The seeded catalog matches the Singapore project: 229 use cases, 10 step templates and 37 configuration options. The Singapore project held no client, trial or note data, so none was copied. Its [hosted verification](tests/hosted-verification-2026-10-12.md) describes the earlier Singapore setup.
 
 The Mumbai project must have an admin invitation for `ritik.sharma@taqtics.co` before the first Google sign-in, so the new profile receives the `admin` role.
 
