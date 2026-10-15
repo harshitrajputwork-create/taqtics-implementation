@@ -13,6 +13,7 @@ import type { ConfigOption, Profile } from '@/lib/types'
 import { dayRange as parsePlanDayRange } from '@/lib/validation'
 import ClientDetailsFields, { type ClientDetails } from './ClientDetailsFields'
 import { scopeLocationCount } from '@/lib/ticket-size'
+import { canonicalCountry } from '@/lib/countries'
 import CofImportPanel, { type CofImportOrigin } from './CofImportPanel'
 import CofScopeEditor from './CofScopeEditor'
 import CofPlanReview from './CofPlanReview'
@@ -20,6 +21,11 @@ import SubmitButton from './SubmitButton'
 import SignedCofConfirmation from './SignedCofConfirmation'
 
 export const ClientCreatePending = createContext(false)
+
+// A COF or trial may say "UAE"; the selector lists "United Arab Emirates".
+function listedCountry(value: string) {
+  return canonicalCountry(value) ?? value
+}
 
 function locationsQuantity(scope: CofScope) {
   return scope.items.find((item) => item.included && /^locations?$/i.test(item.label.trim()))?.quantity.trim() ?? ''
@@ -56,7 +62,7 @@ export default function ClientCreateForm({ userId, isAdmin, members, configOptio
   const [signedConfirmed, setSignedConfirmed] = useState(false)
   const [importBusy, setImportBusy] = useState(false)
   const [validationError, setValidationError] = useState('')
-  const [details, setDetails] = useState<ClientDetails>({ name: prefill?.name ?? '', country: prefill?.country ?? '', salesSpoc: prefill?.salesSpoc ?? '', companySize: prefill?.companySize ?? '', modules: prefill?.modules ?? [], accountUrl: '' })
+  const [details, setDetails] = useState<ClientDetails>({ name: prefill?.name ?? '', country: listedCountry(prefill?.country ?? ''), salesSpoc: prefill?.salesSpoc ?? '', companySize: prefill?.companySize ?? '', modules: prefill?.modules ?? [], accountUrl: '' })
   const headingRef = useRef<HTMLHeadingElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
   const errorRef = useRef<HTMLParagraphElement>(null)
@@ -82,7 +88,7 @@ export default function ClientCreateForm({ userId, isAdmin, members, configOptio
     const nextScope: CofScope = { ...result.scope, client: {
       ...result.scope.client,
       name: result.scope.client.name || prefill?.name || '',
-      country: result.scope.client.country || prefill?.country || '',
+      country: listedCountry(result.scope.client.country || prefill?.country || ''),
       salesSpoc: result.scope.client.salesSpoc || prefill?.salesSpoc || '',
     } }
     setImported(result)

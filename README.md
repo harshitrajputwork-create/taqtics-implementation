@@ -42,7 +42,7 @@ The importer reads the scope sheet (**Platform Configuration & Onboarding Scope*
 
 Check each row against the signed document and correct anything read wrongly. The plan has one task per in-scope row, plus kickoff, client inputs, training, validation, go-live, the Go-Live Report and handover, spread across the onboarding period. Only the current scope sheet format is supported. Phased roll-out COFs import as one onboarding period; the Phase column is not tracked yet. Scanned/image-only and password-protected PDFs require an original text export or an unlocked searchable copy.
 
-Two client fields are filled in automatically, never picked by hand. **Ticket size** follows the Locations quantity in the signed scope: 20 or fewer is Small, 21–100 Medium, 101–200 Large and 201 or more Enterprise. Clients without a signed scope use the number in Company size. **Timezone vs IST** follows the country, using current daylight-saving rules; countries spanning several zones show a range, and unrecognised entries (such as "Global") show none.
+Two client fields are filled in automatically, never picked by hand. **Ticket size** follows the Locations quantity in the signed scope: 20 or fewer is Small, 21–100 Medium, 101–200 Large and 201 or more Enterprise. Clients without a signed scope use the number in Company size. **Country** is chosen from the built-in A–Z list of all countries. **Timezone vs IST** follows the country, using current daylight-saving rules; countries spanning several zones show a range, and unrecognised entries (such as "Global") show none.
 
 The agreed scope becomes a fixed record; task edits do not change it. Extra requests are recorded separately in the deviation log. Logging a request does not approve it or change the agreed quantities.
 

@@ -1,5 +1,6 @@
 'use client'
 
+import { COUNTRIES } from '@/lib/countries'
 import Select from '@/components/ui/Select'
 import DateInput from '@/components/ui/DateInput'
 import { actionErrorMessage } from '@/lib/action-error'
@@ -138,8 +139,7 @@ export default function TrialDetailClient({
   const [newColumnName, setNewColumnName] = useState('')
 
   const spocOptions    = configOptions.filter((o) => o.config_key === 'sales_spoc')
-  const countryOptions = configOptions.filter((o) => o.config_key === 'country')
-  const moduleOptions  = configOptions.filter((o) => o.config_key === 'module')
+    const moduleOptions  = configOptions.filter((o) => o.config_key === 'module')
   const moduleLabels = [...new Set([...moduleOptions.map((option) => option.label), ...modules])]
   const days = daysSince(trial.trial_start_date)
   const suggestedPassword = defaultDemoPassword(trial.trial_url)
@@ -349,8 +349,8 @@ export default function TrialDetailClient({
                 <label htmlFor="trial-country" className="text-xs text-gray-400 block mb-1">Country</label>
                 <Select id="trial-country" value={country} onChange={(e) => setCountry(e.target.value)} className={`${inputCls} w-full`}>
                   <option value="">Select country</option>
-                  {country && !countryOptions.some((option) => option.label === country) && <option value={country}>{country}</option>}
-                  {countryOptions.map((o) => <option key={o.id} value={o.label}>{o.label}</option>)}
+                  {country && !COUNTRIES.includes(country) && <option value={country}>{country}</option>}
+                  {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
                 </Select>
               </div>
               <div>

@@ -43,7 +43,7 @@ export async function reorderTemplateStepsAction(ids: string[]) {
 
 export async function addConfigOptionAction(configKey: string, label: string) {
   const { supabase } = await requireMutation('admin')
-  if (!['sales_spoc', 'country', 'module', 'kam'].includes(configKey)) throw new Error('Choose a valid option group.')
+  if (!['sales_spoc', 'module', 'kam'].includes(configKey)) throw new Error('Choose a valid option group.')
   const { data: rows, error } = await supabase.from('config_options').select('sort_order').eq('config_key', configKey).order('sort_order', { ascending: false }).limit(1)
   if (error) throw new Error('Could not load the options. Refresh and try again.')
   requireSaved(await supabase.from('config_options').insert({ config_key: configKey, label: requiredText(label, 'Option label', 200), sort_order: (rows?.[0]?.sort_order ?? 0) + 1 }).select('id').single(), 'add the option')

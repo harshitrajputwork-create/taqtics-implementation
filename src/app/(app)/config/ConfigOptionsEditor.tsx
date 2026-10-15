@@ -3,7 +3,7 @@
 import { actionErrorMessage } from '@/lib/action-error'
 
 import { useState, useTransition, useEffect } from 'react'
-import { SquarePen, Save, X, Plus, Trash2, Globe2, Blocks, UserRoundCheck, type LucideIcon } from 'lucide-react'
+import { SquarePen, Save, X, Plus, Trash2, Blocks, UserRoundCheck, type LucideIcon } from 'lucide-react'
 import { ContactsIcon } from '@/components/icons'
 import {
   addConfigOptionAction,
@@ -14,14 +14,12 @@ import type { ConfigOption } from '@/lib/types'
 
 const SECTION_LABELS: Record<string, string> = {
   sales_spoc: 'Sales SPOC',
-  country: 'Country',
   module: 'Modules',
   kam: 'KAM',
 }
 
 const SECTION_ICONS: Record<string, LucideIcon> = {
   sales_spoc: ContactsIcon,
-  country: Globe2,
   module: Blocks,
   kam: UserRoundCheck,
 }

@@ -2,7 +2,7 @@
 
 import { Children, Fragment, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, ChevronDown } from 'lucide-react'
+import { Check, ChevronDown, Search } from 'lucide-react'
 import { popoverHost, useFormReset, usePopoverPosition } from './popover'
 
 type Item = { value: string; label: ReactNode; text: string; disabled: boolean; group?: string }
@@ -19,6 +19,8 @@ export interface SelectProps {
   required?: boolean
   className?: string
   title?: string
+  /** Adds a search box to the menu; on by default for lists longer than 12. */
+  searchable?: boolean
   children: ReactNode
   'aria-label'?: string
   'aria-labelledby'?: string
@@ -53,8 +55,14 @@ function collect(children: ReactNode, group: string | undefined, items: Item[]) 
  * value/defaultValue, onChange(event.target.value), name and required props,
  * and submits through a hidden field so forms and server actions are unchanged.
  */
-export default function Select({ id, name, value, defaultValue, onChange, disabled, required, className = '', title, children, ...aria }: SelectProps) {
+export default function Select({ id, name, value, defaultValue, onChange, disabled, required, className = '', title, searchable, children, ...aria }: SelectProps) {
   const items = collect(children, undefined, [])
+  const withSearch = searchable ?? items.length > 12
+  const [query, setQuery] = useState('')
+  const search = useRef<HTMLInputElement>(null)
+  const needle = query.trim().toLowerCase()
+  const shown = items.map((item, index) => ({ item, index })).filter(({ item }) => !needle || item.text.toLowerCase().includes(needle))
+  const navigable = shown.filter(({ item }) => !item.disabled).map(({ index }) => index)
   const [inner, setInner] = useState(defaultValue ?? items.find(item => !item.disabled)?.value ?? '')
   const current = value !== undefined ? value : inner
   const selectedIndex = Math.max(0, items.findIndex(item => item.value === current))
@@ -85,10 +93,18 @@ export default function Select({ id, name, value, defaultValue, onChange, disabl
     if (open && placed) document.getElementById(optionId(active))?.scrollIntoView({ block: 'nearest' })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, active, placed])
+  useLayoutEffect(() => {
+    if (open && placed && withSearch) search.current?.focus({ preventScroll: true })
+  }, [open, placed, withSearch])
+
+  function close() {
+    setOpen(false)
+    if (list.current?.contains(document.activeElement)) trigger.current?.focus()
+  }
 
   function choose(index: number) {
     const item = items[index]
-    setOpen(false)
+    close()
     if (!item || item.disabled) return
     if (item.value !== current) {
       if (value === undefined) setInner(item.value)
@@ -96,20 +112,37 @@ export default function Select({ id, name, value, defaultValue, onChange, disabl
     }
   }
 
+  // Moves through the enabled options currently shown, clamped at both ends.
   function step(from: number, by: number) {
-    let index = from
-    for (let i = 0; i < items.length; i++) {
-      const next = Math.min(items.length - 1, Math.max(0, index + by))
-      if (next === index) break
-      index = next
-      if (!items[index].disabled) return index
-    }
-    return items[from]?.disabled ? selectedIndex : from
+    if (!navigable.length) return from
+    let position = navigable.indexOf(from)
+    if (position < 0) position = by > 0 ? -1 : navigable.length
+    return navigable[Math.min(navigable.length - 1, Math.max(0, position + by))]
   }
 
-  function show(index = selectedIndex) {
+  function show(index = selectedIndex, initialQuery = '') {
+    setQuery(initialQuery)
     setActive(index)
     setOpen(true)
+  }
+
+  function filter(next: string) {
+    setQuery(next)
+    const lower = next.trim().toLowerCase()
+    const first = items.findIndex(item => !item.disabled && (!lower || item.text.toLowerCase().includes(lower)))
+    const starts = items.findIndex(item => !item.disabled && lower && item.text.toLowerCase().startsWith(lower))
+    setActive(starts >= 0 ? starts : first >= 0 ? first : selectedIndex)
+  }
+
+  function onSearchKey(event: KeyboardEvent<HTMLInputElement>) {
+    const moves: Record<string, () => number> = {
+      ArrowDown: () => step(active, 1), ArrowUp: () => step(active, -1),
+      PageDown: () => step(active, 10), PageUp: () => step(active, -10),
+    }
+    if (moves[event.key]) { event.preventDefault(); setActive(moves[event.key]()) }
+    else if (event.key === 'Enter') { event.preventDefault(); if (navigable.includes(active)) choose(active) }
+    else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close() }
+    else if (event.key === 'Tab') { event.preventDefault(); close() }
   }
 
   function typeahead(key: string) {
@@ -125,7 +158,11 @@ export default function Select({ id, name, value, defaultValue, onChange, disabl
 
   function onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
     const { key } = event
-    if (key.length === 1 && key !== ' ' && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); typeahead(key); return }
+    if (key.length === 1 && key !== ' ' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault()
+      if (withSearch) { show(selectedIndex, key); filter(key) } else typeahead(key)
+      return
+    }
     if (!open) {
       if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(key)) { event.preventDefault(); show() }
       else if (key === 'Home') { event.preventDefault(); show(step(-1, 1)) }
@@ -159,9 +196,17 @@ export default function Select({ id, name, value, defaultValue, onChange, disabl
       {(name || required) && <input ref={proxy} tabIndex={-1} aria-hidden="true" className="ui-proxy-input" name={name} required={required} disabled={disabled}
         value={selected?.value ?? ''} onChange={() => {}} onFocus={() => trigger.current?.focus()} />}
       {open && createPortal(
-        <div ref={list} id={listId} role="listbox" aria-label={aria['aria-label']} aria-labelledby={aria['aria-label'] ? undefined : aria['aria-labelledby'] ?? id}
-          className="ui-menu" style={position.style} onMouseDown={event => event.preventDefault()} onClick={event => event.stopPropagation()}>
-          {items.map((item, index) => {
+        <div ref={list} className="ui-menu" style={position.style} onClick={event => event.stopPropagation()}
+          onMouseDown={event => { if (event.target !== search.current) event.preventDefault() }}>
+          {withSearch && <label className="ui-menu-search">
+            <Search aria-hidden="true" />
+            <input ref={search} value={query} onChange={event => filter(event.target.value)} onKeyDown={onSearchKey}
+              role="combobox" aria-expanded="true" aria-controls={listId} aria-autocomplete="list" aria-activedescendant={navigable.includes(active) ? optionId(active) : undefined}
+              aria-label="Search options" placeholder="Search…" autoComplete="off" spellCheck={false} />
+          </label>}
+          <div id={listId} role="listbox" aria-label={aria['aria-label']} aria-labelledby={aria['aria-label'] ? undefined : aria['aria-labelledby'] ?? id}>
+          {shown.length === 0 && <p className="ui-menu-empty">No matches</p>}
+          {shown.map(({ item, index }) => {
             const heading = item.group !== lastGroup && item.group ? <div role="presentation" className="ui-menu-group">{item.group}</div> : null
             lastGroup = item.group
             return <Fragment key={`${item.value}-${index}`}>{heading}
@@ -173,6 +218,7 @@ export default function Select({ id, name, value, defaultValue, onChange, disabl
               </div>
             </Fragment>
           })}
+          </div>
         </div>, popoverHost(trigger.current))}
     </span>
   )

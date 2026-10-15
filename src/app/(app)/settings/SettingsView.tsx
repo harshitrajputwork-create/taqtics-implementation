@@ -63,7 +63,7 @@ export default function SettingsView({
             <div className="mb-5">
               <h2 className="text-base font-semibold text-gray-900 flex items-center gap-2"><ListChecks className="w-4 h-4 text-gray-500" aria-hidden="true" />Dropdown options</h2>
               <p className="text-sm text-gray-500 mt-1">
-                Values available in the Sales SPOC, Country, KAM, and Modules selectors when creating or editing a client.
+                Values available in the Sales SPOC, KAM and Modules selectors when creating or editing a client. Countries use the built-in list of all countries.
               </p>
             </div>
             {optionsMigrationMissing && (

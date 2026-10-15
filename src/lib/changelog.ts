@@ -12,7 +12,8 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Ticket size is set from the number of locations: 20 or fewer is Small, 21–100 Medium, 101–200 Large and 201 or more Enterprise (formerly XL).',
       'The time difference from IST is filled in from the client\'s country.',
       'Weekly offs have been removed from client details.',
-      'New dropdowns and date pickers across the workspace.',
+      'New dropdowns and date pickers across the workspace; long lists such as Country can be searched.',
+      'Country lists every country A to Z instead of a short editable list.',
     ],
   },
   {

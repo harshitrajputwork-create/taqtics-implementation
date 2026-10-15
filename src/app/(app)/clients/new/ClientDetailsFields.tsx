@@ -1,5 +1,6 @@
 'use client'
 
+import { COUNTRIES } from '@/lib/countries'
 import KickoffDateInput from './KickoffDateInput'
 import { ExternalLink, CalendarDays, Globe2 } from 'lucide-react'
 import { ClientIcon } from '@/components/icons'
@@ -32,8 +33,7 @@ export default function ClientDetailsFields({ details, onDetailsChange, onModule
 }) {
   const prefill = details
   const spocOptions = configOptions.filter((o) => o.config_key === 'sales_spoc')
-  const countryOptions = configOptions.filter((o) => o.config_key === 'country')
-  const moduleOptions = configOptions.filter((o) => o.config_key === 'module')
+    const moduleOptions = configOptions.filter((o) => o.config_key === 'module')
   const moduleLabels = [...new Set([...moduleOptions.map((o) => o.label), ...details.modules])]
   const inputCls = 'w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm bg-white'
   const labelCls = 'block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5'
@@ -116,8 +116,8 @@ export default function ClientDetailsFields({ details, onDetailsChange, onModule
                 <label htmlFor="client-country" className={labelCls}>Country</label>
                 <Select id="client-country" name="country" value={details.country} onChange={(e) => onDetailsChange({ country: e.target.value })} className={inputCls}>
                   <option value="">— none —</option>
-                  {prefill?.country && !countryOptions.some((o) => o.label === prefill.country) && <option value={prefill.country}>{prefill.country}</option>}
-                  {countryOptions.map((o) => <option key={o.id} value={o.label}>{o.label}</option>)}
+                  {prefill?.country && !COUNTRIES.includes(prefill.country) && <option value={prefill.country}>{prefill.country}</option>}
+                  {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
                 </Select>
               </div>
             </div>

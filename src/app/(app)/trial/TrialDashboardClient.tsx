@@ -1,5 +1,6 @@
 'use client'
 
+import { COUNTRIES } from '@/lib/countries'
 import Select from '@/components/ui/Select'
 import { actionErrorMessage } from '@/lib/action-error'
 
@@ -51,8 +52,7 @@ export default function TrialDashboardClient({ initialTrials, configOptions, isV
   const [sizeF, setSizeF]       = useState<string[]>([])
 
   const spocOptions    = configOptions.filter((o) => o.config_key === 'sales_spoc')
-  const countryOptions = configOptions.filter((o) => o.config_key === 'country')
-
+  
   const countryOpts = unique(trials.map((t) => t.country))
   const spocOpts     = unique(trials.map((t) => t.sales_spoc))
   const sizeOpts      = unique(trials.map((t) => t.company_size))
@@ -112,7 +112,7 @@ export default function TrialDashboardClient({ initialTrials, configOptions, isV
             </Select></label>
             <label className="tracker-field"><span>Country</span><Select value={country} onChange={(e) => setCountry(e.target.value)} className={inputCls}>
               <option value="">Country</option>
-              {countryOptions.map((o) => <option key={o.id} value={o.label}>{o.label}</option>)}
+              {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
             </Select></label>
             <label className="tracker-field"><span>Account size</span><Select value={companySize} onChange={(e) => setCompanySize(e.target.value)} className={inputCls}>
               <option value="">Size of account</option>

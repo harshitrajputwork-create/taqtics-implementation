@@ -1,5 +1,6 @@
 'use client'
 
+import { COUNTRIES } from '@/lib/countries'
 import { useState, useTransition, useEffect, useRef, useId, isValidElement, cloneElement } from 'react'
 import { useClientMutation } from './useClientMutation'
 import { SquarePen, Save, X, ExternalLink, Trash2, Loader2, Globe2 } from 'lucide-react'
@@ -84,8 +85,7 @@ export default function ClientMetaEditor({ client, members, configOptions, canEd
   }
 
   const spocOptions    = configOptions.filter((o) => o.config_key === 'sales_spoc')
-  const countryOptions = configOptions.filter((o) => o.config_key === 'country')
-  const moduleOptions  = configOptions.filter((o) => o.config_key === 'module')
+    const moduleOptions  = configOptions.filter((o) => o.config_key === 'module')
   const moduleLabels = [...new Set([...moduleOptions.map((o) => o.label), ...(client.modules ?? [])])]
   const locations = signedScope ? scopeLocations : locationCount(size)
   const ticketSize = ticketSizeFor(locations)
@@ -197,8 +197,8 @@ export default function ClientMetaEditor({ client, members, configOptions, canEd
                 <Field label="Country">
                   <Select value={country} onChange={(e) => setCountry(e.target.value)} className={inputCls}>
                     <option value="">— none —</option>
-                    {country && !countryOptions.some((o) => o.label === country) && <option value={country}>{country}</option>}
-                    {countryOptions.map((o) => <option key={o.id} value={o.label}>{o.label}</option>)}
+                    {country && !COUNTRIES.includes(country) && <option value={country}>{country}</option>}
+                    {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
                   </Select>
                 </Field>
               </div>
