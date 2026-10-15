@@ -1,5 +1,7 @@
 'use client'
 
+import Select from '@/components/ui/Select'
+import DateInput from '@/components/ui/DateInput'
 import { actionErrorMessage } from '@/lib/action-error'
 
 import { useState, useTransition, useEffect } from 'react'
@@ -337,27 +339,27 @@ export default function TrialDetailClient({
               </div>
               <div>
                 <label htmlFor="trial-sales-spoc" className="text-xs text-gray-400 block mb-1">Sales SPOC</label>
-                <select id="trial-sales-spoc" value={salesSpoc} onChange={(e) => setSalesSpoc(e.target.value)} className={`${inputCls} w-full`}>
+                <Select id="trial-sales-spoc" value={salesSpoc} onChange={(e) => setSalesSpoc(e.target.value)} className={`${inputCls} w-full`}>
                   <option value="">Select Sales SPOC</option>
                   {salesSpoc && !spocOptions.some((option) => option.label === salesSpoc) && <option value={salesSpoc}>{salesSpoc}</option>}
                   {spocOptions.map((o) => <option key={o.id} value={o.label}>{o.label}</option>)}
-                </select>
+                </Select>
               </div>
               <div>
                 <label htmlFor="trial-country" className="text-xs text-gray-400 block mb-1">Country</label>
-                <select id="trial-country" value={country} onChange={(e) => setCountry(e.target.value)} className={`${inputCls} w-full`}>
+                <Select id="trial-country" value={country} onChange={(e) => setCountry(e.target.value)} className={`${inputCls} w-full`}>
                   <option value="">Select country</option>
                   {country && !countryOptions.some((option) => option.label === country) && <option value={country}>{country}</option>}
                   {countryOptions.map((o) => <option key={o.id} value={o.label}>{o.label}</option>)}
-                </select>
+                </Select>
               </div>
               <div>
                 <label className="text-xs text-gray-400 block mb-1">Trial start</label>
-                <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className={`${inputCls} w-full`} />
+                <DateInput value={startDate} onChange={(e) => setStartDate(e.target.value)} className={`${inputCls} w-full`} />
               </div>
               <div>
                 <label className="text-xs text-gray-400 block mb-1">Target end (flexible)</label>
-                <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className={`${inputCls} w-full`} />
+                <DateInput value={endDate} onChange={(e) => setEndDate(e.target.value)} className={`${inputCls} w-full`} />
               </div>
             </div>
             <div>
@@ -723,7 +725,7 @@ export default function TrialDetailClient({
           />
           {showDeadline ? (
             <div className="flex items-center gap-2">
-              <input type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} className="text-xs border border-gray-200 rounded-md px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-purple-500" />
+              <DateInput value={deadline} onChange={(e) => setDeadline(e.target.value)} className="text-xs border border-gray-200 rounded-md px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-purple-500" />
               <button onClick={() => { setShowDeadline(false); setDeadline('') }} aria-label="Remove note deadline" className="text-gray-300 hover:text-gray-500"><X aria-hidden="true" className="w-3.5 h-3.5" /></button>
             </div>
           ) : (

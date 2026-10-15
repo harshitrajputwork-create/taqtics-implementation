@@ -12,6 +12,7 @@ import type { CofImportResult, CofPlanStep, CofScope } from '@/lib/cof-types'
 import type { ConfigOption, Profile } from '@/lib/types'
 import { dayRange as parsePlanDayRange } from '@/lib/validation'
 import ClientDetailsFields, { type ClientDetails } from './ClientDetailsFields'
+import { scopeLocationCount } from '@/lib/ticket-size'
 import CofImportPanel, { type CofImportOrigin } from './CofImportPanel'
 import CofScopeEditor from './CofScopeEditor'
 import CofPlanReview from './CofPlanReview'
@@ -173,7 +174,7 @@ export default function ClientCreateForm({ userId, isAdmin, members, configOptio
             <input type="hidden" name="cof_plan" value={JSON.stringify(plan)} />
             <input type="hidden" name="cof_reviewed" value={reviewed ? 'true' : 'false'} />
             {imported && <SignedCofConfirmation key={imported.source.sha256} origin={origin} confirmed={signedConfirmed} onConfirm={(value) => { setSignedConfirmed(value); setReviewed(false) }} onReplace={() => goTo(1)} />}
-            <ClientDetailsFields cofBased details={details} onDetailsChange={changeDetails} userId={userId} isAdmin={isAdmin} members={members} configOptions={configOptions} />
+            <ClientDetailsFields cofBased locations={scope ? scopeLocationCount(scope) : null} details={details} onDetailsChange={changeDetails} userId={userId} isAdmin={isAdmin} members={members} configOptions={configOptions} />
             <CofPlanReview steps={plan} edited={planEdited} onChange={(steps) => { setPlan(steps.map((step, index) => ({ ...step, step_order: index + 1 }))); setPlanEdited(true); setReviewed(false) }} onRegenerate={() => { if (scope && window.confirm('Replace your step edits with a fresh plan from the reviewed scope?')) { setPlan(buildScopePlan(scope)); setPlanEdited(false); setReviewed(false) } }} />
             <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 space-y-3">
               {warnings.length > 0 && <details><summary className="cursor-pointer text-sm font-medium text-amber-800">{warnings.length} scope {warnings.length === 1 ? 'item needs' : 'items need'} confirmation</summary><ul className="mt-2 list-disc pl-5 space-y-1 text-sm text-gray-600">{warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></details>}

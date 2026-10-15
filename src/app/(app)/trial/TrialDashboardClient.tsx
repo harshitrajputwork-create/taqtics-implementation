@@ -1,5 +1,6 @@
 'use client'
 
+import Select from '@/components/ui/Select'
 import { actionErrorMessage } from '@/lib/action-error'
 
 import { useState, useTransition, useMemo } from 'react'
@@ -105,18 +106,18 @@ export default function TrialDashboardClient({ initialTrials, configOptions, isV
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3 mb-3">
             <label className="tracker-field"><span>Account name</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Account name" className={inputCls} /></label>
             <label className="tracker-field"><span>Trial URL</span><input value={trialUrl} onChange={(e) => setTrialUrl(e.target.value)} placeholder="Trial URL" className={inputCls} /></label>
-            <label className="tracker-field"><span>Sales SPOC</span><select value={salesSpoc} onChange={(e) => setSalesSpoc(e.target.value)} className={inputCls}>
+            <label className="tracker-field"><span>Sales SPOC</span><Select value={salesSpoc} onChange={(e) => setSalesSpoc(e.target.value)} className={inputCls}>
               <option value="">Sales SPOC</option>
               {spocOptions.map((o) => <option key={o.id} value={o.label}>{o.label}</option>)}
-            </select></label>
-            <label className="tracker-field"><span>Country</span><select value={country} onChange={(e) => setCountry(e.target.value)} className={inputCls}>
+            </Select></label>
+            <label className="tracker-field"><span>Country</span><Select value={country} onChange={(e) => setCountry(e.target.value)} className={inputCls}>
               <option value="">Country</option>
               {countryOptions.map((o) => <option key={o.id} value={o.label}>{o.label}</option>)}
-            </select></label>
-            <label className="tracker-field"><span>Account size</span><select value={companySize} onChange={(e) => setCompanySize(e.target.value)} className={inputCls}>
+            </Select></label>
+            <label className="tracker-field"><span>Account size</span><Select value={companySize} onChange={(e) => setCompanySize(e.target.value)} className={inputCls}>
               <option value="">Size of account</option>
               {TICKET_SIZES.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select></label>
+            </Select></label>
           </div>
           <p className="text-[11px] text-gray-400 mb-2">Set the start date on the account page when the trial begins.</p>
           <div className="flex justify-end">

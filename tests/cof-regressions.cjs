@@ -281,7 +281,8 @@ async function main() {
       cof_warnings:JSON.stringify(['A forged warning']),
     })) data.set(key,value)
     data.set('cof_file',file)
-    data.append('weekly_offs','Saturday'); data.append('weekly_offs','Sunday')
+    // Browser-supplied values for derived fields must be ignored.
+    data.set('ticket_size','Small'); data.set('tz_offset','Same as IST'); data.append('weekly_offs','Saturday')
     return data
   }
   await test('creation reparses actual file bytes and sends reviewed fields with server provenance to the COF RPC', async () => {
@@ -300,7 +301,9 @@ async function main() {
     assert(!fields.cof_scope.source.excerpt.includes('Forged'))
     assert(!fields.cof_scope.warnings.includes('A forged warning'))
     assert.deepEqual(fields.modules,['Tasks & Checklists','Issue Tracking'])
-    assert.equal(fields.weekly_offs,'Saturday, Sunday')
+    assert.equal(fields.ticket_size,'Medium', 'ticket size follows the 25 locations in scope')
+    assert.equal(fields.tz_offset,'2h 30m behind IST', 'timezone follows the country')
+    assert.equal(fields.weekly_offs,undefined)
     assert.equal(fields.kickoff_date,null)
     assert.equal(fields.cof_scope.scope.conditions.startOnFeeReceipt,true)
     assert.deepEqual(fields.scoped_steps,validation.validateScopePlan(JSON.parse(data.get('cof_plan'))))

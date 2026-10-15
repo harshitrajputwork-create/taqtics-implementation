@@ -1,3 +1,4 @@
+import Select from '@/components/ui/Select'
 import { getSessionUser } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
@@ -134,14 +135,14 @@ export default async function LibraryPage() {
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-600 mb-1">Industry tag</label>
-                <select
+                <Select
                   name="industry_tag"
                   aria-label="Industry"
                   className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
                   <option value="">All industries</option>
                   {INDUSTRIES.map((ind) => <option key={ind} value={ind}>{ind}</option>)}
-                </select>
+                </Select>
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-600 mb-1">Link (optional)</label>

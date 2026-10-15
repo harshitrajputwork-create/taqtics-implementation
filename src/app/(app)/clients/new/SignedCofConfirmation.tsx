@@ -1,5 +1,6 @@
 'use client'
 
+import DateInput from '@/components/ui/DateInput'
 import { FileSignature } from 'lucide-react'
 import type { CofImportOrigin } from './CofImportPanel'
 
@@ -26,7 +27,7 @@ export default function SignedCofConfirmation({ origin, confirmed, onConfirm, on
         <>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block"><span className="mb-1.5 block text-sm font-medium text-gray-700">Client signatory *</span><input name="cof_signer_name" required maxLength={200} autoComplete="off" className={fieldClass} /></label>
-            <label className="block"><span className="mb-1.5 block text-sm font-medium text-gray-700">Signed on *</span><input type="date" name="cof_signed_on" required max={new Date().toISOString().slice(0, 10)} className={fieldClass} /></label>
+            <label className="block"><span className="mb-1.5 block text-sm font-medium text-gray-700">Signed on *</span><DateInput name="cof_signed_on" required max={new Date().toISOString().slice(0, 10)} className={fieldClass} /></label>
             <label className="block sm:col-span-2"><span className="mb-1.5 block text-sm font-medium text-gray-700">Signed COF link *</span><input type="url" name="cof_signed_document_url" required maxLength={2048} placeholder="https://" className={fieldClass} /><span className="mt-1.5 block text-xs text-gray-500">Use the retained copy in your document or signing system. Keep its access restricted to the team.</span></label>
           </div>
           <label className="flex cursor-pointer items-start gap-3 text-sm text-gray-800"><input type="checkbox" checked={confirmed} onChange={(event) => onConfirm(event.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 text-blue-600 focus:ring-blue-500" /><span>I checked that the uploaded COF is signed by the client and the linked copy is the same document.</span></label>

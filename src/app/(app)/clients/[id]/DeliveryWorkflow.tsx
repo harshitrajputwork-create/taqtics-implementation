@@ -1,5 +1,7 @@
 'use client'
 
+import Select from '@/components/ui/Select'
+import DateInput from '@/components/ui/DateInput'
 import { useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { Banknote, CheckCircle2, ClipboardList, FileCheck2, FileText, Loader2, LockKeyhole, Save, ShieldCheck } from 'lucide-react'
@@ -85,7 +87,7 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
         <p className="mt-3 text-sm text-gray-600">Work starts on the day the onboarding fee is received. Record it to start the plan.</p>
         {canEdit && delivery && <form className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2" onSubmit={(event) => submit(event, recordFee, 'Fee receipt recorded. The onboarding period has started.')}>
           <fieldset disabled={!editable || isPending} className="contents">
-            <label className="block"><span className={label}>Fee received on</span><input type="date" name="fee_received_on" required max={today} className={input} /></label>
+            <label className="block"><span className={label}>Fee received on</span><DateInput name="fee_received_on" required max={today} className={input} /></label>
             <label className="block"><span className={label}>Payment reference</span><input name="fee_reference" required maxLength={1000} placeholder="Receipt number or finance confirmation" className={input} /></label>
             <label className="flex items-start gap-2.5 text-sm text-gray-700 sm:col-span-2"><input type="checkbox" name="fee_confirmed" value="true" required className="mt-1 h-4 w-4 shrink-0 accent-blue-600" /><span>{simulation ? 'Simulate fee receipt for this local demo.' : 'I checked that the onboarding fee in the COF has been received.'}</span></label>
             <div className="sm:col-span-2"><button className={button} type="submit">{isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}Record fee receipt</button></div>
@@ -105,7 +107,7 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
               <input type="hidden" name="input_key" value={item.dependency_key} />
               <div><p className="text-sm font-medium text-gray-800">{item.label}</p><span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-xs ${state.className}`}>{state.text}</span></div>
               <fieldset disabled={!editable || isPending} className="contents">
-                <label className="block"><span className={label}>Received on</span><input type="date" name="received_on" max={today} defaultValue={item.received_on ?? ''} className={input} /></label>
+                <label className="block"><span className={label}>Received on</span><DateInput name="received_on" max={today} defaultValue={item.received_on ?? ''} className={input} /></label>
                 <label className="block"><span className={label}>Notes</span><input name="notes" maxLength={4000} defaultValue={item.notes ?? ''} placeholder="What was shared or is missing" className={input} /></label>
                 {canEdit && <button type="submit" className={button} aria-label={`Save ${item.label}`}>{isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}Save</button>}
               </fieldset>
@@ -133,7 +135,7 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
               <tbody className="divide-y divide-gray-100">{deliveries.map((item, index) => <tr key={item.key} className="align-top">
                 <th scope="row" className="py-2 pr-3 font-medium text-gray-800">{item.label}</th>
                 <td className="py-2 pr-3 text-gray-600">{item.agreed}</td>
-                <td className="py-2 pr-3"><select required aria-label={`${item.label}: result`} value={item.status} onChange={(event) => updateDelivery(index, { status: event.target.value as DeliveryStatus })} className={input}><option value="">Choose</option>{DELIVERY_STATUSES.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}</select></td>
+                <td className="py-2 pr-3"><Select required aria-label={`${item.label}: result`} value={item.status} onChange={(event) => updateDelivery(index, { status: event.target.value as DeliveryStatus })} className={input}><option value="">Choose</option>{DELIVERY_STATUSES.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}</Select></td>
                 <td className="py-2 pr-3"><input aria-label={`${item.label}: delivered`} maxLength={200} value={item.delivered} onChange={(event) => updateDelivery(index, { delivered: event.target.value })} className={input} placeholder="e.g. 20" /></td>
                 <td className="py-2"><input aria-label={`${item.label}: note`} maxLength={2000} value={item.notes} required={Boolean(item.status) && item.status !== 'configured'} onChange={(event) => updateDelivery(index, { notes: event.target.value })} className={input} placeholder={item.status && item.status !== 'configured' ? 'What is outstanding' : 'Optional'} /></td>
               </tr>)}</tbody>

@@ -1,5 +1,6 @@
 'use client'
 
+import DateInput from '@/components/ui/DateInput'
 import { useEffect, useId, useRef, useState, useTransition } from 'react'
 import { format } from 'date-fns'
 import { updateStepAction } from '@/app/(app)/clients/[id]/actions'
@@ -43,7 +44,7 @@ export default function QuickMarkDone({ clientId, stepId, stepName }: { clientId
           <button type="button" disabled={isPending} aria-label="Close completion date" onClick={() => dialog.current?.close()} className="p-2 -m-2 text-slate-500"><X className="w-4 h-4" /></button>
         </div>
         <label htmlFor={`${id}-date`} className="block text-sm text-slate-700 mb-2">Completion date</label>
-        <input id={`${id}-date`} type="date" required value={date} max={format(new Date(), 'yyyy-MM-dd')} disabled={isPending} onChange={event => setDate(event.target.value)} className="w-full border border-slate-300 rounded-lg p-2 text-sm" />
+        <DateInput id={`${id}-date`} required value={date} max={format(new Date(), 'yyyy-MM-dd')} disabled={isPending} onChange={event => setDate(event.target.value)} className="w-full border border-slate-300 rounded-lg p-2 text-sm" />
         {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
         <div className="flex justify-end gap-3 mt-6">
           <button type="button" disabled={isPending} onClick={() => dialog.current?.close()} className="px-4 py-2 text-sm text-slate-600">Cancel</button>

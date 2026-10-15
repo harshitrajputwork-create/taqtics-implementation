@@ -9,6 +9,8 @@ import { validateCofUploadSize } from '@/lib/cof-upload'
 import { validateScope, validateScopePlan } from '@/lib/cof-validation'
 import { scopeWarnings, buildScopePlan } from '@/lib/cof-plan'
 import { validateAgreedScope, validateSignedCofAgreement } from '@/lib/cof-agreement'
+import { scopeLocationCount, ticketSizeFor } from '@/lib/ticket-size'
+import { timezoneVsIst } from '@/lib/timezones'
 
 export async function createClientAction(formData: FormData): Promise<{ error?: string; id?: string }> {
   try {
@@ -37,12 +39,14 @@ export async function createClientAction(formData: FormData): Promise<{ error?: 
       kickoff_date: null,
       account_url: httpUrl(formData.get('account_url'), 'Account URL'),
       modules: reviewedScope.items.filter(item => item.group === 'modules' && item.included).map(item => item.label),
-      weekly_offs: formData.getAll('weekly_offs').filter((value): value is string => typeof value === 'string').join(', '),
     }
-    for (const key of ['industry', 'company_size', 'notes', 'ticket_size', 'sales_spoc', 'country', 'tz_offset', 'billing_type']) {
+    for (const key of ['industry', 'company_size', 'notes', 'sales_spoc', 'country', 'billing_type']) {
       const value = formData.get(key)
       fields[key] = typeof value === 'string' ? value.trim() || null : null
     }
+    // Both follow other fields; neither is picked by hand.
+    fields.ticket_size = ticketSizeFor(scopeLocationCount(reviewedScope))
+    fields.tz_offset = timezoneVsIst(fields.country as string | null)
     reviewedScope.client = { name: String(fields.name), accountUrl: String(fields.account_url || ''), country: String(fields.country || ''), salesSpoc: String(fields.sales_spoc || '') }
     const originalWarnings = scopeWarnings(imported.scope)
     fields.cof_scope = { source: { ...imported.source, agreement }, scope: reviewedScope, warnings: [...new Set([...imported.warnings.filter(w => !originalWarnings.includes(w)), ...scopeWarnings(reviewedScope)])] }

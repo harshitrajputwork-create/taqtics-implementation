@@ -1,10 +1,12 @@
 'use client'
 
 import KickoffDateInput from './KickoffDateInput'
-import { ExternalLink, CalendarDays } from 'lucide-react'
+import { ExternalLink, CalendarDays, Globe2 } from 'lucide-react'
 import { ClientIcon } from '@/components/icons'
-import { TZ_AHEAD_OPTIONS, TZ_BEHIND_OPTIONS, TZ_SAME_AS_IST, WEEKDAYS } from '@/lib/schedule-options'
+import Select from '@/components/ui/Select'
 import { INDUSTRIES } from '@/lib/industries'
+import { TICKET_SIZE_COLOR, TICKET_SIZE_RULE, locationCount, ticketSizeFor } from '@/lib/ticket-size'
+import { timezoneVsIst } from '@/lib/timezones'
 import type { Profile, ConfigOption } from '@/lib/types'
 
 export interface ClientDetails {
@@ -16,15 +18,7 @@ export interface ClientDetails {
   modules: string[]
 }
 
-const TICKET_SIZES = ['Small', 'Medium', 'Large', 'XL']
-const TICKET_SIZE_COLORS: Record<string, string> = {
-  Small: 'bg-red-100 text-red-700 border-red-200',
-  Medium: 'bg-amber-100 text-amber-700 border-amber-200',
-  Large: 'bg-green-100 text-green-700 border-green-200',
-  XL: 'bg-teal-600 text-white border-teal-600',
-}
-
-export default function ClientDetailsFields({ details, onDetailsChange, onModuleChange, userId, isAdmin, members, configOptions, cofBased = false }: {
+export default function ClientDetailsFields({ details, onDetailsChange, onModuleChange, userId, isAdmin, members, configOptions, cofBased = false, locations }: {
   details: ClientDetails
   onDetailsChange: (patch: Partial<ClientDetails>) => void
   onModuleChange?: (label: string, selected: boolean) => void
@@ -33,6 +27,8 @@ export default function ClientDetailsFields({ details, onDetailsChange, onModule
   members: Profile[]
   configOptions: ConfigOption[]
   cofBased?: boolean
+  /** Locations quantity from the signed scope; ticket size follows it. */
+  locations?: number | null
 }) {
   const prefill = details
   const spocOptions = configOptions.filter((o) => o.config_key === 'sales_spoc')
@@ -41,6 +37,10 @@ export default function ClientDetailsFields({ details, onDetailsChange, onModule
   const moduleLabels = [...new Set([...moduleOptions.map((o) => o.label), ...details.modules])]
   const inputCls = 'w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm bg-white'
   const labelCls = 'block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5'
+  const readOnlyCls = 'flex items-center gap-2 min-h-[42px] px-3.5 py-2.5 rounded-xl border border-dashed border-gray-200 bg-gray-50 text-sm'
+  const locationTotal = locations !== undefined ? locations : locationCount(details.companySize)
+  const ticketSize = ticketSizeFor(locationTotal)
+  const timezone = timezoneVsIst(details.country)
   return (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
 
@@ -70,10 +70,10 @@ export default function ClientDetailsFields({ details, onDetailsChange, onModule
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label htmlFor="client-industry" className={labelCls}>Industry</label>
-                <select id="client-industry" name="industry" className={inputCls}>
+                <Select id="client-industry" name="industry" className={inputCls}>
                   <option value="">Select…</option>
                   {INDUSTRIES.map((ind) => <option key={ind} value={ind}>{ind}</option>)}
-                </select>
+                </Select>
               </div>
               <div>
                 <label htmlFor="client-company_size" className={labelCls}>Company size</label>
@@ -92,78 +92,52 @@ export default function ClientDetailsFields({ details, onDetailsChange, onModule
 
           {/* ── RIGHT COLUMN ── */}
           <div className="form-section space-y-5">
-            <div className="form-section-heading"><span className="page-eyebrow">02 / Delivery</span><h2 className="flex items-center gap-2"><CalendarDays className="w-4 h-4 text-gray-500" />Ownership & schedule</h2><p>{cofBased ? 'Set the owner and working schedule. Record fee receipt on the client page to start implementation.' : 'Set the owner, kickoff date and working schedule.'}</p></div>{/* Ticket size */}
+            <div className="form-section-heading"><span className="page-eyebrow">02 / Delivery</span><h2 className="flex items-center gap-2"><CalendarDays className="w-4 h-4 text-gray-500" />Ownership & schedule</h2><p>{cofBased ? 'Set the owner. Record fee receipt on the client page to start implementation.' : 'Set the owner and kickoff date.'}</p></div>{/* Ticket size */}
             <div>
-              <label className={labelCls}>Ticket size</label>
-              <div className="flex gap-2 flex-wrap">
-                {TICKET_SIZES.map((s) => (
-                  <label key={s} className="cursor-pointer">
-                    <input type="radio" name="ticket_size" value={s} className="sr-only peer" />
-                    <span className={`text-xs font-semibold px-3 py-1.5 rounded-full border transition-all peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-blue-600 peer-checked:ring-2 peer-checked:ring-offset-1 peer-checked:ring-blue-400 ${TICKET_SIZE_COLORS[s]} cursor-pointer`}>
-                      {s}
-                    </span>
-                  </label>
-                ))}
+              <p className={labelCls}>Ticket size</p>
+              <div className={readOnlyCls} title={TICKET_SIZE_RULE}>
+                {ticketSize ? <span className={`text-xs font-semibold px-3 py-1 rounded-full border ${TICKET_SIZE_COLOR[ticketSize]}`}>{ticketSize}</span> : <span className="text-gray-400">Not set</span>}
+                <span className="text-xs text-gray-500">{locationTotal ? `${locationTotal.toLocaleString('en-IN')} ${locationTotal === 1 ? 'location' : 'locations'}${cofBased ? ' in the signed scope' : ''}` : cofBased ? 'Add the Locations quantity in the scope review.' : 'Enter the number of locations in Company size.'}</span>
               </div>
+              <p className="mt-1 text-xs text-gray-400">Set automatically: {TICKET_SIZE_RULE.charAt(0).toLowerCase() + TICKET_SIZE_RULE.slice(1)}</p>
             </div>
 
             {/* Sales SPOC + Country */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label htmlFor="client-sales_spoc" className={labelCls}>Sales SPOC</label>
-                <select id="client-sales_spoc" name="sales_spoc" value={details.salesSpoc} onChange={(e) => onDetailsChange({ salesSpoc: e.target.value })} className={inputCls}>
+                <Select id="client-sales_spoc" name="sales_spoc" value={details.salesSpoc} onChange={(e) => onDetailsChange({ salesSpoc: e.target.value })} className={inputCls}>
                   <option value="">— none —</option>
                   {prefill?.salesSpoc && !spocOptions.some((o) => o.label === prefill.salesSpoc) && <option value={prefill.salesSpoc}>{prefill.salesSpoc}</option>}
                   {spocOptions.map((o) => <option key={o.id} value={o.label}>{o.label}</option>)}
-                </select>
+                </Select>
               </div>
               <div>
                 <label htmlFor="client-country" className={labelCls}>Country</label>
-                <select id="client-country" name="country" value={details.country} onChange={(e) => onDetailsChange({ country: e.target.value })} className={inputCls}>
+                <Select id="client-country" name="country" value={details.country} onChange={(e) => onDetailsChange({ country: e.target.value })} className={inputCls}>
                   <option value="">— none —</option>
                   {prefill?.country && !countryOptions.some((o) => o.label === prefill.country) && <option value={prefill.country}>{prefill.country}</option>}
                   {countryOptions.map((o) => <option key={o.id} value={o.label}>{o.label}</option>)}
-                </select>
+                </Select>
               </div>
             </div>
 
-            {/* Timezone + Billing type */}
+            {/* Timezone (from country) + Billing type */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label htmlFor="client-tz_offset" className={labelCls}>Timezone vs IST</label>
-                <select id="client-tz_offset" name="tz_offset" className={inputCls}>
-                  <option value="">— none —</option>
-                  <option value={TZ_SAME_AS_IST}>{TZ_SAME_AS_IST}</option>
-                  <optgroup label="Ahead of IST">
-                    {TZ_AHEAD_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
-                  </optgroup>
-                  <optgroup label="Behind IST">
-                    {TZ_BEHIND_OPTIONS.map((o) => <option key={o} value={o}>{o.replace('behind of IST', 'behind IST')}</option>)}
-                  </optgroup>
-                </select>
+                <p className={labelCls}>Timezone vs IST</p>
+                <div className={readOnlyCls}>
+                  <Globe2 aria-hidden="true" className="w-4 h-4 text-gray-400" />
+                  {timezone ? <span className="text-gray-800">{timezone}</span> : <span className="text-gray-400">{details.country ? 'Not known for this country' : 'Set from the country'}</span>}
+                </div>
               </div>
               <div>
                 <label htmlFor="client-billing_type" className={labelCls}>Billing type</label>
-                <select id="client-billing_type" name="billing_type" className={inputCls}>
+                <Select id="client-billing_type" name="billing_type" className={inputCls}>
                   <option value="">— none —</option>
                   <option value="User-wise">User-wise</option>
                   <option value="Store-wise">Store-wise</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Weekly offs */}
-            <div>
-              <label className={labelCls}>Weekly offs</label>
-              <div className="flex gap-1.5 flex-wrap">
-                {WEEKDAYS.map((day) => (
-                  <label key={day} className="cursor-pointer">
-                    <input type="checkbox" name="weekly_offs" value={day} className="sr-only peer" />
-                    <span className="text-xs font-medium px-2.5 py-1 rounded-full border border-gray-200 bg-gray-50 text-gray-600 cursor-pointer transition-all peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-blue-600 peer-checked:bg-gray-800 peer-checked:text-white peer-checked:border-gray-800">
-                      {day}
-                    </span>
-                  </label>
-                ))}
+                </Select>
               </div>
             </div>
 
@@ -193,11 +167,11 @@ export default function ClientDetailsFields({ details, onDetailsChange, onModule
             {/* Owner */}
             <div>
               <label htmlFor="client-owner_id" className={labelCls}>Implementation owner</label>
-              <select id="client-owner_id" name="owner_id" defaultValue={userId} className={inputCls}>
+              <Select id="client-owner_id" name="owner_id" defaultValue={userId} className={inputCls}>
                 {members?.filter((m) => isAdmin || m.id === userId).map((m) => (
                   <option key={m.id} value={m.id}>{m.full_name ?? m.email}{m.id === userId ? ' (you)' : ''}</option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             {/* Kickoff date */}

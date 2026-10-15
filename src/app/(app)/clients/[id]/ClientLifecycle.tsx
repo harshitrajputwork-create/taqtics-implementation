@@ -1,5 +1,7 @@
 'use client'
 
+import Select from '@/components/ui/Select'
+import DateInput from '@/components/ui/DateInput'
 import { useClientMutation } from './useClientMutation'
 import { localDateInput } from './plan-dates'
 import { useState } from 'react'
@@ -100,7 +102,7 @@ export default function ClientLifecycle({ client, owner, canEdit, configOptions,
               {node.key === 'kam' && !node.done && canEdit && !handoverBlocked && (
                 showForm ? (
                   <div className="mt-1.5 space-y-1">
-                    <select
+                    <Select
                       aria-label="Account manager for handover"
                       value={kamName}
                       onChange={(e) => setKamName(e.target.value)}
@@ -113,9 +115,8 @@ export default function ClientLifecycle({ client, owner, canEdit, configOptions,
                       {kamName && !kamOptions.some((o) => o.label === kamName) && (
                         <option value={kamName}>{kamName}</option>
                       )}
-                    </select>
-                    <input
-                      type="date"
+                    </Select>
+                    <DateInput
                       aria-label="Handover date"
                       value={kamDate}
                       onChange={(e) => setKamDate(e.target.value)}

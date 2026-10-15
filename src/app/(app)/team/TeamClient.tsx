@@ -1,5 +1,6 @@
 'use client'
 
+import Select from '@/components/ui/Select'
 import { actionErrorMessage } from '@/lib/action-error'
 
 import { useState, useTransition, useEffect } from 'react'
@@ -46,7 +47,7 @@ function RoleSelect({
 
   return (
     <div className="flex items-center gap-2 flex-wrap max-w-full">
-      <select
+      <Select
         aria-label="Member role"
         value={role}
         onChange={(e) => change(e.target.value as Role)}
@@ -56,7 +57,7 @@ function RoleSelect({
         {ROLES.map((r) => (
           <option key={r} value={r} className="capitalize">{r}</option>
         ))}
-      </select>
+      </Select>
       {saved && <span role="status" className="text-green-600"><CompleteIcon className="w-4 h-4" aria-hidden="true" /><span className="sr-only">Role saved</span></span>}
       {error && <p role="alert" className="w-full max-w-xs text-xs text-red-600">{error}</p>}
     </div>
@@ -138,7 +139,7 @@ export default function TeamClient({
             placeholder="name@taqtics.co"
             className="flex-1 min-w-0 px-3 py-2 border border-gray-300 rounded-xl text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
-          <select
+          <Select
             aria-label="Role to assign"
             value={role}
             onChange={(e) => setRole(e.target.value as Role)}
@@ -147,7 +148,7 @@ export default function TeamClient({
             {ROLES.map((r) => (
               <option key={r} value={r} className="capitalize">{r}</option>
             ))}
-          </select>
+          </Select>
           <button
             type="submit"
             disabled={isPending || !email.trim()}

@@ -1,5 +1,6 @@
 'use client'
 
+import Select from '@/components/ui/Select'
 import { useClientMutation } from './useClientMutation'
 import { useState } from 'react'
 import type { DeviationLogEntry, DeviationCause, Profile } from '@/lib/types'
@@ -126,7 +127,7 @@ export default function DeviationLogSection({
             <div className="flex flex-wrap items-center gap-3 mb-3">
               <div>
                 <label htmlFor="deviation-entry-type" className="text-xs font-medium text-gray-600 block mb-1">Entry type</label>
-                <select
+                <Select
                   id="deviation-entry-type"
                   value={entryType}
                   onChange={(e) => setEntryType(e.target.value as 'deviation' | 'scope_request')}
@@ -134,11 +135,11 @@ export default function DeviationLogSection({
                 >
                   <option value="deviation">Delay or blocker</option>
                   <option value="scope_request">Extra scope request</option>
-                </select>
+                </Select>
               </div>
               <div>
                 <label htmlFor="deviation-cause" className="text-xs font-medium text-gray-600 block mb-1">Cause *</label>
-                <select
+                <Select
                   id="deviation-cause"
                   aria-label="Deviation cause"
                   value={cause}
@@ -148,7 +149,7 @@ export default function DeviationLogSection({
                   {CAUSE_OPTIONS.map((o) => (
                     <option key={o.value} value={o.value}>{o.label}</option>
                   ))}
-                </select>
+                </Select>
               </div>
               <div className="flex items-end gap-2 pb-0.5">
                 <label className="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer">

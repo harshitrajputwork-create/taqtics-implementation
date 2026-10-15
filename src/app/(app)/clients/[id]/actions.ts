@@ -6,6 +6,8 @@ import { notifyMentions } from '@/lib/notify'
 import { requireMutation, requireClientOwner, requireEligibleOwner, requireSaved, actionError, type MutationSession } from '@/lib/mutations'
 import { requiredText, dateOnly, normalizedDayRange, httpUrl } from '@/lib/validation'
 import { todayIso } from '@/lib/utils'
+import { locationCount, scopeLocationCount, ticketSizeFor } from '@/lib/ticket-size'
+import { timezoneVsIst } from '@/lib/timezones'
 import type { ClientStatus, StepStatus, DeviationCause } from '@/lib/types'
 
 async function clientSession(clientId: string) {
@@ -105,14 +107,22 @@ export async function updateClientNotesAction(clientId: string, notes: string) {
 
 export async function updateClientMetaAction(clientId: string, fields: {
   name?: string; industry?: string | null; company_size?: string | null; owner_id?: string | null;
-  kickoff_date?: string | null; notes?: string | null; ticket_size?: string | null; sales_spoc?: string | null;
-  country?: string | null; modules?: string[]; account_url?: string | null; weekly_offs?: string | null;
-  tz_offset?: string | null; billing_type?: string | null;
+  kickoff_date?: string | null; notes?: string | null; sales_spoc?: string | null;
+  country?: string | null; modules?: string[]; account_url?: string | null; billing_type?: string | null;
 }) {
   const session = await clientSession(clientId)
   const payload: Record<string, unknown> = {}
-  const allowed = ['name', 'industry', 'company_size', 'owner_id', 'kickoff_date', 'notes', 'ticket_size', 'sales_spoc', 'country', 'modules', 'account_url', 'weekly_offs', 'tz_offset', 'billing_type'] as const
+  const allowed = ['name', 'industry', 'company_size', 'owner_id', 'kickoff_date', 'notes', 'sales_spoc', 'country', 'modules', 'account_url', 'billing_type'] as const
   for (const key of allowed) if (fields[key] !== undefined) payload[key] = fields[key]
+  // Timezone follows the country, and ticket size follows the location count:
+  // the signed scope's Locations row, or Company size for clients without one.
+  if (fields.country !== undefined) payload.tz_offset = timezoneVsIst(fields.country)
+  if (fields.company_size !== undefined) {
+    const { data: scopeRecord, error } = await session.supabase.from('client_scope').select('scope').eq('client_id', clientId).maybeSingle()
+    if (error && !['42P01', 'PGRST205'].includes(error.code)) throw new Error('Could not load the COF scope. Please try again.')
+    const scope = (scopeRecord?.scope ?? null) as { version?: number; items?: { label: string; included: boolean; quantity: string }[] } | null
+    payload.ticket_size = ticketSizeFor(scope?.version === 2 && scope.items ? scopeLocationCount({ items: scope.items }) : locationCount(fields.company_size))
+  }
   if (fields.name !== undefined) payload.name = requiredText(fields.name, 'Client name', 200)
   if (fields.kickoff_date !== undefined) payload.kickoff_date = dateOnly(fields.kickoff_date, 'Kickoff date')
   if (fields.account_url !== undefined) payload.account_url = httpUrl(fields.account_url, 'Account URL')

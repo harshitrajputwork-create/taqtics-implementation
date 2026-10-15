@@ -6,6 +6,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-10-15',
+    version: 'v1.8',
+    changes: [
+      'Ticket size is set from the number of locations: 20 or fewer is Small, 21–100 Medium, 101–200 Large and 201 or more Enterprise (formerly XL).',
+      'The time difference from IST is filled in from the client\'s country.',
+      'Weekly offs have been removed from client details.',
+      'New dropdowns and date pickers across the workspace.',
+    ],
+  },
+  {
     date: '2026-10-10',
     version: 'v1.7',
     changes: [

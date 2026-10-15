@@ -1,5 +1,6 @@
 'use client'
 
+import Select from '@/components/ui/Select'
 import type { CofScope, ScopeItem } from '@/lib/cof-types'
 import { SCOPE_GROUPS } from '@/lib/cof-plan'
 import { AlertTriangle, CheckCircle2, FileText, ShieldCheck } from 'lucide-react'
@@ -38,7 +39,7 @@ export default function CofScopeEditor({ scope, onChange, warnings, importWarnin
               <ul className="mt-2 divide-y divide-gray-100">
                 {rows.map(item => <li key={item.id} className="grid grid-cols-1 gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_140px_160px] sm:items-center">
                   <span className="text-sm font-medium text-gray-800 break-words">{item.label}</span>
-                  <label className="block"><span className="sr-only">{item.label}: in scope</span><select value={item.included ? 'yes' : 'no'} onChange={(e) => updateItem(item.id, { included: e.target.value === 'yes' })} className={inputCls}><option value="yes">In scope</option><option value="no">Not in scope</option></select></label>
+                  <label className="block"><span className="sr-only">{item.label}: in scope</span><Select value={item.included ? 'yes' : 'no'} onChange={(e) => updateItem(item.id, { included: e.target.value === 'yes' })} className={inputCls}><option value="yes">In scope</option><option value="no">Not in scope</option></Select></label>
                   <label className="block"><span className="sr-only">{item.label}: quantity</span><input value={item.quantity} onChange={(e) => updateItem(item.id, { quantity: e.target.value })} placeholder="—" maxLength={100} className={inputCls} /></label>
                 </li>)}
               </ul>

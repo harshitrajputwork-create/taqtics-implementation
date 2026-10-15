@@ -1,5 +1,7 @@
 'use client'
 
+import Select from '@/components/ui/Select'
+import DateInput from '@/components/ui/DateInput'
 import { actionErrorMessage } from '@/lib/action-error'
 
 import { useState, useTransition, useMemo, useEffect } from 'react'
@@ -192,10 +194,10 @@ export default function PlannerClient({
           <label className="tracker-field"><span>Team</span><input value={team} onChange={(e) => setTeam(e.target.value)} placeholder="Team" list="planner-team-options" className={inputCls} /></label>
           <label className="tracker-field"><span>Person</span><input value={person} onChange={(e) => setPerson(e.target.value)} placeholder="Person" list="planner-person-options" className={inputCls} /></label>
           <label className="tracker-field"><span>Account</span><input value={account} onChange={(e) => setAccount(e.target.value)} placeholder="Account (any name)" list="planner-account-options" className={inputCls} /></label>
-          <label className="tracker-field"><span>Priority</span><select value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)} className={inputCls}>
+          <label className="tracker-field"><span>Priority</span><Select value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)} className={inputCls}>
             {PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
-          </select></label>
-          <label className="tracker-field"><span>Due date</span><input type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} className={inputCls} /></label>
+          </Select></label>
+          <label className="tracker-field"><span>Due date</span><DateInput value={deadline} onChange={(e) => setDeadline(e.target.value)} className={inputCls} /></label>
           <button
             onClick={addTask}
             disabled={isPending || !task.trim()}
@@ -399,10 +401,10 @@ function TaskRow({
           <label className="tracker-field"><span>Team</span><input value={team} onChange={(e) => setTeam(e.target.value)} placeholder="Team" list="planner-team-options" className={inputCls} /></label>
           <label className="tracker-field"><span>Person</span><input value={person} onChange={(e) => setPerson(e.target.value)} placeholder="Person" list="planner-person-options" className={inputCls} /></label>
           <label className="tracker-field"><span>Account</span><input value={account} onChange={(e) => setAccount(e.target.value)} placeholder="Account (any name)" list="planner-account-options" className={inputCls} /></label>
-          <label className="tracker-field"><span>Priority</span><select value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)} className={inputCls}>
+          <label className="tracker-field"><span>Priority</span><Select value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)} className={inputCls}>
             {PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
-          </select></label>
-          <label className="tracker-field"><span>Due date</span><input type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} className={inputCls} /></label>
+          </Select></label>
+          <label className="tracker-field"><span>Due date</span><DateInput value={deadline} onChange={(e) => setDeadline(e.target.value)} className={inputCls} /></label>
         </div>
         <input value={text} onChange={(e) => setText(e.target.value)} className={`${inputCls} w-full mb-2`} />
         <div className="flex gap-2">

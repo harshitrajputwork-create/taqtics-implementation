@@ -1,5 +1,6 @@
 'use client'
 
+import DateInput from '@/components/ui/DateInput'
 import { actionErrorMessage } from '@/lib/action-error'
 
 import { useEffect, useRef, useState, useTransition } from 'react'
@@ -129,7 +130,7 @@ export default function QuickCapture({ clients, trials, teamSuggestions, personS
                   </button>
                 ))}
               </div>
-              <label className="tracker-field"><span className="flex items-center gap-1.5"><CalendarClock aria-hidden="true" className="w-3.5 h-3.5" />Due date</span><input type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} className={inputCls} /></label>
+              <label className="tracker-field"><span className="flex items-center gap-1.5"><CalendarClock aria-hidden="true" className="w-3.5 h-3.5" />Due date</span><DateInput value={deadline} onChange={(e) => setDeadline(e.target.value)} className={inputCls} /></label>
             </div>
           )}
 

@@ -1,12 +1,14 @@
 'use client'
 
+import Select from '@/components/ui/Select'
+import DateInput from '@/components/ui/DateInput'
 import { useClientMutation } from './useClientMutation'
 import { localDateInput } from './plan-dates'
 import { useState } from 'react'
 import type { Client, RolloutConfirmation } from '@/lib/types'
 import { formatDate, effectiveStatus } from '@/lib/utils'
 import { setRolloutDateAction, updateClientStatusAction } from './actions'
-import { ChevronDown, Gauge, SquarePen, CalendarPlus, Save, Loader2 } from 'lucide-react'
+import { Gauge, SquarePen, CalendarPlus, Save, Loader2 } from 'lucide-react'
 import { RolloutIcon } from '@/components/icons'
 import type { ClientStatus } from '@/lib/types'
 
@@ -66,12 +68,12 @@ export default function HandoverSection({
         <p className="text-xs text-gray-500 mb-3">Automatic status follows the plan. Select a status to override it.</p>
         {canEdit ? (
           <div className="relative">
-            <select
+            <Select
               aria-label="Account status"
               value={status}
               onChange={(e) => changeStatus(e.target.value as ClientStatus | 'auto')}
               disabled={isPending}
-              className="w-full appearance-none px-4 py-2.5 border border-gray-300 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white pr-8"
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
             >
               <option value="auto">Automatic</option>
               {STATUS_OPTIONS.filter(opt => opt.value !== 'handed_over' || client.is_handed_over).map((opt) => (
@@ -79,8 +81,7 @@ export default function HandoverSection({
                   {opt.label}
                 </option>
               ))}
-            </select>
-            <ChevronDown className="w-4 h-4 text-gray-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </Select>
           </div>
         ) : (
           <p className="text-sm font-medium text-gray-700 capitalize">
@@ -127,8 +128,7 @@ export default function HandoverSection({
               <label className="text-xs font-medium text-gray-500 mb-1 block">
                 Confirmed date
               </label>
-              <input
-                type="date"
+              <DateInput
                 aria-label="Confirmed rollout date"
                 value={rolloutDate}
                 onChange={(e) => setRolloutDate(e.target.value)}

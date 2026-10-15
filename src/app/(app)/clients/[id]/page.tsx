@@ -21,7 +21,9 @@ import ScrollToHashHighlight from '@/components/ScrollToHashHighlight'
 import RefreshButton from '@/components/RefreshButton'
 import { MOCK_CONFIG_OPTIONS } from '@/lib/dev-config'
 import { formatDate, effectiveStatus, getInitials } from '@/lib/utils'
-import { ArrowLeft, MapPin, Boxes, ExternalLink, Globe2, CalendarOff, UserRound, CalendarDays, Milestone } from 'lucide-react'
+import { ArrowLeft, MapPin, Boxes, ExternalLink, Globe2, UserRound, CalendarDays, Milestone } from 'lucide-react'
+import { scopeLocationCount } from '@/lib/ticket-size'
+import { timezoneVsIst } from '@/lib/timezones'
 import { PlanIcon, GrowthIcon, ActivityIcon, NotesIcon, ClientUpdateIcon, JourneyReportIcon, HandoverIcon, CompleteIcon } from '@/components/icons'
 import type { Client, PlanStep, DeviationLogEntry, RolloutConfirmation, Profile, UseCase, ClientUseCase, ActivityEntry, ConfigOption, ClientSpoc, ClientNoteEntry } from '@/lib/types'
 import {
@@ -209,6 +211,7 @@ export default async function ClientDetailPage({
               isAdmin={isAdmin}
               compact
               signedScope={!!clientScope}
+              scopeLocations={signedScope ? scopeLocationCount(signedScope.scope) : null}
             />
             <StatusBadge status={headerStatus} overdueDays={overdueDays} />
             {typedClient.ticket_size && <TicketSizeBadge size={typedClient.ticket_size} />}
@@ -232,11 +235,8 @@ export default async function ClientDetailPage({
             {typedClient.company_size && <><span className="text-gray-300">·</span><span>{typedClient.company_size}</span></>}
             {typedClient.kickoff_date && <><span className="text-gray-300">·</span><span>Kickoff {formatDate(typedClient.kickoff_date)}</span></>}
             {typedClient.country && <><span className="text-gray-300">·</span><span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{typedClient.country}</span></>}
-            {typedClient.tz_offset && (
-              <><span className="text-gray-300">·</span><span className="flex items-center gap-1 text-indigo-600"><Globe2 className="w-3.5 h-3.5" />{typedClient.tz_offset}</span></>
-            )}
-            {typedClient.weekly_offs && (
-              <><span className="text-gray-300">·</span><span className="flex items-center gap-1 text-gray-500"><CalendarOff className="w-3.5 h-3.5" />{typedClient.weekly_offs}</span></>
+            {(timezoneVsIst(typedClient.country) ?? typedClient.tz_offset) && (
+              <><span className="text-gray-300">·</span><span className="flex items-center gap-1 text-indigo-600"><Globe2 className="w-3.5 h-3.5" />{timezoneVsIst(typedClient.country) ?? typedClient.tz_offset}</span></>
             )}
             {typedClient.modules && typedClient.modules.length > 0 && (
               <>

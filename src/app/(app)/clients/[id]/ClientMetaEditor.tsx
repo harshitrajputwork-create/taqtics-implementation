@@ -2,26 +2,23 @@
 
 import { useState, useTransition, useEffect, useRef, useId, isValidElement, cloneElement } from 'react'
 import { useClientMutation } from './useClientMutation'
-import { SquarePen, Save, X, ExternalLink, Trash2, Loader2 } from 'lucide-react'
+import { SquarePen, Save, X, ExternalLink, Trash2, Loader2, Globe2 } from 'lucide-react'
 import { updateClientMetaAction, deleteClientAction } from './actions'
-import { TZ_AHEAD_OPTIONS, TZ_BEHIND_OPTIONS, TZ_SAME_AS_IST, WEEKDAYS, parseWeeklyOffs } from '@/lib/schedule-options'
+import Select from '@/components/ui/Select'
+import DateInput from '@/components/ui/DateInput'
 import { INDUSTRIES } from '@/lib/industries'
+import { TICKET_SIZE_COLOR, TICKET_SIZE_RULE, locationCount, ticketSizeFor } from '@/lib/ticket-size'
+import { timezoneVsIst } from '@/lib/timezones'
 import type { Client, Profile, ConfigOption } from '@/lib/types'
-
-const TICKET_SIZE_CFG: Record<string, { label: string; color: string }> = {
-  Small:  { label: 'Small',  color: 'bg-red-100 text-red-700 border-red-200' },
-  Medium: { label: 'Medium', color: 'bg-amber-100 text-amber-700 border-amber-200' },
-  Large:  { label: 'Large',  color: 'bg-green-100 text-green-700 border-green-200' },
-  XL:     { label: 'XL',     color: 'bg-teal-600 text-white border-teal-600' },
-}
 
 export function TicketSizeBadge({ size }: { size: string | null }) {
   if (!size) return null
-  const cfg = TICKET_SIZE_CFG[size]
-  if (!cfg) return <span className="text-sm text-gray-600">{size}</span>
+  const label = size === 'XL' ? 'Enterprise' : size
+  const color = TICKET_SIZE_COLOR[label]
+  if (!color) return <span className="text-sm text-gray-600">{size}</span>
   return (
-    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${cfg.color}`}>
-      {cfg.label}
+    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${color}`}>
+      {label}
     </span>
   )
 }
@@ -34,9 +31,11 @@ interface Props {
   compact?: boolean
   isAdmin?: boolean
   signedScope?: boolean
+  /** Locations quantity from the signed scope. */
+  scopeLocations?: number | null
 }
 
-export default function ClientMetaEditor({ client, members, configOptions, canEdit, compact, isAdmin, signedScope = false }: Props) {
+export default function ClientMetaEditor({ client, members, configOptions, canEdit, compact, isAdmin, signedScope = false, scopeLocations = null }: Props) {
   const [open, setOpen]       = useState(false)
   const { isPending, error, setError, start } = useClientMutation()
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -52,13 +51,10 @@ export default function ClientMetaEditor({ client, members, configOptions, canEd
   const [ownerId,    setOwnerId]    = useState(client.owner_id ?? '')
   const [kickoff,    setKickoff]    = useState(client.kickoff_date ?? '')
   const [notes,      setNotes]      = useState(client.notes ?? '')
-  const [ticketSize, setTicketSize] = useState(client.ticket_size ?? '')
   const [spoc,       setSpoc]       = useState(client.sales_spoc ?? '')
   const [country,    setCountry]    = useState(client.country ?? '')
   const [modules,    setModules]    = useState<string[]>(client.modules ?? [])
   const [accountUrl, setAccountUrl] = useState(client.account_url ?? '')
-  const [weeklyOffDays, setWeeklyOffDays] = useState<string[]>(parseWeeklyOffs(client.weekly_offs))
-  const [tzOffset,   setTzOffset]   = useState(client.tz_offset ?? '')
   const [billingType, setBillingType] = useState(client.billing_type ?? '')
 
   useEffect(() => {
@@ -75,13 +71,10 @@ export default function ClientMetaEditor({ client, members, configOptions, canEd
     setOwnerId(client.owner_id ?? '')
     setKickoff(client.kickoff_date ?? '')
     setNotes(client.notes ?? '')
-    setTicketSize(client.ticket_size ?? '')
     setSpoc(client.sales_spoc ?? '')
     setCountry(client.country ?? '')
     setModules(client.modules ?? [])
     setAccountUrl(client.account_url ?? '')
-    setWeeklyOffDays(parseWeeklyOffs(client.weekly_offs))
-    setTzOffset(client.tz_offset ?? '')
     setBillingType(client.billing_type ?? '')
     setError(null)
     setDeleteError(null)
@@ -90,17 +83,13 @@ export default function ClientMetaEditor({ client, members, configOptions, canEd
     setOpen(true)
   }
 
-
-  function toggleWeeklyOffDay(day: string) {
-    setWeeklyOffDays((prev) =>
-      prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day],
-    )
-  }
-
   const spocOptions    = configOptions.filter((o) => o.config_key === 'sales_spoc')
   const countryOptions = configOptions.filter((o) => o.config_key === 'country')
   const moduleOptions  = configOptions.filter((o) => o.config_key === 'module')
   const moduleLabels = [...new Set([...moduleOptions.map((o) => o.label), ...(client.modules ?? [])])]
+  const locations = signedScope ? scopeLocations : locationCount(size)
+  const ticketSize = ticketSizeFor(locations)
+  const timezone = timezoneVsIst(country)
 
   function toggleModule(mod: string) {
     setModules((prev) =>
@@ -123,13 +112,10 @@ export default function ClientMetaEditor({ client, members, configOptions, canEd
         owner_id: ownerId || null,
         ...(signedScope ? {} : { kickoff_date: kickoff || null }),
         notes: notes || null,
-        ticket_size: ticketSize || null,
         sales_spoc: spoc || null,
         country: country || null,
         ...(signedScope ? {} : { modules }),
         account_url: accountUrl.trim() || null,
-        weekly_offs: weeklyOffDays.length > 0 ? weeklyOffDays.join(', ') : null,
-        tz_offset: tzOffset || null,
         billing_type: billingType || null,
       })
       setOpen(false)
@@ -191,91 +177,49 @@ export default function ClientMetaEditor({ client, members, configOptions, canEd
                 />
               </Field>
 
-              {/* Ticket Size */}
+              {/* Ticket Size (from the location count) */}
               <Field label="Ticket size">
-                <div className="flex gap-2 flex-wrap">
-                  {['Small', 'Medium', 'Large', 'XL'].map((s) => {
-                    const cfg = TICKET_SIZE_CFG[s]
-                    return (
-                      <button
-                        key={s}
-                        type="button"
-                        onClick={() => setTicketSize(ticketSize === s ? '' : s)}
-                        aria-pressed={ticketSize === s}
-                        className={`text-xs font-semibold px-3 py-1.5 rounded-full border transition-all ${
-                          ticketSize === s ? cfg.color : 'bg-gray-50 text-gray-500 border-gray-200 hover:border-gray-300'
-                        }`}
-                      >
-                        {s}
-                      </button>
-                    )
-                  })}
+                <div className={readOnlyCls} title={TICKET_SIZE_RULE}>
+                  {ticketSize ? <TicketSizeBadge size={ticketSize} /> : <span className="text-gray-400">Not set</span>}
+                  <span className="text-xs text-gray-500">{locations ? `${locations.toLocaleString('en-IN')} ${locations === 1 ? 'location' : 'locations'}${signedScope ? ' in the signed scope' : ' from Company size'}` : signedScope ? 'The signed scope has no Locations quantity.' : 'Enter the number of locations in Company size.'}</span>
                 </div>
               </Field>
 
               {/* Sales SPOC + Country row */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Field label="Sales SPOC">
-                  <select value={spoc} onChange={(e) => setSpoc(e.target.value)} className={inputCls}>
+                  <Select value={spoc} onChange={(e) => setSpoc(e.target.value)} className={inputCls}>
                     <option value="">— none —</option>
                     {spoc && !spocOptions.some((o) => o.label === spoc) && <option value={spoc}>{spoc}</option>}
                     {spocOptions.map((o) => <option key={o.id} value={o.label}>{o.label}</option>)}
-                  </select>
+                  </Select>
                 </Field>
                 <Field label="Country">
-                  <select value={country} onChange={(e) => setCountry(e.target.value)} className={inputCls}>
+                  <Select value={country} onChange={(e) => setCountry(e.target.value)} className={inputCls}>
                     <option value="">— none —</option>
                     {country && !countryOptions.some((o) => o.label === country) && <option value={country}>{country}</option>}
                     {countryOptions.map((o) => <option key={o.id} value={o.label}>{o.label}</option>)}
-                  </select>
+                  </Select>
                 </Field>
               </div>
 
-              {/* Timezone + Billing type */}
+              {/* Timezone (from country) + Billing type */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Field label="Timezone vs IST">
-                  <select value={tzOffset} onChange={(e) => setTzOffset(e.target.value)} className={inputCls}>
-                    <option value="">— none —</option>
-                    {tzOffset && ![TZ_SAME_AS_IST, ...TZ_AHEAD_OPTIONS, ...TZ_BEHIND_OPTIONS].includes(tzOffset) && <option value={tzOffset}>{tzOffset}</option>}
-                    <option value={TZ_SAME_AS_IST}>{TZ_SAME_AS_IST}</option>
-                    <optgroup label="Ahead of IST">
-                      {TZ_AHEAD_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
-                    </optgroup>
-                    <optgroup label="Behind IST">
-                      {TZ_BEHIND_OPTIONS.map((o) => <option key={o} value={o}>{o.replace('behind of IST', 'behind IST')}</option>)}
-                    </optgroup>
-                  </select>
+                  <div className={readOnlyCls}>
+                    <Globe2 aria-hidden="true" className="w-4 h-4 text-gray-400" />
+                    {timezone ? <span className="text-gray-800">{timezone}</span> : <span className="text-gray-400">{country ? 'Not known for this country' : 'Set from the country'}</span>}
+                  </div>
                 </Field>
                 <Field label="Billing type">
-                  <select value={billingType} onChange={(e) => setBillingType(e.target.value)} className={inputCls}>
+                  <Select value={billingType} onChange={(e) => setBillingType(e.target.value)} className={inputCls}>
                     <option value="">— none —</option>
                     {billingType && !['User-wise', 'Store-wise'].includes(billingType) && <option value={billingType}>{billingType}</option>}
                     <option value="User-wise">User-wise</option>
                     <option value="Store-wise">Store-wise</option>
-                  </select>
+                  </Select>
                 </Field>
               </div>
-
-              {/* Weekly offs */}
-              <Field label="Weekly offs">
-                <div className="flex gap-1.5 flex-wrap">
-                  {WEEKDAYS.map((day) => (
-                    <button
-                      key={day}
-                      type="button"
-                      onClick={() => toggleWeeklyOffDay(day)}
-                      aria-pressed={weeklyOffDays.includes(day)}
-                      className={`text-xs px-2.5 py-1 rounded-full border font-medium transition-all ${
-                        weeklyOffDays.includes(day)
-                          ? 'bg-gray-800 text-white border-gray-800'
-                          : 'bg-gray-50 text-gray-600 border-gray-200 hover:border-gray-300'
-                      }`}
-                    >
-                      {day}
-                    </button>
-                  ))}
-                </div>
-              </Field>
 
               {/* Modules */}
               <Field label="Modules">
@@ -305,11 +249,11 @@ export default function ClientMetaEditor({ client, members, configOptions, canEd
               {/* Industry + Size */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Field label="Industry">
-                  <select value={industry} onChange={(e) => setIndustry(e.target.value)} className={inputCls}>
+                  <Select value={industry} onChange={(e) => setIndustry(e.target.value)} className={inputCls}>
                     <option value="">Select…</option>
                     {industry && !INDUSTRIES.includes(industry) && <option value={industry}>{industry}</option>}
                     {INDUSTRIES.map((ind) => <option key={ind} value={ind}>{ind}</option>)}
-                  </select>
+                  </Select>
                 </Field>
                 <Field label="Company size">
                   <input value={size} onChange={(e) => setSize(e.target.value)} className={inputCls} placeholder="e.g. 12 stores" />
@@ -319,16 +263,16 @@ export default function ClientMetaEditor({ client, members, configOptions, canEd
               {/* Owner + Kickoff */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Field label="Implementation owner">
-                  <select disabled={!isAdmin} value={ownerId} onChange={(e) => setOwnerId(e.target.value)} className={inputCls}>
+                  <Select disabled={!isAdmin} value={ownerId} onChange={(e) => setOwnerId(e.target.value)} className={inputCls}>
                     <option value="">— unassigned —</option>
                     {ownerId && !members.some((m) => m.id === ownerId) && <option value={ownerId}>{client.owner?.full_name ?? client.owner?.email ?? 'Current owner'}</option>}
                     {members.map((m) => (
                       <option key={m.id} value={m.id}>{m.full_name ?? m.email}</option>
                     ))}
-                  </select>
+                  </Select>
                 </Field>
                 <Field label="Kickoff date">
-                  {signedScope ? <p className="text-sm text-gray-600 py-2">{kickoff || 'Awaiting fee receipt'} · set from the recorded fee receipt.</p> : <input type="date" value={kickoff} onChange={(e) => setKickoff(e.target.value)} className={inputCls} />}
+                  {signedScope ? <p className="text-sm text-gray-600 py-2">{kickoff || 'Awaiting fee receipt'} · set from the recorded fee receipt.</p> : <DateInput value={kickoff} onChange={(e) => setKickoff(e.target.value)} className={inputCls} />}
                 </Field>
               </div>
 
@@ -408,10 +352,11 @@ export default function ClientMetaEditor({ client, members, configOptions, canEd
 }
 
 const inputCls = 'w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white'
+const readOnlyCls = 'flex items-center gap-2 min-h-[38px] px-3 py-2 rounded-lg border border-dashed border-gray-200 bg-gray-50 text-sm'
 
 function Field({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
   const labelId = useId()
-  const isControl = isValidElement<{ 'aria-labelledby'?: string }>(children) && typeof children.type === 'string' && ['input', 'select', 'textarea'].includes(children.type)
+  const isControl = isValidElement<{ 'aria-labelledby'?: string }>(children) && (children.type === Select || children.type === DateInput || (typeof children.type === 'string' && ['input', 'textarea'].includes(children.type)))
   return (
     <fieldset className="min-w-0">
       <legend id={labelId} className="block text-xs font-medium text-gray-500 mb-1">{label}</legend>

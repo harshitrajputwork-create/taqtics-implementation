@@ -1,5 +1,6 @@
 'use client'
 
+import DateInput from '@/components/ui/DateInput'
 import { useState, useRef, useEffect } from 'react'
 import type { PlanStep, StepStatus } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -249,8 +250,7 @@ function StepRow({
       {showMarkDone && canEdit && !blockedReason && (
         <div className="px-4 sm:px-14 pb-4 flex items-center gap-3 flex-wrap">
           <label className="text-xs text-gray-500 font-medium">Completion date</label>
-          <input
-            type="date"
+          <DateInput
             aria-label="Step completion date"
             max={today()}
             value={dateInput}
@@ -588,8 +588,7 @@ function GanttChart({
                         {step.step_name}
                       </span>
                       <label className="text-xs text-blue-600">Done on</label>
-                      <input
-                        type="date"
+                      <DateInput
                         aria-label={`Completion date for ${step.step_name}`}
                         max={today()}
                         value={doneDate}

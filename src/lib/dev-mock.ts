@@ -121,7 +121,7 @@ export const MOCK_CLIENTS: Client[] = [
     handed_over_to_kam: 'Deepak Nair',
     is_handed_over: true,
     notes: null,
-    ticket_size: 'XL',
+    ticket_size: 'Enterprise',
     sales_spoc: null,
     country: 'India',
     modules: null,

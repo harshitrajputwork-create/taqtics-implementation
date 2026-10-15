@@ -1,5 +1,6 @@
 'use client'
 
+import DateInput from '@/components/ui/DateInput'
 import { useClientMutation } from './useClientMutation'
 import { useState } from 'react'
 import { LockKeyhole, CalendarClock, Trash2, FilePlus2, X, Loader2 } from 'lucide-react'
@@ -189,8 +190,7 @@ export default function ClientNotes({
           </label>
           {showDeadline ? (
             <div className="flex items-center gap-2">
-              <input
-                type="date"
+              <DateInput
                 aria-label="Note deadline"
                 value={deadline}
                 onChange={(e) => setDeadline(e.target.value)}
