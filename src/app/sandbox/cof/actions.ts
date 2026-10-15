@@ -42,7 +42,7 @@ export async function sandboxCreateAction(formData: FormData): Promise<{ id?: st
       name: scope.client.name, owner_id: SANDBOX_USER_ID, kickoff_date: null,
       country: imported.scope.client.country || null, sales_spoc: imported.scope.client.salesSpoc || null,
       account_url: imported.scope.client.accountUrl || null,
-      modules: imported.scope.modules.filter(module => module.inScope === 'yes').map(module => module.label),
+      modules: imported.scope.items.filter(item => item.group === 'modules' && item.included).map(item => item.label),
       notes: 'LOCAL SIMULATION ONLY. Source COF is unsigned. Signing, fee receipts and delivery entries are illustrative and are stored only on this computer.',
       cof_scope: {
         scope,
@@ -67,21 +67,19 @@ export async function sandboxFeeAction(clientId: string, formData: FormData): Pr
   refreshSandbox(clientId)
 }
 
-export async function sandboxDependencyAction(clientId: string, formData: FormData): Promise<void> {
+export async function sandboxInputAction(clientId: string, formData: FormData): Promise<void> {
   const values = [
-    clientId, requiredText(formData.get('dependency_id'), 'Dependency', 100),
-    dateOnly(formData.get('requested_on'), 'Requested date'), dateOnly(formData.get('due_on'), 'Due date'),
+    clientId, requiredText(formData.get('input_key'), 'Client input', 100),
     dateOnly(formData.get('received_on'), 'Received date'),
-    optionalText(formData.get('reference'), 'Material reference', 2000),
-    optionalText(formData.get('notes'), 'Dependency notes', 5000),
+    optionalText(formData.get('notes'), 'Notes', 5000),
   ]
-  await sandboxTransaction(transaction => transaction.query('SELECT public.save_client_dependency($1,$2,$3,$4,$5,$6,$7)', values))
+  await sandboxTransaction(transaction => transaction.query('SELECT public.record_client_input($1,$2,$3,$4)', values))
   refreshSandbox(clientId)
 }
 
 export async function sandboxPublishAction(clientId: string, formData: FormData): Promise<void> {
-  const rawDeliveries: unknown = JSON.parse(requiredText(formData.get('deliveries'), 'Delivery entries', 150_000))
-  const summary = requiredText(formData.get('summary'), 'Configured work summary', 5000)
+  const rawDeliveries: unknown = JSON.parse(requiredText(formData.get('deliveries'), 'Delivery results', 150_000))
+  const summary = requiredText(formData.get('summary'), 'Summary', 5000)
   const outstanding = optionalText(formData.get('outstanding'), 'Outstanding work', 5000) || ''
   await sandboxTransaction(async transaction => {
     const scope = (await transaction.query<{ scope: CofScope }>('SELECT scope FROM public.client_scope WHERE client_id=$1', [clientId])).rows[0]?.scope

@@ -1,22 +1,18 @@
 import { ExternalLink, FileCheck2 } from 'lucide-react'
-import type { ClientScopeRecord, ScopeSelection } from '@/lib/cof-types'
+import type { ClientScopeRecord } from '@/lib/cof-types'
+import { SCOPE_GROUPS, itemAgreed } from '@/lib/cof-plan'
 import { formatDate } from '@/lib/utils'
-
-const selections: Record<ScopeSelection, { label: string; className: string }> = {
-  yes: { label: 'Included', className: 'bg-emerald-50 text-emerald-700' },
-  no: { label: 'Excluded', className: 'bg-gray-100 text-gray-600' },
-  confirm: { label: 'To confirm', className: 'bg-amber-50 text-amber-800' },
-}
 
 export default function ClientScope({ record, canEdit = false }: { record: ClientScopeRecord; canEdit?: boolean }) {
   const { source, scope, warnings } = record
-  const included = scope.modules.filter(module => module.inScope === 'yes')
+  const included = scope.items.filter(item => item.included)
   const agreement = source.agreement?.status === 'signed' ? source.agreement : undefined
+  const quantityOf = (pattern: RegExp) => included.find(item => pattern.test(item.label.trim()))?.quantity || 'Not specified'
   const summary = [
-    ['Implementation period', scope.implementationDays ? `${scope.implementationDays} days` : 'Not specified'],
-    ['Checklist templates', scope.volumes.find(volume => volume.key === 'checklistTemplates')?.quantity || 'Not specified'],
-    ['Audit templates', scope.volumes.find(volume => volume.key === 'auditTemplates')?.quantity || 'Not specified'],
-    ['Training batches', scope.training.batches || 'Not specified'],
+    ['Onboarding period', scope.implementationDays ? `${scope.implementationDays} days` : 'Not specified'],
+    ['Locations', quantityOf(/^locations?$/i)],
+    ['Location user IDs', quantityOf(/^location user ids?$/i)],
+    ['In-scope rows', String(included.length)],
   ]
   let signedDocumentUrl: string | undefined
   if (agreement?.documentUrl) {
@@ -41,8 +37,8 @@ export default function ClientScope({ record, canEdit = false }: { record: Clien
           </p>
         </div>
       </div>
-      <div className="mt-4 flex flex-wrap gap-2" aria-label="Included products">
-        {included.map(module => <span key={module.id} className="rounded-md bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">{module.label}</span>)}
+      <div className="mt-4 flex flex-wrap gap-2" aria-label="Included modules">
+        {included.filter(item => item.group === 'modules').map(item => <span key={item.id} className="rounded-md bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">{item.label}</span>)}
       </div>
       <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Agreed implementation limits">
         {summary.map(([label, value]) => (
@@ -64,7 +60,7 @@ export default function ClientScope({ record, canEdit = false }: { record: Clien
         </div>
       )}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2">
-        <p className="max-w-2xl text-sm text-gray-700">This saved scope is fixed. Editing the delivery plan does not change the agreed quantities or training.</p>
+        <p className="max-w-2xl text-sm text-gray-700">This saved scope is fixed. Editing the plan does not change the agreed rows or quantities.</p>
         <a href="#deviation-log" className="inline-flex min-h-11 items-center rounded text-sm font-medium text-blue-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600">
           {canEdit ? 'Record an extra request' : 'View scope requests'}
         </a>
@@ -81,53 +77,33 @@ export default function ClientScope({ record, canEdit = false }: { record: Clien
               </ul>
             </section>
           )}
-          <section aria-label="Reviewed products">
-            <h3 className="mb-3 font-semibold text-gray-900">Products</h3>
-            <ul className="divide-y divide-gray-100">
-              {scope.modules.map(module => {
-                const selection = selections[module.inScope]
+          <section aria-label="Modules, features and add-ons in scope">
+            <h3 className="mb-3 font-semibold text-gray-900">Modules, features & add-ons</h3>
+            <div className="space-y-4">
+              {SCOPE_GROUPS.map(group => {
+                const rows = scope.items.filter(item => item.group === group.id)
+                if (!rows.length) return null
                 return (
-                  <li key={module.id} className="py-2 first:pt-0 last:pb-0">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-medium">{module.label}</span>
-                      <span className={`rounded-md px-2 py-0.5 text-xs ${selection.className}`}>{selection.label}</span>
-                    </div>
-                    {module.notes && <p className="mt-1 whitespace-pre-wrap break-words text-gray-500">{module.notes}</p>}
-                  </li>
+                  <div key={group.id}>
+                    <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-500">{group.label}</h4>
+                    <ul className="mt-1 divide-y divide-gray-100">
+                      {rows.map(item => (
+                        <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                          <span className="font-medium">{item.label}</span>
+                          <span className={`rounded-md px-2 py-0.5 text-xs ${item.included ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-600'}`}>{item.included ? itemAgreed(item) : 'Not in scope'}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )
               })}
-            </ul>
-          </section>
-          {scope.volumes.length > 0 && (
-            <section aria-label="Agreed quantities">
-              <h3 className="mb-3 font-semibold text-gray-900">Quantities and limits</h3>
-              <dl className="divide-y divide-gray-100">
-                {scope.volumes.map(volume => (
-                  <div key={volume.key} className="grid gap-1 py-2 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:gap-4">
-                    <dt className="font-medium">{volume.label}</dt>
-                    <dd className="whitespace-pre-wrap break-words">
-                      {volume.quantity || 'Not specified'}
-                      {volume.notes && <p className="mt-1 text-gray-500">{volume.notes}</p>}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-          )}
-          <section aria-label="Training scope">
-            <h3 className="mb-3 font-semibold text-gray-900">Training</h3>
-            <dl className="grid gap-3 sm:grid-cols-3">
-              {[['Audience', scope.training.audience], ['Batches', scope.training.batches], ['Languages', scope.training.languages]].map(([label, value]) => (
-                <div key={label}><dt className="text-gray-500">{label}</dt><dd className="mt-1 whitespace-pre-wrap break-words">{value || 'Not specified'}</dd></div>
-              ))}
-            </dl>
-            {scope.training.notes && <p className="mt-3 whitespace-pre-wrap break-words text-gray-500">{scope.training.notes}</p>}
+            </div>
           </section>
           <section aria-label="Contacts recorded in COF">
             <h3 className="mb-3 font-semibold text-gray-900">Contacts in the COF</h3>
             <dl className="grid gap-3 sm:grid-cols-2">
               <div><dt className="text-gray-500">Client SPOC</dt><dd className="mt-1 whitespace-pre-wrap break-words">{scope.contacts.clientSpoc || 'Not specified'}</dd></div>
-              <div><dt className="text-gray-500">Project manager</dt><dd className="mt-1 whitespace-pre-wrap break-words">{scope.contacts.projectManager || 'Not specified'}</dd></div>
+              <div><dt className="text-gray-500">Taqtics project manager</dt><dd className="mt-1 whitespace-pre-wrap break-words">{scope.contacts.projectManager || 'Not specified'}</dd></div>
             </dl>
           </section>
           <section className="border-t border-gray-100 pt-4" aria-label="COF source">

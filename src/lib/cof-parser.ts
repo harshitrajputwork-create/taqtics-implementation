@@ -1,16 +1,19 @@
 import { createHash } from 'node:crypto'
 import { unzipSync, strFromU8 } from 'fflate'
 import { getDocumentProxy } from 'unpdf'
-import { SCOPE_MODULES, SCOPE_VOLUMES, buildScopePlan, scopeWarnings, isSpecified } from './cof-plan'
+import { buildScopePlan, scopeItemId, scopeWarnings } from './cof-plan'
 import { validateScope } from './cof-validation'
 import { parseCofConditions } from './cof-conditions'
-import type { CofImportResult, CofScope } from './cof-types'
+import type { CofImportResult, CofScope, ScopeGroup } from './cof-types'
 
 export const MAX_COF_BYTES = 8 * 1024 * 1024
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const MAX_TEXT = 500_000
 const MAX_ZIP_ENTRIES = 2_000
 const MAX_PAGE_ITEMS = 10_000
+
+const GROUP_HEADINGS: Record<string, ScopeGroup> = { 'general': 'general', 'modules': 'modules', 'product add-ons': 'product_addons', 'product addons': 'product_addons', 'platform add-ons': 'platform_addons', 'platform addons': 'platform_addons' }
+const groupOf = (text: string): ScopeGroup | undefined => GROUP_HEADINGS[text.replace(/\s+/g, ' ').trim().toLowerCase()]
 
 function clean(value: string): string {
   return value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/\u00a0/g, ' ').trim()
@@ -113,10 +116,14 @@ async function pdfLines(data: Uint8Array): Promise<string[]> {
           else segments[segments.length - 1].text += ` ${item.text.trim()}`
         }
         const headings = segments.map(s => s.text.toLowerCase())
-        if ((headings[0] === '#' && headings.includes('module') && headings.includes('in scope')) || (headings[0] === 'item' && headings.includes('quantity'))) {
+        if (headings[0] === '#' && headings[1]?.startsWith('module') && headings.includes('in scope')) {
           columns = segments.map(s => s.x)
           lastTableRow = -1
           lines.push(clean(line))
+        } else if (columns && groupOf(segments.map(s => s.text).join(' '))) {
+          // Group headings span the table; they never continue the previous row.
+          lines.push(clean(segments.map(s => s.text).join(' ')))
+          lastTableRow = -1
         } else if (columns) {
           const cells: string[] = columns.map(() => '')
           for (const item of items) {
@@ -162,67 +169,54 @@ function section(lines: string[], from: RegExp, to: RegExp): string[] {
   return lines.slice(start + 1, end < 0 ? undefined : end)
 }
 
-/** Reads the scope section by content, regardless of its annexure number. */
+/** Reads the scope sheet by content, regardless of its annexure number. */
 export function parseScopeLines(lines: string[]): { scope: CofScope; annexure: string; excerpt: string; warnings: string[] } {
   const start = lines.findIndex(l => /^(?:platform\s+)?configuration\s*(?:&|and)?\s*(?:onboarding\s+)?scope(?:\s+sheet)?\s*$/i.test(l))
-  if (start < 0) throw new Error('The configuration scope sheet was not found. Upload the complete COF with its scope annexure, not only the subscription or change request pages.')
+  if (start < 0) throw new Error('The configuration scope sheet was not found. Upload the complete COF with its scope annexure, not only the subscription pages.')
   const next = lines.findIndex((l, i) => i > start && /^ANNEXURE\s+[IVX\d]+\s*$/i.test(l))
   const scopeLines = lines.slice(start, next < 0 ? undefined : next)
   const annexure = lines.slice(Math.max(0, start - 4), start).reverse().find(l => /^ANNEXURE\s+[IVX\d]+\s*$/i.test(l)) || 'Configuration scope sheet'
-  const moduleLines = section(scopeLines, /^(?:3[.)]?\s*)?MODULES IN SCOPE$/i, /^(?:4[.)]?\s*)?CONFIGURATION VOLUMES$/i)
-  const volumeLines = section(scopeLines, /^(?:4[.)]?\s*)?CONFIGURATION VOLUMES$/i, /^(?:5[.)]?\s*)?TRAINING$/i)
-  const trainingLines = section(scopeLines, /^(?:5[.)]?\s*)?TRAINING$/i, /^(?:6[.)]?\s*)?HOW (?:ONBOARDING|IMPLEMENTATION) WORKS$/i)
-  if (!moduleLines.length || !volumeLines.length) throw new Error('The scope annexure is incomplete. Include the “Modules in scope” and “Configuration volumes” tables.')
+  const tableHeading = /^(?:\d+[.)]?\s*)?modules,?\s+features\s*(?:&|and)\s*add-?ons\s+in\s+scope$/i
+  const tableLines = section(scopeLines, tableHeading, /^(?:\d+[.)]?\s*)?how (?:onboarding|implementation) works$/i)
+  if (!tableLines.length) throw new Error('The “Modules, Features & Add-ons in Scope” table was not found. Upload the complete signed COF in the current scope sheet format.')
   const warnings: string[] = []
-  const modules: CofScope['modules'] = []
-  for (const line of moduleLines) {
-    const match = line.match(/^M[\-–‑]?(\d+)\s+(.+?)\s+(Yes|No|Confirm|Pending)\b[\t ]*(.*)$/i)
-    if (!match) {
-      if (/^M[\-–‑]?\d+\b/i.test(line)) warnings.push(`Could not read this product row: ${line}. Check it in the document.`)
-      else if (modules.length && !/^(?:#|Module\b)/i.test(line)) modules[modules.length - 1].notes += `${modules[modules.length - 1].notes ? ' ' : ''}${supplied(line)}`
-      continue
-    }
-    const index = Number(match[1]) - 1, rawLabel = clean(match[2])
-    const aliases: Record<string, string> = { 'audits & inspections': 'audits', 'vm execution tracker': 'vm' }
-    const known = SCOPE_MODULES.find(m => m.label.toLowerCase() === rawLabel.toLowerCase() || m.id === aliases[rawLabel.toLowerCase()])
-    const id = known?.id || (/^roster (?:mgmt|management)$/i.test(rawLabel) ? 'roster' : /^noticeboard$/i.test(rawLabel) ? 'noticeboard' : index === 7 ? 'other' : `module-${index + 1}`)
-    // Keep unknown products and legacy Attendance; never infer inclusion from the row number.
-    modules.push({ id, label: known?.label || rawLabel, inScope: match[3].toLowerCase() === 'yes' ? 'yes' : match[3].toLowerCase() === 'no' ? 'no' : 'confirm', notes: supplied(match[4]) })
-  }
-  if (!modules.length) throw new Error('The product selections could not be read. Upload the original PDF or Word COF export.')
-  const volumes: CofScope['volumes'] = []
-  for (const line of volumeLines) {
-    if (/^Item\s+Quantity/i.test(line)) continue
+  const items: CofScope['items'] = []
+  let group: ScopeGroup | undefined
+  let phased = false
+  for (const line of tableLines) {
     const cells = line.split('\t').map(clean)
-    const known = SCOPE_VOLUMES.find(v => line.toLowerCase().startsWith(`${v.label.toLowerCase()}\t`))
-    if (cells.length >= 2) {
-      const key = known?.key || `custom-${volumes.length + 1}`
-      volumes.push({ key, label: cells[0], quantity: supplied(cells[1]), notes: supplied(cells.slice(2).join(' ')) })
-    } else if (volumes.length && !/^(?:Item|Quantity|Notes)$/i.test(line)) {
-      volumes[volumes.length - 1].notes += `${volumes[volumes.length - 1].notes ? ' ' : ''}${supplied(line)}`
+    const filled = cells.filter(Boolean)
+    if (tableHeading.test(line.trim())) continue // The heading repeats when the table continues on the next page.
+    if (cells[0] === '#') { phased ||= cells.some(cell => /^phase$/i.test(cell)); continue }
+    if (filled.length === 1 && groupOf(filled[0])) { group = groupOf(filled[0]); continue }
+    if (/^\d+$/.test(cells[0]) && cells.length >= 3) {
+      const label = cells[1], answer = cells[2]
+      if (!label) { warnings.push(`Could not read scope row ${cells[0]}. Check it in the document.`); continue }
+      if (!/^(?:yes|no)$/i.test(answer)) warnings.push(`${label}: the COF shows “${answer || 'blank'}” for In Scope. It is treated as not included; correct it if the signed COF says otherwise.`)
+      const base = scopeItemId(label) || `item-${cells[0]}`
+      let id = base
+      for (let n = 2; items.some(item => item.id === id); n++) id = `${base}-${n}`
+      items.push({ id, group: group ?? 'general', label, included: /^yes$/i.test(answer), quantity: supplied(cells[3] ?? '') })
     }
+    // Other lines are wrapped Phase cells ("Phase 2: 40"), which this version does not track.
   }
-  if (!volumes.length) throw new Error('The configuration quantities could not be read. Upload the original COF export.')
-  for (const known of SCOPE_VOLUMES) if (!volumes.some(v => v.key === known.key)) volumes.push({ ...known, quantity: '', notes: '' })
-  const period = rowValue(scopeLines, 'Onboarding Period') || rowValue(scopeLines, 'Implementation Period')
+  if (!items.length) throw new Error('The scope rows could not be read. Upload the original PDF or Word COF export.')
+  const period = rowValue(scopeLines, 'Onboarding Period') || rowValue(scopeLines, 'Implementation Period') || rowValue(lines, 'Onboarding Period')
   const days = period.match(/^(\d+)\s*(?:calendar\s*)?days?$/i)
   const clientArea = section(lines, /^Part A\b/i, /^Part B\b/i)
   const address = rowValue(clientArea, 'Registered Address')
-  const country = ['India', 'United Arab Emirates', 'Saudi Arabia', 'United States', 'United Kingdom', 'Singapore', 'Malaysia', 'Indonesia', 'Philippines', 'Thailand', 'Vietnam', 'Australia', 'Canada', 'South Africa', 'Qatar', 'Kuwait', 'Bahrain', 'Oman'].find(c => new RegExp(`\\b${c}\\b`, 'i').test(address)) || ''
+  const country = ['India', 'United Arab Emirates', 'Saudi Arabia', 'United States', 'United Kingdom', 'Singapore', 'Malaysia', 'Indonesia', 'Philippines', 'Thailand', 'Vietnam', 'Australia', 'Canada', 'South Africa', 'Qatar', 'Kuwait', 'Bahrain', 'Oman'].find(c => new RegExp(`\b${c}\b`, 'i').test(address)) || ''
   const url = rowValue(lines, 'Customer Platform URL')
-  const scope = validateScope({ version: 1,
+  const scope = validateScope({ version: 2,
     reference: rowValue(scopeLines, 'COF Reference') || rowValue(scopeLines, 'Document Reference'),
     client: { name: rowValue(scopeLines, 'Client') || rowValue(clientArea, 'Registered Company Name'), country, accountUrl: url && /^[\w.-]+\.\w+(?:\/.*)?$/.test(url) ? `https://${url}` : /^https?:\/\//i.test(url) ? url : '', salesSpoc: rowValue(lines, 'Sales Executive') },
     implementationDays: days && Number(days[1]) <= 366 ? Number(days[1]) : null,
     contacts: { clientSpoc: rowValue(scopeLines, 'Client SPOC'), projectManager: rowValue(scopeLines, 'Taqtics Project Manager') },
-    modules, volumes,
-    training: { audience: rowValue(trainingLines, 'Who will be trained'), batches: rowValue(trainingLines, 'Number of batches'), languages: rowValue(trainingLines, 'Training language(s)'), notes: rowValue(trainingLines, 'Other') },
+    items,
     conditions: parseCofConditions(scopeLines.join('\n').slice(0, 24000)),
   })
-  if (annexure.toUpperCase() === 'ANNEXURE II') warnings.push('This COF labels its configuration scope as Annexure II. The scope tables were used for this import.')
+  if (phased || /^yes$/i.test(rowValue(lines, 'Phased Roll-Out'))) warnings.push('This COF uses a phased roll-out. Phases are not tracked yet: the plan covers the whole scope in one onboarding period from the first fee receipt.')
   if (country) warnings.push('Country was read from the registered address. Check it in Client details.')
-  if (scope.modules.some(m => m.id === 'attendance' && m.inScope === 'yes')) warnings.push('Attendance Tracking is retained as written in the COF; it has not been renamed to Roster Mgmt.')
-  if (scope.volumes.some(v => v.key.startsWith('custom-') && isSpecified(v.quantity))) warnings.push('The COF includes additional quantity rows. Check that each is covered in the proposed plan.')
   return { scope, annexure, excerpt: scopeLines.join('\n').slice(0, 24000), warnings: [...warnings, ...scopeWarnings(scope)] }
 }
 

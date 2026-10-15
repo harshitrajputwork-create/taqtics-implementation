@@ -1,4 +1,4 @@
-import type { CofScope, CofPlanStep } from './cof-types'
+import type { CofScope, CofPlanStep, ScopeGroup } from './cof-types'
 import { httpUrl, normalizedDayRange } from './validation'
 import { validateCofConditions } from './cof-conditions'
 
@@ -15,26 +15,28 @@ function rows(value: unknown, label: string, max: number): Record<string, unknow
   return value.map(v => object(v, label))
 }
 
+const GROUPS: ScopeGroup[] = ['general', 'modules', 'product_addons', 'platform_addons']
+
 export function validateScope(value: unknown): CofScope {
-  const s = object(value, 'COF scope'), c = object(s.client, 'Client'), contacts = object(s.contacts, 'Contacts'), t = object(s.training, 'Training')
-  if (s.version !== 1) throw new Error('This scope format is not supported. Upload the COF again.')
+  const s = object(value, 'COF scope'), c = object(s.client, 'Client'), contacts = object(s.contacts, 'Contacts')
+  if (s.version !== 2) throw new Error('This scope format is not supported. Upload the COF again.')
   const days = s.implementationDays
-  if (days !== null && (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > 366)) throw new Error('Implementation period must be between 1 and 366 days.')
-  const modules = rows(s.modules, 'Products', 40).map(m => {
-    if (!['yes', 'no', 'confirm'].includes(String(m.inScope))) throw new Error('Choose Yes, No or Confirm for every product.')
-    const id = text(m.id, 'Product ID', 80), label = text(m.label, 'Product name', 120)
-    if (!id || !label) throw new Error('Every product needs a name and ID.')
-    return { id, label, inScope: m.inScope as 'yes' | 'no' | 'confirm', notes: text(m.notes, 'Product notes') }
+  if (days !== null && (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > 366)) throw new Error('Onboarding period must be between 1 and 366 days.')
+  const items = rows(s.items, 'Scope rows', 60).map(row => {
+    const id = text(row.id, 'Scope row ID', 60), label = text(row.label, 'Scope row name', 160)
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(id) || !label) throw new Error('Every scope row needs a name.')
+    if (!GROUPS.includes(row.group as ScopeGroup)) throw new Error(`${label}: choose a valid scope group.`)
+    if (typeof row.included !== 'boolean') throw new Error(`${label}: choose In scope or Not in scope.`)
+    return { id, group: row.group as ScopeGroup, label, included: row.included, quantity: text(row.quantity, `${label} quantity`, 100) }
   })
-  const volumes = rows(s.volumes, 'Quantities', 40).map(v => ({ key: text(v.key, 'Quantity ID', 80), label: text(v.label, 'Quantity label', 120), quantity: text(v.quantity, 'Quantity', 100), notes: text(v.notes, 'Quantity notes') }))
-  if (new Set(modules.map(m => m.id)).size !== modules.length || new Set(volumes.map(v => v.key)).size !== volumes.length) throw new Error('Scope contains duplicate rows. Upload the COF again.')
+  if (!items.length) throw new Error('The scope needs at least one row.')
+  if (new Set(items.map(item => item.id)).size !== items.length) throw new Error('Scope contains duplicate rows. Upload the COF again.')
   return {
-    version: 1, reference: text(s.reference, 'COF reference', 160), implementationDays: days as number | null,
+    version: 2, reference: text(s.reference, 'COF reference', 160), implementationDays: days as number | null,
     client: { name: text(c.name, 'Client name', 200), country: text(c.country, 'Country', 100), accountUrl: httpUrl(c.accountUrl, 'Account URL') || '', salesSpoc: text(c.salesSpoc, 'Sales SPOC', 120) },
     contacts: { clientSpoc: text(contacts.clientSpoc, 'Client SPOC'), projectManager: text(contacts.projectManager, 'Project manager') },
-    modules, volumes,
-    training: { audience: text(t.audience, 'Training audience'), batches: text(t.batches, 'Training batches', 100), languages: text(t.languages, 'Training languages', 200), notes: text(t.notes, 'Training notes') },
-    ...(s.conditions === undefined ? {} : { conditions: validateCofConditions(s.conditions) }),
+    items,
+    conditions: validateCofConditions(s.conditions),
   }
 }
 

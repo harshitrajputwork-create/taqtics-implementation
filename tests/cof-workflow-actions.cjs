@@ -31,36 +31,34 @@ async function main() {
     assert(h.refreshed.includes('/clients/client'))
   })
   await test('each workflow mutation checks client ownership before RPC execution', async () => {
-    for (const name of ['recordFeeAction', 'saveDependencyAction', 'publishGoLiveReportAction', 'activateWorkflowAction']) {
+    for (const name of ['recordFeeAction', 'recordClientInputAction', 'publishGoLiveReportAction']) {
       const h = harness({ denied: true }); await assert.rejects(h.action[name]('client', new FormData()), /client owner/); assert.equal(h.calls.length, 0)
     }
   })
-  await test('invalid dependency dates stop before a database write', async () => {
-    const h = harness(); await assert.rejects(h.action.saveDependencyAction('client', form({ dependency_id: 'source-material', requested_on: '2026-02-30' })), /valid date/); assert.equal(h.calls.length, 0)
+  await test('client inputs record only the received date and a note', async () => {
+    const h = harness(); await assert.rejects(h.action.recordClientInputAction('client', form({ input_key: 'source-material', received_on: '2026-02-30' })), /valid date/); assert.equal(h.calls.length, 0)
+    await h.action.recordClientInputAction('client', form({ input_key: 'source-material', received_on: '2026-10-02', notes: 'Eight formats', requested_on: '2026-10-01' }))
+    assert.deepEqual(h.calls[0], { name: 'record_client_input', args: { p_client_id: 'client', p_input_key: 'source-material', p_received_on: '2026-10-02', p_notes: 'Eight formats' } })
+    await h.action.recordClientInputAction('client', form({ input_key: 'device-access', received_on: '' }))
+    assert.deepEqual(h.calls[1].args, { p_client_id: 'client', p_input_key: 'device-access', p_received_on: null, p_notes: null })
   })
   await test('database rejection is surfaced and does not report a refreshed success', async () => {
     const h = harness({ error: { code: 'P0001', message: 'Recorded fee receipt cannot be changed or removed.' } })
     await assert.rejects(h.action.recordFeeAction('client', form({ fee_confirmed: 'true', fee_received_on: '2026-10-01', fee_reference: 'R1' })), /cannot be changed/)
     assert.deepEqual(h.refreshed, [])
   })
-  await test('report action rejects excess scope and reconstructs canonical agreement values', async () => {
+  await test('report action needs a result for every in-scope row and rebuilds labels from the signed scope', async () => {
     const h = harness()
-    const rows = loadTs('src/lib/cof-workflow.ts').getScopeDeliverables(sample.scope).map(item => ({ ...item, delivered: item.key.startsWith('module:') ? 'Configured' : item.agreed.replace(/^Up to /i, ''), notes: '' }))
-    rows.find(row => row.key === 'volume:checklistTemplates').delivered = '11'
+    const rows = loadTs('src/lib/cof-workflow.ts').getScopeDeliverables(sample.scope).map(item => ({ ...item, status: 'configured', delivered: '', notes: '' }))
+    rows[1].status = 'partial'
     const data = form({ summary: 'Configured', outstanding: '', deliveries: JSON.stringify(rows) })
-    await assert.rejects(h.action.publishGoLiveReportAction('client', data), /from 0 to 10/); assert.equal(h.calls.length, 0)
-    rows.find(row => row.key === 'volume:checklistTemplates').delivered = '10'
+    await assert.rejects(h.action.publishGoLiveReportAction('client', data), /what is outstanding/); assert.equal(h.calls.length, 0)
+    rows[1].notes = 'Five users still to be added.'
     rows[0].label = 'Forged label'; rows[0].agreed = 'Forged scope'
     data.set('deliveries', JSON.stringify(rows)); await h.action.publishGoLiveReportAction('client', data)
     assert.equal(h.calls[0].name, 'publish_go_live_report')
-    assert.equal(h.calls[0].args.p_deliveries[0].label, 'Tasks & Checklists')
-    assert.notEqual(h.calls[0].args.p_deliveries[0].agreed, 'Forged scope')
-  })
-  await test('historical activation extracts conditions from the retained signed source', async () => {
-    const h = harness(); await h.action.activateWorkflowAction('client')
-    assert.equal(h.calls[0].name, 'activate_cof_workflow')
-    assert.equal(h.calls[0].args.p_conditions.dependencies.length, 5)
-    assert.equal(h.calls[0].args.p_conditions.exclusions.length, 6)
+    assert.equal(h.calls[0].args.p_deliveries[0].label, 'Locations')
+    assert.equal(h.calls[0].args.p_deliveries[0].agreed, '10')
   })
   console.log(`${count} workflow action checks passed.`)
 }

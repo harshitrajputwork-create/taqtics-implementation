@@ -24,35 +24,41 @@ function loadTs(relative, overrides = {}, cache = new Map()) {
   vm.runInThisContext(`(function(require,module,exports){${js}\n})`, { filename: file })(localRequire, module, module.exports)
   return module.exports
 }
-const fixture = [
-  ['ANNEXURE III'], ['PLATFORM CONFIGURATION & ONBOARDING SCOPE'], ['1. CLIENT & CONTACTS'],
-  ['COF Reference','TQ-COF-TEST-001'], ['Client','Test Retail'], ['Client SPOC','Test Ops'], ['Taqtics Project Manager','Test PM'],
-  ['2. ONBOARDING PERIOD'], ['Onboarding Period','45 days'], ['3. MODULES IN SCOPE'], ['#','Module','In Scope','Notes'],
-  ['M-1','Tasks & Checklists','Yes','Daily checks'], ['M-2','Audits & Inspections','No',''], ['M-3','Issue Tracking','Yes','Maintenance'],
-  ['M-8','Custom Product','Confirm','To confirm'], ['4. CONFIGURATION VOLUMES'], ['Item','Quantity','Notes'],
-  ['Locations','25',''], ['Checklist Templates','Up to 20','Opening and closing'], ['Audit Templates','0',''], ['Issue Categories','Up to 10',''],
-  ['Corporate User IDs','10',''], ['Location User IDs','25',''], ['BI Dashboards','0',''], ['AI Review Parameters','Up to 100','Images'],
-  ['5. TRAINING'], ['Who will be trained','Store managers'], ['Number of batches','2'], ['Training language(s)','English'], ['Other',''],
-  ['6. HOW ONBOARDING WORKS'], ['The quantities above are the agreed scope.'], ['ANNEXURE IV'], ['Do not include later annexures']
-]
-// Keep the short fixture above for one-page PDF geometry checks. Creation uses the complete clauses.
-const workflowClauseRows = [
+const clauseRows = [
+  ['4. How Onboarding Works'],
   ['1. The quantities above are the agreed scope. Additional items or quantities are handled through a Change Request (CRF) or Professional Services.'],
   ['2. The Client will share a SPOC, source material (SOPs, checklists, audit formats), user details, trainer nominations and device access when Taqtics asks for them.'],
   ["3. Taqtics configures everything the Client supplies. Anything not supplied by the end of the Onboarding Period is completed later under the Client's monthly Professional Support hours. This does not extend the Onboarding Period."],
   ['4. Not included: on-site visits, custom development, integrations, writing SOP or checklist content from scratch, hardware or network setup, and languages not listed above.'],
   ['5. At the end of the Onboarding Period, Taqtics shares a Go-Live Report summarising what was configured. The Subscription Term starts as set out in the COF.'],
   ['6. This document records scope only. It does not change the COF, MSA or Terms.'],
-  ['7. SIGNATURES'],
+  ['5. Signatures'],
 ]
-const workflowFixture = fixture.flatMap(row => row[0] === '3. MODULES IN SCOPE'
-  ? [['Start', 'Works begin on the day the onboarding fee is received'], row]
-  : row[0] === 'The quantities above are the agreed scope.' ? workflowClauseRows : [row])
+// The current scope sheet: one table grouped as General, Modules, Product add-ons and Platform add-ons.
+const scopeRows = [
+  ['ANNEXURE II'], ['PLATFORM CONFIGURATION & ONBOARDING SCOPE'], ['1. Client & Contacts'],
+  ['COF Reference','TQ-COF-TEST-001'], ['Client','Test Retail'], ['Client SPOC','Test Ops'], ['Taqtics Project Manager','Test PM'],
+  ['2. Onboarding Period'], ['Onboarding Period','45 days'], ['Start','Works begin on the day the onboarding fee is received'],
+  ['3. Modules, Features & Add-ons in Scope'], ['#','Module / feature / add-ons','In Scope','Quantity'],
+  ['General'], ['1','Locations','Yes','25'], ['2','Location User IDs','Yes','50'], ['3','Corporate User IDs','Yes','10'], ['4','Workflows','No','—'],
+  ['Modules'], ['5','Tasks & Checklists','Yes','Up to 20'], ['6','Issue Tracking','Yes','—'], ['7','Operational Audit','No','—'],
+  ['Product add-ons'], ['8','AI Image Review','Yes','Up to 100'],
+  ['Platform add-ons'], ['9','Custom BI Dashboards','Yes','2'],
+]
+const fixture = [...scopeRows, ...clauseRows, ['ANNEXURE III'], ['Do not include later annexures']]
+// One-page PDF layout checks use the table without the long clauses.
+const shortFixture = [...scopeRows, ['4. How Onboarding Works'], ['ANNEXURE III'], ['Do not include later annexures']]
+const workflowFixture = fixture
 function fixtureDocx(rows = fixture) {
   const escape = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   const p = s => `<w:p><w:r><w:t>${escape(s)}</w:t></w:r></w:p>`
   const xml = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${rows.map(r => r.length === 1 ? p(r[0]) : `<w:tbl><w:tr>${r.map(v => `<w:tc>${p(v)}</w:tc>`).join('')}</w:tr></w:tbl>`).join('')}</w:body></w:document>`
   return new File([zipSync({ 'word/document.xml': strToU8(xml) })], 'test-cof.docx', { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' })
+}
+function fixturePdf(rows, spacing = 18) {
+  const pdf = new jsPDF({ unit: 'pt' }); pdf.setFontSize(9)
+  rows.forEach((row, i) => row.forEach((cell, col) => pdf.text(cell, (row.length === 2 ? [30, 250] : [30, 60, 300, 380])[col], 30 + i * spacing)))
+  return new File([pdf.output('arraybuffer')], 'test.pdf')
 }
 async function main() {
   const parser = loadTs('src/lib/cof-parser.ts')
@@ -69,97 +75,79 @@ async function main() {
     }
   }
   const parsed = parser.parseScopeLines(fixture.map(r => r.join('\t')))
-  await test('scope annexure preserves quantities and stops before later annexures', () => {
-    assert.equal(parsed.annexure, 'ANNEXURE III')
+  const item = (scope, id) => scope.items.find(row => row.id === id)
+  await test('scope sheet rows keep their group, In Scope answer and quantity, and stop before later annexures', () => {
+    assert.equal(parsed.annexure, 'ANNEXURE II')
+    assert.equal(parsed.scope.version, 2)
     assert.equal(parsed.scope.client.name, 'Test Retail')
+    assert.equal(parsed.scope.reference, 'TQ-COF-TEST-001')
     assert.equal(parsed.scope.implementationDays, 45)
-    assert.equal(parsed.scope.volumes.find(v => v.key === 'checklistTemplates').quantity, 'Up to 20')
-    assert.equal(parsed.scope.training.batches, '2')
+    assert.deepEqual(parsed.scope.contacts, { clientSpoc: 'Test Ops', projectManager: 'Test PM' })
+    assert.deepEqual(parsed.scope.items.map(row => [row.group, row.id, row.included, row.quantity]), [
+      ['general', 'locations', true, '25'], ['general', 'location-user-ids', true, '50'], ['general', 'corporate-user-ids', true, '10'], ['general', 'workflows', false, ''],
+      ['modules', 'tasks-and-checklists', true, 'Up to 20'], ['modules', 'issue-tracking', true, ''], ['modules', 'operational-audit', false, ''],
+      ['product_addons', 'ai-image-review', true, 'Up to 100'], ['platform_addons', 'custom-bi-dashboards', true, '2'],
+    ])
     assert(!parsed.excerpt.includes('later annexures'))
+    assert.deepEqual(parsed.warnings, [])
   })
-  await test('legacy Annexure II is recognised without parsing the change request annexure', () => {
-    const old = fixture.map(r => r.join('\t')); old[0] = 'ANNEXURE II'
-    assert.equal(parser.parseScopeLines(old).scope.reference, 'TQ-COF-TEST-001')
+  await test('all six onboarding clauses are recognised from sections 4 and 5', () => {
+    const conditions = parsed.scope.conditions
+    assert.equal(conditions.feeBeforeKickoff && conditions.startOnFeeReceipt && conditions.goLiveReportRequired, true)
+    assert.equal(conditions.dependencies.length, 5)
+    assert.equal(conditions.exclusions.length, 6)
+    assert.equal(conditions.lateSubmissionPolicy, 'professional_support_no_extension')
+  })
+  await test('a COF without the scope sheet or its table is rejected with a clear message', () => {
     assert.throws(() => parser.parseScopeLines(['ANNEXURE III', 'CHANGE REQUEST FORM']), /scope sheet was not found/)
+    assert.throws(() => parser.parseScopeLines(['PLATFORM CONFIGURATION & ONBOARDING SCOPE', '3. MODULES IN SCOPE', 'M-1\tTasks\tYes']), /Modules, Features & Add-ons in Scope/)
   })
-  await test('included products produce scoped tasks; No and Confirm do not configure products', () => {
-    const plan = plans.buildScopePlan(parsed.scope)
-    assert(plan.some(s => s.step_name === 'Configure Tasks & Checklists (Checklist Templates: Up to 20)' && s.description.includes('Up to 20')))
-    assert(plan.some(s => s.step_name === 'Configure AI review parameters' && s.description.includes('Up to 100')))
-    assert(!plan.some(s => /Configure Operational Audit|Configure Custom Product|Set up BI/.test(s.step_name)))
-    assert.equal(plan.at(-1).ideated_day_range, 'D45')
+  await test('unclear In Scope answers are flagged and treated as not included', () => {
+    const lines = fixture.map(r => r.join('\t')).map(l => l.replace('6\tIssue Tracking\tYes', '6\tIssue Tracking\tConfirm'))
+    const result = parser.parseScopeLines(lines)
+    assert.equal(item(result.scope, 'issue-tracking').included, false)
+    assert(result.warnings.some(w => /Issue Tracking: the COF shows “Confirm”/.test(w)))
   })
-  await test('missing quantities remain unresolved and produce a confirmation task', () => {
-    const scope = structuredClone(parsed.scope); scope.volumes.find(v => v.key === 'checklistTemplates').quantity = ''; scope.implementationDays = null
-    const plan = plans.buildScopePlan(scope)
-    assert(plan.some(s => s.step_name === 'Confirm pending scope details'))
-    assert(plan.find(s => s.step_name === 'Configure Tasks & Checklists').description.includes('to confirm'))
+  await test('phased COFs import as one onboarding: the Phase column and its wrapped cells are ignored', () => {
+    const lines = fixture.flatMap(r => r[0] === '#' ? [[...r, 'Phase']] : r[0] === '1' ? [[...r, 'Phase 1: 10'], ['Phase 2: 15']] : /^\d+$/.test(r[0]) ? [[...r, 'Phase 1']] : [r]).map(r => r.join('\t'))
+    const result = parser.parseScopeLines(lines)
+    assert.deepEqual(result.scope.items.map(row => row.quantity), parsed.scope.items.map(row => row.quantity))
+    assert(result.warnings.some(w => /phased roll-out/.test(w)))
   })
-  await test('declared checklist, audit and training quantities remain visible across 30, 60 and 90 day plans', () => {
-    const scope = structuredClone(parsed.scope)
-    scope.modules.find(m => m.id === 'audits').inScope = 'yes'
-    scope.modules.find(m => m.id === 'issues').inScope = 'no'
-    scope.volumes.find(v => v.key === 'checklistTemplates').quantity = '2'
-    scope.volumes.find(v => v.key === 'auditTemplates').quantity = '2'
-    scope.training.batches = '3'
-    for (const days of [30, 60, 90]) {
-      scope.implementationDays = days
+  await test('a table split across pages keeps every row after the repeated heading', () => {
+    const lines = fixture.flatMap(r => r[0] === 'Modules' ? [['3. Modules, Features & Add-ons in Scope'], ['#','Module / feature / add-ons','In Scope','Quantity'], r] : [r]).map(r => r.join('\t'))
+    assert.equal(parser.parseScopeLines(lines).scope.items.length, 9)
+  })
+  await test('the plan has one task per in-scope row and none for rows that are not in scope', () => {
+    for (const days of [30, 45, 60, 90]) {
+      const scope = { ...structuredClone(parsed.scope), implementationDays: days }
       const plan = plans.buildScopePlan(scope)
-      const checklists = plan.filter(s => s.scope_item_ids.includes('module:tasks'))
-      const audits = plan.filter(s => s.scope_item_ids.includes('module:audits'))
-      const training = plan.filter(s => s.scope_item_ids.includes('training'))
-      assert.equal(checklists.length, 1)
-      assert.equal(checklists[0].step_name, 'Configure Tasks & Checklists (Checklist Templates: 2)')
-      assert.equal(audits.length, 1)
-      assert.equal(audits[0].step_name, 'Configure Operational Audit (Audit Templates: 2)')
-      assert.equal(training.length, 1)
-      assert.equal(training[0].step_name, 'Complete training (Batches: 3)')
-      assert(!/sessions/i.test(training[0].description))
-      for (const excluded of scope.modules.filter(m => m.inScope !== 'yes')) {
-        assert(!plan.some(s => s.scope_item_ids.includes(`module:${excluded.id}`)))
+      for (const row of scope.items) {
+        const tasks = plan.filter(step => step.scope_item_ids.includes(`item:${row.id}`))
+        assert.equal(tasks.length, row.included ? 1 : 0, `${row.label} at ${days} days`)
       }
+      assert.deepEqual(plan.find(step => step.step_name === 'Set up locations and users').scope_item_ids, ['item:locations', 'item:location-user-ids', 'item:corporate-user-ids'])
+      assert(plan.some(step => step.step_name === 'Configure Tasks & Checklists (Up to 20)'))
+      assert(plan.some(step => step.step_name === 'Set up Custom BI Dashboards (2)'))
+      for (const ref of ['kickoff', 'client-inputs', 'training', 'validation', 'rollout', 'go-live-report', 'handover']) assert.equal(plan.filter(step => step.scope_item_ids.includes(ref)).length, 1, ref)
       assert.equal(plan.at(-1).ideated_day_range, `D${days}`)
-      assert.match(plan[0].description, new RegExp(`${days}-day draft schedule`))
       for (const step of plan) {
         const [start, end = start] = step.ideated_day_range.match(/\d+/g).map(Number)
         assert(start >= 1 && end >= start && end <= days, `${step.step_name}: ${step.ideated_day_range}`)
       }
+      assert.doesNotThrow(() => validation.validateScopePlan(plan))
     }
   })
-  await test('upper limits retain their qualifiers and unknown limits never become item or session counts', () => {
+  await test('long row names still produce valid task names', () => {
     const scope = structuredClone(parsed.scope)
-    scope.volumes.find(v => v.key === 'checklistTemplates').quantity = 'Up to 2'
-    scope.training.batches = 'Up to 3'
-    let plan = plans.buildScopePlan(scope)
-    assert.equal(plan.filter(s => s.scope_item_ids.includes('module:tasks')).length, 1)
-    assert.equal(plan.find(s => s.scope_item_ids.includes('module:tasks')).step_name, 'Configure Tasks & Checklists (Checklist Templates: Up to 2)')
-    assert.equal(plan.find(s => s.scope_item_ids.includes('training')).step_name, 'Complete training (Batches: Up to 3)')
-    scope.volumes.find(v => v.key === 'checklistTemplates').quantity = 'To be confirmed'
-    scope.training.batches = ''
-    plan = plans.buildScopePlan(scope)
-    assert.equal(plan.find(s => s.scope_item_ids.includes('module:tasks')).step_name, 'Configure Tasks & Checklists')
-    assert.match(plan.find(s => s.scope_item_ids.includes('module:tasks')).description, /Checklist Templates: to confirm/)
-    assert.equal(plan.find(s => s.scope_item_ids.includes('training')).step_name, 'Complete training')
-    assert.match(plan.find(s => s.scope_item_ids.includes('training')).description, /Batches: to confirm/)
-    assert(plan.some(s => s.step_name === 'Confirm pending scope details'))
-  })
-  await test('long qualified limits stay complete in descriptions without producing invalid task names', () => {
-    const scope = structuredClone(parsed.scope)
-    scope.modules[0].label = 'A'.repeat(120)
-    scope.volumes.find(v => v.key === 'checklistTemplates').quantity = 'Up to 2 per region, only for the locations and workflows agreed in the signed scope sheet.'
-    const plan = plans.buildScopePlan(scope)
-    assert.doesNotThrow(() => validation.validateScopePlan(plan))
-    assert.match(plan.find(s => s.scope_item_ids.includes('module:tasks')).description, /only for the locations and workflows agreed in the signed scope sheet\./)
-  })
-  await test('product order cannot change product identity; unknown products remain visible', () => {
-    const lines = fixture.map(r => r.join('\t')).map(l => l.replace('M-2\tAudits & Inspections', 'M-2\tNoticeboard'))
-    const scope = parser.parseScopeLines(lines).scope
-    assert.equal(scope.modules[1].id, 'noticeboard')
-    assert.equal(scope.modules[3].label, 'Custom Product')
+    item(scope, 'ai-image-review').label = 'A'.repeat(160)
+    item(scope, 'ai-image-review').quantity = 'Up to 100 images per location per month, reviewed against the agreed standards'
+    assert.doesNotThrow(() => validation.validateScopePlan(plans.buildScopePlan(scope)))
   })
   await test('Word table cells and XML entities are read without rendering uploaded markup', async () => {
     const result = await parser.parseCofFile(fixtureDocx())
-    assert.equal(result.scope.modules[0].label, 'Tasks & Checklists')
+    assert.equal(item(result.scope, 'tasks-and-checklists').label, 'Tasks & Checklists')
+    assert.equal(result.scope.conditions.dependencies.length, 5)
     assert.equal(result.source.sha256.length, 64)
     assert.equal(result.plan.at(-1).ideated_day_range, 'D45')
   })
@@ -190,16 +178,13 @@ async function main() {
     const p = s => s ? `<w:p><w:r><w:t>${escape(s)}</w:t></w:r></w:p>` : '<w:p/>'
     const xml = `<w:document><w:body>${rows.map(r => r.length === 1 ? p(r[0]) : `<w:tbl><w:tr>${r.map(v => `<w:tc>${p(v)}</w:tc>`).join('')}</w:tr></w:tbl>`).join('')}</w:body></w:document>`
     const result = await parser.parseCofFile(new File([zipSync({ 'word/document.xml': strToU8(xml) })], 'empty-paragraphs.docx'))
-    assert.equal(result.scope.modules[0].label, 'Tasks & Checklists')
+    assert.equal(result.scope.items.length, 9)
     assert.equal(result.plan.at(-1).ideated_day_range, 'D45')
   })
-  await test('PDF table columns are recovered from positioned text', async () => {
-    const pdf = new jsPDF({ unit: 'pt' }); pdf.setFontSize(9)
-    fixture.forEach((row, i) => row.forEach((cell, col) => pdf.text(cell, [30, 250, 350, 420][col], 30 + i * 20)))
-    const result = await parser.parseCofFile(new File([pdf.output('arraybuffer')], 'test.pdf'))
+  await test('PDF table columns and group headings are recovered from positioned text', async () => {
+    const result = await parser.parseCofFile(fixturePdf(shortFixture))
     assert.equal(result.scope.client.name, 'Test Retail')
-    assert.equal(result.scope.modules[0].inScope, 'yes')
-    assert.equal(result.scope.volumes.find(v => v.key === 'checklistTemplates').quantity, 'Up to 20')
+    assert.deepEqual(result.scope.items.map(row => [row.group, row.label, row.included, row.quantity]), parsed.scope.items.map(row => [row.group, row.label, row.included, row.quantity]))
   })
   await test('file type, content and size are checked before extraction', async () => {
     await assert.rejects(parser.parseCofFile(new File(['fake'], 'fake.pdf')), /content does not match/)
@@ -251,18 +236,19 @@ async function main() {
     assert.equal((await route.POST(chunkedRequest)).status, 413)
     assert.equal(parsedFiles, 1)
   }))
-  await test('wrapped PDF cells preserve product identity and numeric quantity continuations', async () => {
-    const wrapped = fixture.flatMap(row => row[0] === 'M-1' ? [['M-1', 'Tasks &', 'Yes', 'Daily checks'], ['', 'Checklists', '', '']] : row[0] === 'Checklist Templates' ? [['Checklist Templates', 'Up to', 'Opening and closing'], ['', '20', '']] : [row])
-    const pdf = new jsPDF({ unit: 'pt' }); pdf.setFontSize(9)
-    wrapped.forEach((row, i) => row.forEach((cell, col) => pdf.text(cell, [30, 250, 350, 420][col], 30 + i * 18)))
-    const result = await parser.parseCofFile(new File([pdf.output('arraybuffer')], 'wrapped.pdf'))
-    assert.equal(result.scope.modules[0].id, 'tasks')
-    assert.equal(result.scope.modules[0].label, 'Tasks & Checklists')
-    assert.equal(result.scope.volumes.find(v => v.key === 'checklistTemplates').quantity, 'Up to 20')
-    assert(result.plan.find(s => s.scope_item_ids.includes('module:tasks')).description.includes('Up to 20'))
+  await test('wrapped PDF cells keep the row name and quantity together', async () => {
+    const wrapped = shortFixture.flatMap(row => row[1] === 'Tasks & Checklists' ? [['5', 'Tasks &', 'Yes', 'Up to'], ['', 'Checklists', '', '20']] : [row])
+    const result = await parser.parseCofFile(fixturePdf(wrapped))
+    const tasks = item(result.scope, 'tasks-and-checklists')
+    assert.equal(tasks.label, 'Tasks & Checklists')
+    assert.equal(tasks.quantity, 'Up to 20')
+    assert.equal(tasks.group, 'modules')
+    assert(result.plan.some(step => step.step_name === 'Configure Tasks & Checklists (Up to 20)'))
   })
-  await test('review validation rejects invalid ranges, duplicate fields and unsafe links', () => {
-    const scope = structuredClone(parsed.scope); scope.modules.push(scope.modules[0]); assert.throws(() => validation.validateScope(scope), /duplicate/)
+  await test('review validation rejects old formats, duplicate rows, unknown groups, invalid ranges and unsafe links', () => {
+    const duplicate = structuredClone(parsed.scope); duplicate.items.push(duplicate.items[0]); assert.throws(() => validation.validateScope(duplicate), /duplicate/)
+    const group = structuredClone(parsed.scope); group.items[0].group = 'training'; assert.throws(() => validation.validateScope(group), /scope group/)
+    const old = structuredClone(parsed.scope); old.version = 1; assert.throws(() => validation.validateScope(old), /not supported/)
     const unsafe = structuredClone(parsed.scope); unsafe.client.accountUrl = 'javascript:alert(1)'; assert.throws(() => validation.validateScope(unsafe), /https/)
     const plan = plans.buildScopePlan(parsed.scope); plan[0].ideated_day_range = 'D4-D2'; assert.throws(() => validation.validateScopePlan(plan), /Day range/)
   })
@@ -282,10 +268,9 @@ async function main() {
     })
     return { action, calls, revalidated }
   }
-  function reviewedForm(file = fixtureDocx(workflowFixture)) {
+  function reviewedForm(file = fixtureDocx()) {
     const data = new FormData()
-    const agreedScope = parser.parseScopeLines(workflowFixture.map(row => row.join('\t'))).scope
-    agreedScope.modules = agreedScope.modules.map(module => module.inScope === 'confirm' ? { ...module, inScope:'no' } : module)
+    const agreedScope = parser.parseScopeLines(fixture.map(row => row.join('\t'))).scope
     for (const [key, value] of Object.entries({
       cof_reviewed:'true', cof_origin:'upload', name:'Reviewed Retail', owner_id:'member',
       cof_signed_confirmed:'true', cof_signed_on:'2026-10-01', cof_signer_name:'Client signer', cof_signed_document_url:'https://example.com/signed-cof.pdf',
@@ -300,7 +285,7 @@ async function main() {
     return data
   }
   await test('creation reparses actual file bytes and sends reviewed fields with server provenance to the COF RPC', async () => {
-    const file=fixtureDocx(workflowFixture), data=reviewedForm(file), {action,calls,revalidated}=actionHarness()
+    const file=fixtureDocx(), data=reviewedForm(file), {action,calls,revalidated}=actionHarness()
     assert.deepEqual(await action.createClientAction(data),{id:'created-client'})
     assert.equal(calls.length,1); assert.equal(calls[0].name,'create_implementation_with_cof_workflow')
     const {client_fields:fields,from_trial:trial}=calls[0].args
@@ -372,28 +357,28 @@ async function main() {
     assert.equal(fields.fee_received_on, undefined)
     assert.equal(fields.fee_reference, undefined)
   })
-  await test('review cannot remove report tasks or dependency references from the agreed plan', async () => {
+  await test('the reviewed plan cannot drop the Go-Live Report or the task for an in-scope row', async () => {
     for (const corrupt of [
       plan => plan.filter(step => !step.scope_item_ids.includes('go-live-report')),
-      plan => { plan[0].scope_item_ids = plan[0].scope_item_ids.filter(id => !id.startsWith('dependency:')); return plan },
-      plan => { plan.find(step => step.scope_item_ids.includes('module:tasks')).scope_item_ids = ['module:tasks']; return plan },
+      plan => plan.filter(step => !step.scope_item_ids.includes('item:tasks-and-checklists')),
+      plan => { plan.find(step => step.scope_item_ids.includes('item:ai-image-review')).scope_item_ids = ['item:workflows']; return plan },
     ]) {
       const data = reviewedForm(); data.set('cof_plan', JSON.stringify(corrupt(JSON.parse(data.get('cof_plan')))))
       const { action, calls } = actionHarness()
-      assert.match((await action.createClientAction(data)).error, /Required scope tasks and dependencies/)
+      assert.match((await action.createClientAction(data)).error, /Every in-scope row keeps its task/)
       assert.equal(calls.length, 0)
     }
   })
-  await test('plan dates cannot extend beyond the duration agreed in the COF', async () => {
+  await test('plan dates cannot extend beyond the onboarding period', async () => {
     const data = reviewedForm(), plan = JSON.parse(data.get('cof_plan'))
     plan.at(-1).ideated_day_range = 'D46'; data.set('cof_plan', JSON.stringify(plan))
     const { action, calls } = actionHarness()
-    assert.match((await action.createClientAction(data)).error, /within the signed COF period/)
+    assert.match((await action.createClientAction(data)).error, /within the onboarding period/)
     assert.equal(calls.length, 0)
   })
-  await test('unsupported uploaded terms cannot be overridden by a supported browser scope', async () => {
-    const amended = workflowFixture.map(row => row.map(cell => cell.replace('This does not extend the Onboarding Period.', 'This extends the Onboarding Period.')))
-    for (const file of [fixtureDocx(), fixtureDocx(amended)]) {
+  await test('unsupported or missing onboarding clauses block creation', async () => {
+    const amended = fixture.map(row => row.map(cell => cell.replace('This does not extend the Onboarding Period.', 'This extends the Onboarding Period.')))
+    for (const file of [fixtureDocx(shortFixture), fixtureDocx(amended)]) {
       const { action, calls } = actionHarness()
       const result = await action.createClientAction(reviewedForm(file))
       assert.match(result.error, /Creation is blocked/)
@@ -402,5 +387,5 @@ async function main() {
   })
   console.log(`${passed} COF regression checks passed.`)
 }
-module.exports = { loadTs, fixtureDocx, fixture, workflowFixture }
+module.exports = { loadTs, fixtureDocx, fixture, shortFixture, workflowFixture }
 if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1 })

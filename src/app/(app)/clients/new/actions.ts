@@ -26,9 +26,9 @@ export async function createClientAction(formData: FormData): Promise<{ error?: 
     validateAgreedScope(reviewedScope)
     const requiredPlan = buildScopePlan(reviewedScope)
     if (plan.length !== requiredPlan.length || plan.some((step, index) => JSON.stringify(step.scope_item_ids) !== JSON.stringify(requiredPlan[index].scope_item_ids))) {
-      throw new Error('Rebuild the plan from the signed scope. Required scope tasks and dependencies must stay in the plan.')
+      throw new Error('Rebuild the plan from the signed scope. Every in-scope row keeps its task.')
     }
-    if (plan.some(step => (dayRange(step.ideated_day_range)?.endDay || 0) > reviewedScope.implementationDays!)) throw new Error('Keep all implementation tasks within the signed COF period.')
+    if (plan.some(step => (dayRange(step.ideated_day_range)?.endDay || 0) > reviewedScope.implementationDays!)) throw new Error('Keep all tasks within the onboarding period.')
     const ownerId = String(formData.get('owner_id') || user.id)
     if (role !== 'admin' && ownerId !== user.id) throw new Error('Only admins can assign a client to another member.')
     const fields: Record<string, unknown> = {
@@ -36,7 +36,7 @@ export async function createClientAction(formData: FormData): Promise<{ error?: 
       owner_id: ownerId,
       kickoff_date: null,
       account_url: httpUrl(formData.get('account_url'), 'Account URL'),
-      modules: reviewedScope.modules.filter(m => m.inScope === 'yes').map(m => m.label),
+      modules: reviewedScope.items.filter(item => item.group === 'modules' && item.included).map(item => item.label),
       weekly_offs: formData.getAll('weekly_offs').filter((value): value is string => typeof value === 'string').join(', '),
     }
     for (const key of ['industry', 'company_size', 'notes', 'ticket_size', 'sales_spoc', 'country', 'tz_offset', 'billing_type']) {

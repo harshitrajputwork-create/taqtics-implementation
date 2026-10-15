@@ -8,7 +8,6 @@ import { actionErrorMessage } from '@/lib/action-error'
 import { buildScopePlan, scopeWarnings } from '@/lib/cof-plan'
 import { validateAgreedScope } from '@/lib/cof-agreement'
 import { COF_UPLOAD_SIZE_ERROR, validateCofUploadSize } from '@/lib/cof-upload'
-import { PRODUCT_CATALOG } from '@/lib/product-catalog'
 import type { CofImportResult, CofPlanStep, CofScope } from '@/lib/cof-types'
 import type { ConfigOption, Profile } from '@/lib/types'
 import { dayRange as parsePlanDayRange } from '@/lib/validation'
@@ -21,10 +20,18 @@ import SignedCofConfirmation from './SignedCofConfirmation'
 
 export const ClientCreatePending = createContext(false)
 
+function locationsQuantity(scope: CofScope) {
+  return scope.items.find((item) => item.included && /^locations?$/i.test(item.label.trim()))?.quantity.trim() ?? ''
+}
+
 function locationsLabel(scope: CofScope) {
-  const quantity = scope.volumes.find((volume) => volume.key === 'locations')?.quantity.trim()
+  const quantity = locationsQuantity(scope)
   if (!quantity) return ''
   return /^\d[\d,]*(?:\.\d+)?$/.test(quantity) ? `${quantity} locations` : quantity
+}
+
+function moduleLabels(scope: CofScope) {
+  return scope.items.filter((item) => item.group === 'modules' && item.included).map((item) => item.label)
 }
 
 export default function ClientCreateForm({ userId, isAdmin, members, configOptions, prefill, fromTrial, proposalUrl }: {
@@ -85,18 +92,18 @@ export default function ClientCreateForm({ userId, isAdmin, members, configOptio
     setPlan(buildScopePlan(nextScope))
     setPlanEdited(false)
     setReviewed(false)
-    setDetails({ ...nextScope.client, companySize: locationsLabel(nextScope) || prefill?.companySize || '', modules: nextScope.modules.filter((module) => module.inScope === 'yes').map((module) => module.label) })
+    setDetails({ ...nextScope.client, companySize: locationsLabel(nextScope) || prefill?.companySize || '', modules: moduleLabels(nextScope) })
     goTo(2)
   }
 
   function changeScope(next: CofScope) {
     if (planEdited && !window.confirm('Changing the scope will rebuild the plan and replace your step edits. Continue?')) return
-    const locationsChanged = scope?.volumes.find((volume) => volume.key === 'locations')?.quantity.trim() !== next.volumes.find((volume) => volume.key === 'locations')?.quantity.trim()
+    const locationsChanged = !scope || locationsQuantity(scope) !== locationsQuantity(next)
     setScope(next)
     setPlan(buildScopePlan(next))
     setPlanEdited(false)
     setReviewed(false)
-    setDetails((current) => ({ ...current, ...next.client, companySize: locationsChanged ? locationsLabel(next) : current.companySize, modules: next.modules.filter((module) => module.inScope === 'yes').map((module) => module.label) }))
+    setDetails((current) => ({ ...current, ...next.client, companySize: locationsChanged ? locationsLabel(next) : current.companySize, modules: moduleLabels(next) }))
   }
 
   function changeDetails(patch: Partial<ClientDetails>) {
@@ -110,15 +117,6 @@ export default function ClientCreateForm({ userId, isAdmin, members, configOptio
     } } : current)
   }
 
-  function changeModule(label: string, selected: boolean) {
-    if (!scope) return
-    const existing = scope.modules.find((module) => module.label === label)
-    const modules = existing
-      ? scope.modules.map((module) => module.label === label ? { ...module, inScope: selected ? 'yes' as const : 'no' as const } : module)
-      : [...scope.modules, { id: PRODUCT_CATALOG.find((product) => product.name === label)?.id ?? `custom-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, label, inScope: selected ? 'yes' as const : 'no' as const, notes: '' }]
-    changeScope({ ...scope, modules })
-  }
-
   function showValidationError(message: string) {
     setValidationError(message)
     requestAnimationFrame(() => { errorRef.current?.focus({ preventScroll: true }); errorRef.current?.scrollIntoView({ block: 'nearest' }) })
@@ -126,7 +124,7 @@ export default function ClientCreateForm({ userId, isAdmin, members, configOptio
 
   function continueToDetails() {
     if (scope?.implementationDays !== null && (!Number.isInteger(scope?.implementationDays) || (scope?.implementationDays ?? 0) < 1 || (scope?.implementationDays ?? 0) > 366)) {
-      showValidationError('Implementation days must be a whole number between 1 and 366, or left blank.')
+      showValidationError('The onboarding period must be a whole number of days between 1 and 366.')
       return
     }
     try { if (scope) validateAgreedScope(scope) } catch (cause) { showValidationError(cause instanceof Error ? cause.message : 'Confirm the agreed scope before continuing.'); return }
@@ -143,7 +141,7 @@ export default function ClientCreateForm({ userId, isAdmin, members, configOptio
       if (!scope || !file || !reviewed) { showValidationError('Import the COF and confirm the reviewed scope and plan before creating the client.'); return }
       try { validateCofUploadSize(file) } catch { showValidationError(COF_UPLOAD_SIZE_ERROR); return }
       if (origin !== 'upload' || !signedConfirmed) { showValidationError('Upload the client-signed COF and confirm its signing details before creating the client.'); return }
-      if (!scope.modules.some((module) => module.inScope === 'yes')) { showValidationError('Select at least one product as In scope before creating the client. Review the modules in the scope or client details.'); return }
+      if (!scope.items.some((item) => item.included)) { showValidationError('Mark at least one row In scope before creating the client.'); return }
       if (!plan.length || plan.length > 100 || plan.some((step) => !step.step_name.trim() || !parsePlanDayRange(step.ideated_day_range))) { showValidationError('Check the plan: add 1–100 named steps and a valid day range for every step.'); return }
       const data = new FormData(event.currentTarget)
       data.set('cof_file', file)
@@ -175,11 +173,11 @@ export default function ClientCreateForm({ userId, isAdmin, members, configOptio
             <input type="hidden" name="cof_plan" value={JSON.stringify(plan)} />
             <input type="hidden" name="cof_reviewed" value={reviewed ? 'true' : 'false'} />
             {imported && <SignedCofConfirmation key={imported.source.sha256} origin={origin} confirmed={signedConfirmed} onConfirm={(value) => { setSignedConfirmed(value); setReviewed(false) }} onReplace={() => goTo(1)} />}
-            <ClientDetailsFields cofBased details={details} onDetailsChange={changeDetails} onModuleChange={changeModule} userId={userId} isAdmin={isAdmin} members={members} configOptions={configOptions} />
+            <ClientDetailsFields cofBased details={details} onDetailsChange={changeDetails} userId={userId} isAdmin={isAdmin} members={members} configOptions={configOptions} />
             <CofPlanReview steps={plan} edited={planEdited} onChange={(steps) => { setPlan(steps.map((step, index) => ({ ...step, step_order: index + 1 }))); setPlanEdited(true); setReviewed(false) }} onRegenerate={() => { if (scope && window.confirm('Replace your step edits with a fresh plan from the reviewed scope?')) { setPlan(buildScopePlan(scope)); setPlanEdited(false); setReviewed(false) } }} />
             <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 space-y-3">
               {warnings.length > 0 && <details><summary className="cursor-pointer text-sm font-medium text-amber-800">{warnings.length} scope {warnings.length === 1 ? 'item needs' : 'items need'} confirmation</summary><ul className="mt-2 list-disc pl-5 space-y-1 text-sm text-gray-600">{warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></details>}
-              <label className="flex items-start gap-3 text-sm text-gray-800 cursor-pointer"><input type="checkbox" name="cof-review-confirmation" checked={reviewed} onChange={(event) => setReviewed(event.target.checked)} className="mt-0.5 w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 shrink-0" /><span>The products, quantities, training and duration match the signed COF. I have checked the client details and implementation plan.</span></label>
+              <label className="flex items-start gap-3 text-sm text-gray-800 cursor-pointer"><input type="checkbox" name="cof-review-confirmation" checked={reviewed} onChange={(event) => setReviewed(event.target.checked)} className="mt-0.5 w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 shrink-0" /><span>The scope rows, quantities and onboarding period match the signed COF. I have checked the client details and plan.</span></label>
               {reviewed && <p className="flex items-center gap-1.5 text-xs text-blue-700"><Check className="w-4 h-4" />Review confirmed. The scope and plan are ready to save.</p>}
             </div>
             <div className="flex flex-wrap items-center gap-3 border-t border-gray-100 pt-6"><button type="button" onClick={() => goTo(2)} className="inline-flex items-center gap-1.5 px-3 py-2 text-sm text-gray-600"><ArrowLeft className="w-4 h-4" />Back to scope</button><fieldset disabled={!reviewed || !file || !scope || origin !== 'upload' || !signedConfirmed} className="min-w-0 flex flex-wrap items-center gap-3"><SubmitButton /></fieldset></div>

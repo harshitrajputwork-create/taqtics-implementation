@@ -89,16 +89,17 @@ async function main() {
     const form = new FormData()
     form.set('cof_file', new File([fs.readFileSync(sourcePath)], path.basename(sourcePath), { type: 'application/pdf' }))
     form.set('signer_name', 'Walkthrough operator')
-    form.set('signed_on', date(-40))
+    form.set('signed_on', date(-400))
     form.set('simulation_confirmed', 'true')
     let id, state
-    await test('actual demo COF produces its scope, dependencies and 8-step plan', async () => {
+    await test('the supplied COF produces its scope, client inputs and a task for every in-scope row', async () => {
       const result = await actions.sandboxCreateAction(form)
       assert.ok(result.id, result.error)
       id = result.id
       state = await runtime.getSandboxClient(id)
-      assert.equal(state.scope.reference, 'TQ-COF-DEMO-MOCK-RETAIL-2026-001')
-      assert.equal(state.steps.length, 8)
+      const included = state.scope.items.filter(item => item.included)
+      assert.ok(included.length > 0)
+      for (const item of included) assert.ok(state.steps.some(step => step.scope_item_ids?.includes(`item:${item.id}`)), item.label)
       assert.equal(state.dependencies.length, 5)
       assert.equal(state.client.kickoff_date, null)
       assert.match(state.source.agreement.signerName, /DEMO SIMULATION/)
@@ -106,29 +107,32 @@ async function main() {
     await test('fee gate and database-owned kickoff work through sandbox actions', async () => {
       await assert.rejects(actions.sandboxStepAction(id, state.steps[0].id, 'in_progress'), /fee receipt/)
       const fee = new FormData()
-      fee.set('fee_confirmed', 'true'); fee.set('fee_received_on', date(-31)); fee.set('fee_reference', 'DEMO-FINANCE-001')
+      // Day 1 is far enough back that the onboarding period has just ended.
+      fee.set('fee_confirmed', 'true'); fee.set('fee_received_on', date(-state.scope.implementationDays)); fee.set('fee_reference', 'DEMO-FINANCE-001')
       await actions.sandboxFeeAction(id, fee)
       state = await runtime.getSandboxClient(id)
-      assert.equal(state.client.kickoff_date, date(-31))
+      assert.equal(state.client.kickoff_date, date(-state.scope.implementationDays))
       assert.match(state.delivery.fee_reference, /LOCAL DEMO/)
     })
-    await test('late submission is saved and cannot unlock base-plan configuration', async () => {
+    await test('a late client input is flagged for Professional Support without blocking work', async () => {
       const input = new FormData()
-      for (const [key, value] of Object.entries({ dependency_id: 'source-material', requested_on: date(-31), due_on: date(-25), received_on: date(-1), reference: 'DEMO material folder', notes: 'Submitted after cutoff; remaining configuration uses monthly Professional Support.' })) input.set(key, value)
-      await actions.sandboxDependencyAction(id, input)
+      for (const [key, value] of Object.entries({ input_key: 'source-material', received_on: date(0), notes: 'Submitted after the period; remaining configuration uses monthly Professional Support.' })) input.set(key, value)
+      await actions.sandboxInputAction(id, input)
       state = await runtime.getSandboxClient(id)
       assert.equal(workflow.dependencyState(state.dependencies.find(d => d.dependency_key === 'source-material'), workflow.getImplementationEnd(state.delivery.fee_received_on, state.scope.implementationDays)), 'late')
-      await assert.rejects(actions.sandboxStepAction(id, state.steps.find(s => s.scope_item_ids.includes('module:tasks')).id, 'in_progress'), /Professional Support/)
+      const configure = state.steps.find(step => step.scope_item_ids?.some(ref => ref.startsWith('item:')))
+      await actions.sandboxStepAction(id, configure.id, 'in_progress')
     })
-    await test('Go-Live Report records real scope limits and is immutable', async () => {
-      const entries = workflow.getScopeDeliverables(state.scope).map(item => ({ ...item, delivered: item.key.startsWith('module:') ? 'Configured' : item.key === 'volume:checklistTemplates' ? '8' : (item.agreed.match(/\d+/) || ['1'])[0], notes: item.key === 'volume:checklistTemplates' ? 'Two templates arrived after cutoff; complete under Professional Support.' : 'DEMO evidence' }))
+    await test('Go-Live Report records a result for every in-scope row and is immutable', async () => {
+      const entries = workflow.getScopeDeliverables(state.scope).map((item, index) => ({ ...item, status: index === 0 ? 'partial' : 'configured', delivered: '', notes: index === 0 ? 'Remaining items continue under Professional Support.' : '' }))
       const report = new FormData()
-      report.set('deliveries', JSON.stringify(entries)); report.set('summary', 'LOCAL DEMO: configured eight checklists, locations, users and training.'); report.set('outstanding', 'Two templates and unfinished tasks continue under Professional Support; the signed period is unchanged.')
+      report.set('deliveries', JSON.stringify(entries)); report.set('summary', 'LOCAL DEMO: configured the signed scope.'); report.set('outstanding', 'Open tasks continue under Professional Support; the onboarding period is unchanged.')
       await actions.sandboxPublishAction(id, report)
       state = await runtime.getSandboxClient(id)
       assert.ok(state.report)
-      assert.equal(state.report.report.deliveries.find(item => item.key === 'volume:checklistTemplates').delivered, '8')
-      assert.equal(state.report.report.period_end, date(-2))
+      assert.equal(state.report.report.deliveries.length, entries.length)
+      assert.equal(state.report.report.deliveries[0].status, 'partial')
+      assert.equal(state.report.report.period_end, date(-1))
       await assert.rejects(actions.sandboxPublishAction(id, report), /already|duplicate|one/i)
     })
   }

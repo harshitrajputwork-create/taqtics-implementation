@@ -1,5 +1,3 @@
-export type ScopeSelection = 'yes' | 'no' | 'confirm'
-
 export interface CofConditions {
   version: 1
   feeBeforeKickoff: boolean
@@ -18,17 +16,26 @@ export interface CofConditions {
   }
 }
 
+/** The four headings of the "Modules, Features & Add-ons in Scope" table. */
+export type ScopeGroup = 'general' | 'modules' | 'product_addons' | 'platform_addons'
+
+/** One row of the scope table. Quantity is blank when the COF shows a dash. */
+export interface ScopeItem {
+  id: string
+  group: ScopeGroup
+  label: string
+  included: boolean
+  quantity: string
+}
+
 export interface CofScope {
-  version: 1
+  version: 2
   reference: string
   client: { name: string; country: string; accountUrl: string; salesSpoc: string }
   implementationDays: number | null
   contacts: { clientSpoc: string; projectManager: string }
-  modules: { id: string; label: string; inScope: ScopeSelection; notes: string }[]
-  volumes: { key: string; label: string; quantity: string; notes: string }[]
-  training: { audience: string; batches: string; languages: string; notes: string }
-  /** Optional only for snapshots imported before workflow conditions were captured. */
-  conditions?: CofConditions
+  items: ScopeItem[]
+  conditions: CofConditions
 }
 
 export interface CofAgreement {

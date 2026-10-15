@@ -33,13 +33,20 @@ Create the client only after the client signs the COF. Upload that PDF or Word f
 
 Production uploads and Proposal imports share a 4 MB file limit to leave room for multipart fields within Vercel's 4.5 MB request limit. The browser, extraction API and final client-creation action enforce the same limit. The document parser and isolated local walkthrough retain their 8 MB limit. Larger signed files are not supported in production; direct storage uploads are not implemented.
 
-The app copies account details and proposes tasks for the agreed products, quantities, training and 30, 60, 90 or other stated implementation period. Correct extraction errors to match the signed document. Resolve missing duration, included-product quantities and training commitments before saving. The agreed scope becomes a fixed record; execution task edits do not change it. Extra requests are recorded separately in the deviation log, with their impact and any approval reference. Logging a request does not approve it or increase the agreed quantities.
+The importer reads the scope sheet (**Platform Configuration & Onboarding Scope**), whatever its annexure number:
 
-The supplied Proposal template calls the scope sheet **Annexure II**. The importer recognises the scope heading and tables, so Annexure III also works. It does not use the change request annexure as implementation scope. Missing quantities stay unresolved; proposed day ranges are editable planning suggestions, not dates promised by the COF. Scanned/image-only and password-protected PDFs require an original text export or an unlocked searchable copy.
+- **Client & Contacts:** COF reference, client, client SPOC and Taqtics project manager.
+- **Onboarding Period:** the number of days and the start rule (work begins when the onboarding fee is received).
+- **Modules, Features & Add-ons in Scope:** one table grouped as General, Modules, Product add-ons and Platform add-ons, with In Scope (Yes/No) and Quantity for each row. A dash means no quantity is stated.
+- **How Onboarding Works:** the six standard clauses. Missing or changed clauses block creation for a terms review.
+
+Check each row against the signed document and correct anything read wrongly. The plan has one task per in-scope row, plus kickoff, client inputs, training, validation, go-live, the Go-Live Report and handover, spread across the onboarding period. Only the current scope sheet format is supported. Phased roll-out COFs import as one onboarding period; the Phase column is not tracked yet. Scanned/image-only and password-protected PDFs require an original text export or an unlocked searchable copy.
+
+The agreed scope becomes a fixed record; task edits do not change it. Extra requests are recorded separately in the deviation log. Logging a request does not approve it or change the agreed quantities.
 
 The reviewed scope, source excerpt, filename, SHA-256 and internal signing confirmation are saved with the client. The original file remains in the team's document or signing system, linked from the scope record. The database creates the client, scope and tasks in one transaction and rejects duplicate document bytes. Existing client plans are unchanged; old records without signing details are identified as such.
 
-For another environment, apply `supabase/migrations/20261010173859_persist_cof_scope_and_scoped_plans.sql` and `supabase/migrations/20261010182036_require_signed_cof_for_implementation.sql` after the access-control migration. New creation calls a signed-COF RPC entry point so a database missing this migration cannot silently accept an unsigned import. Apply pending migrations in filename order; preserve existing migration history.
+Apply all migrations in filename order; `20261015120000_simplify_scope_sheet.sql` switches the database to the current scope sheet format.
 
 ### Import directly from Proposal
 
@@ -49,23 +56,19 @@ Choose **Import from Proposal**, open the client's quote, choose **Generate COF*
 
 Transfers require a signed-in Proposal user, the correct popup, matching origins and a one-time browser nonce. They expire after 10 minutes. If signing in closes the browser connection, reopen the import after sign-in. Files are parsed on the Implementation server; they are not sent to an external AI service. Local Proposal development permits `http://127.0.0.1:3100` as the Implementation origin.
 
-## Delivery controls from the signed COF
+## Onboarding after the COF is signed
 
-Apply `supabase/migrations/20261012053817_enforce_signed_scope_delivery_workflow.sql` after all earlier migrations before enabling this version in another environment. New creation calls `create_implementation_with_cof_workflow` and fails if the migration is missing. The Sales-account database has this migration and the subsequent auth-trigger permission fix.
+The process follows the scope sheet's "How Onboarding Works" section:
 
-1. **Signed scope:** upload and internally confirm the signed COF. The importer captures the fee start clause, five client dependencies, late-submission policy, six exclusions and Go-Live Report requirement from the retained scope text. It recognises the complete current Proposal template. Missing or amended clauses block creation for a terms review; they are not replaced with defaults.
-2. **Fee receipt:** the client is created with kickoff pending. The owner or admin records the received date, reference and internal confirmation. Work and rollout are blocked until then. Day 1 is the receipt date; the signed duration sets an inclusive calendar-day cutoff. This is an internal finance check, not a payment gateway integration.
-3. **Client dependencies:** record requests, due dates, receipt dates and references for the client SPOC, source material, user details, trainer nominations and device access. Relevant plan steps remain blocked until their inputs arrive. Follow-up deadlines do not change the signed cutoff.
-4. **Late submissions:** outstanding inputs after the cutoff and later receipts are marked for monthly Professional Support. They cannot unlock base implementation work or extend the period. Late receipts and support notes remain recordable after the final report; the report snapshot stays unchanged.
-5. **Exclusions and changes:** excluded products and unagreed scope references cannot be added to the base plan. Numeric delivery quantities cannot exceed numeric or “Up to N” limits. Qualified/text limits retain their wording and require a recorded explanation. Additional work stays in the separate extra-scope request log for CRF or Professional Services review.
-6. **Go-Live Report:** at or after period end, record configured work, actual delivery against every agreed item, evidence/shortfall reasons and outstanding work. Saving creates an immutable report containing the signed scope, receipt, deadline, dependency snapshot and task status. A PDF export is provided. Handover and completion require the report. The app does not send it to the client or change subscription dates.
-
-Previous COF clients require activation against their retained signed clauses. Activation retains prior tasks and kickoff, attaches dependency gates and adds the report task. Fee receipt must reconcile with an existing kickoff. Records without signed confirmation cannot be activated. Clients without a COF retain their legacy workflow.
+1. **Fee receipt starts the clock.** The client is created with kickoff pending. The owner or an admin records the date the onboarding fee was received and its payment reference. Day 1 is that date, and the onboarding period sets a fixed end date. Tasks cannot start before it. This is an internal finance check, not a payment integration.
+2. **Client inputs are a checklist.** Tick off the client SPOC, source material, user details, trainer nominations and device access as they arrive, with a received date and a note. They never block tasks. Anything missing at the end of the period, or received after it, is flagged for monthly Professional Support and does not extend the period.
+3. **The plan follows the scope.** Each in-scope row keeps its task; those tasks can be renamed or rescheduled but not deleted. Extra internal tasks can be added. Rows not in scope cannot be added to the plan: extra work goes through a Change Request (CRF) or Professional Services and is logged in the deviation log.
+4. **Go-Live Report.** Once every task is done, or the period has ended, record a result for each in-scope row (Configured, Partly configured or Not configured, with a note for any gap), a summary and any outstanding work. The saved report is fixed and can be downloaded as a PDF. Handover requires it. The app does not send it to the client or change subscription dates.
 
 Preview examples (illustrative only; no actual signed client or payment is created):
 
-- `/clients/demo-cof-workflow`: pending fee and dependency controls.
-- `/clients/demo-cof-report/go-live-report`: sample final report showing eight of ten checklist templates delivered and the outstanding work.
+- `/clients/demo-cof-workflow`: waiting for fee receipt.
+- `/clients/demo-cof-report/go-live-report`: a saved report with one row partly configured.
 
 ### Interactive local COF walkthrough
 
@@ -76,7 +79,7 @@ $env:LOCAL_COF_SANDBOX = 'true'
 npx next dev --turbopack --hostname 127.0.0.1 --port 3100
 ```
 
-Open `http://127.0.0.1:3100/sandbox/cof`. Upload the COF, review the extracted scope and simulate signing. The sandbox then saves fee receipts, dependency dates, task progress and a final report in `.local-demo/cof-workflow`, using the same migrations, database functions and access rules as the team workspace. It never connects to hosted Supabase. Signing and payment are explicitly simulated; the source document remains unsigned and unchanged. A past simulated signing/receipt date lets the walkthrough demonstrate the fixed cutoff and late submissions. The sandbox is unavailable in production and rejects non-loopback requests.
+Open `http://127.0.0.1:3100/sandbox/cof`. Upload the COF, review the extracted scope and simulate signing. The sandbox then saves fee receipts, client inputs, task progress and a final report in `.local-demo/cof-workflow`, using the same migrations, database functions and access rules as the team workspace. It never connects to hosted Supabase. Signing and payment are explicitly simulated; the source document remains unsigned and unchanged. A past simulated signing/receipt date lets the walkthrough demonstrate the fixed cutoff and late submissions. The sandbox is unavailable in production and rejects non-loopback requests.
 
 Run `node tests/local-cof-sandbox-regressions.cjs` for the local sandbox guard checks. Set `LOCAL_COF_TEST_PDF` to an absolute sample COF path to include the real PDF extraction-to-report checks.
 

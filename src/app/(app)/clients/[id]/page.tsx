@@ -172,6 +172,8 @@ export default async function ClientDetailPage({
       (profile?.role === 'member' && client.owner_id === user.id)
   }
 
+  // Only the current scope sheet format is supported; there are no older records to show.
+  const signedScope = clientScope?.scope.version === 2 ? clientScope : null
   const owner = typedClient.owner as Profile | null
   const isAdmin = profile?.role === 'admin'
   const { status: headerStatus, overdueDays } = effectiveStatus(
@@ -297,7 +299,7 @@ export default async function ClientDetailPage({
       {/* Tab nav */}
       <div className="account-tabs flex gap-1 mb-6 border-b border-gray-200">
         {[
-          { value: 'plan', label: `${clientScope?.scope.implementationDays || Math.ceil(Math.max(30, ...typedSteps.map((step) => parsePlanDayRange(step.ideated_day_range)?.endDay ?? 1)) / 5) * 5}-Day Plan`, icon: PlanIcon },
+          { value: 'plan', label: `${signedScope?.scope.implementationDays || Math.ceil(Math.max(30, ...typedSteps.map((step) => parsePlanDayRange(step.ideated_day_range)?.endDay ?? 1)) / 5) * 5}-Day Plan`, icon: PlanIcon },
           { value: 'growth', label: 'Growth', icon: GrowthIcon },
           { value: 'activity', label: 'Activity', icon: ActivityIcon },
           { value: 'notes', label: 'Notes', icon: NotesIcon },
@@ -351,15 +353,15 @@ export default async function ClientDetailPage({
         <div className="flex flex-col xl:flex-row gap-6 xl:items-start">
           {/* Left: Plan timeline — fills all remaining space */}
           <div className="flex-1 min-w-0 space-y-8">
-            {clientScope && <ClientScope record={clientScope} canEdit={canEdit} />}
-            {clientScope && <DeliveryWorkflow clientId={id} scope={clientScope.scope} delivery={delivery} dependencies={dependencies} report={goLiveReport} canEdit={canEdit} preview={IS_DEV_BYPASS} />}
+            {signedScope && <ClientScope record={signedScope} canEdit={canEdit} />}
+            {signedScope && <DeliveryWorkflow clientId={id} scope={signedScope.scope} delivery={delivery} dependencies={dependencies} report={goLiveReport} openTasks={typedSteps.filter(step => step.status !== 'done' && !step.scope_item_ids?.some(ref => ref === 'go-live-report' || ref === 'handover')).length} canEdit={canEdit} preview={IS_DEV_BYPASS} />}
             <PlanTimeline
               steps={typedSteps}
               clientId={id}
               canEdit={canEdit}
               kickoffDate={typedClient.kickoff_date}
-              signedDays={clientScope?.scope.implementationDays || undefined}
-              blockedSteps={clientScope ? Object.fromEntries(typedSteps.map(step => [step.id, stepBlockedReason(step, delivery, dependencies, goLiveReport, clientScope!.scope)])) : undefined}
+              signedDays={signedScope?.scope.implementationDays || undefined}
+              blockedSteps={signedScope ? Object.fromEntries(typedSteps.map(step => [step.id, stepBlockedReason(step, delivery, goLiveReport)])) : undefined}
             />
             <DeviationLogSection
               entries={typedLog}

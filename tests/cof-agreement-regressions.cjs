@@ -32,7 +32,7 @@ function form() {
   for (const [key,value] of Object.entries({cof_origin:'upload',cof_signed_confirmed:'true',cof_signed_on:'2026-10-10',cof_signer_name:'Client signer',cof_signed_document_url:'https://example.com/signed.pdf',confirmedBy:'forged-user',confirmedAt:'2000-01-01'})) result.set(key,value)
   return result
 }
-function scope() { return { version:1,reference:'COF-001',client:{name:'Client',country:'India',accountUrl:'',salesSpoc:''},implementationDays:30,contacts:{clientSpoc:'Client lead',projectManager:'Project lead'},modules:[{id:'tasks',label:'Tasks & Checklists',inScope:'yes',notes:''},{id:'audits',label:'Operational Audit',inScope:'no',notes:''},{id:'other',label:'Other Module / Product',inScope:'confirm',notes:''}],volumes:[{key:'checklistTemplates',label:'Checklist Templates',quantity:'Up to 2',notes:''},{key:'auditTemplates',label:'Audit Templates',quantity:'0',notes:''}],training:{audience:'Store managers',batches:'3',languages:'English',notes:''},conditions:parseCofConditions(workflowFixture.map(row => row.join('\t')).join('\n')) } }
+function scope() { return { version:2,reference:'COF-001',client:{name:'Client',country:'India',accountUrl:'',salesSpoc:''},implementationDays:30,contacts:{clientSpoc:'Client lead',projectManager:'Project lead'},items:[{id:'locations',group:'general',label:'Locations',included:true,quantity:'12'},{id:'tasks-and-checklists',group:'modules',label:'Tasks & Checklists',included:true,quantity:'Up to 2'},{id:'operational-audit',group:'modules',label:'Operational Audit',included:false,quantity:''}],conditions:parseCofConditions(workflowFixture.map(row => row.join('\t')).join('\n')) } }
 test('signed agreement derives reviewer and confirmation time from the server',()=>{
   assert.deepEqual(validateSignedCofAgreement(form(),'actual-user',now),{status:'signed',signedOn:'2026-10-10',signerName:'Client signer',documentUrl:'https://example.com/signed.pdf',confirmedBy:'actual-user',confirmedAt:now.toISOString(),method:'internal_review'})
 })
@@ -48,27 +48,19 @@ test('signed copy reference requires HTTPS and rejects credentials or malformed 
   for (const value of ['', 'http://example.com', 'javascript:alert(1)', 'https://user:pass@example.com/file.pdf', 'https://example.com/a b', 'https:\\example.com', 'not a url']) { const data=form(); data.set('cof_signed_document_url',value); assert.throws(()=>validateSignedCofAgreement(data,'user',now)) }
   for (const value of ['', ' '.repeat(10), 'x'.repeat(201)]) { const data=form(); data.set('cof_signer_name',value); assert.throws(()=>validateSignedCofAgreement(data,'user',now)) }
 })
-test('agreed scope requires reference, duration, selected products and resolved product choices',()=>{
+test('agreed scope requires a reference, the onboarding period and at least one in-scope row',()=>{
   assert.doesNotThrow(()=>validateAgreedScope(scope()))
-  for (const corrupt of [s=>{s.reference=''},s=>{s.implementationDays=null},s=>{s.modules[0].inScope='no'},s=>{s.modules[1].inScope='confirm'},s=>{s.modules[2].notes='Included custom configuration'}]) {const data=scope();corrupt(data);assert.throws(()=>validateAgreedScope(data))}
+  for (const [corrupt, message] of [[s=>{s.reference=''},/reference/],[s=>{s.implementationDays=null},/onboarding period/],[s=>{s.items.forEach(item=>{item.included=false})},/In scope/]]) {const data=scope();corrupt(data);assert.throws(()=>validateAgreedScope(data),message)}
 })
-test('agreed product limits reject missing and placeholder terms without changing freeform limits',()=>{
-  for (const quantity of ['', '0', 'TBD', 'TBC', 'unknown', 'to confirm', 'pending', 'Pending client approval', 'Not specified']) {const data=scope();data.volumes[0].quantity=quantity;assert.throws(()=>validateAgreedScope(data),/agreed quantity/)}
-  for (const quantity of ['2', 'Up to 2', 'Unlimited', 'Up to 2 per region']) {const data=scope();data.volumes[0].quantity=quantity;validateAgreedScope(data);assert.equal(data.volumes[0].quantity,quantity)}
-  const absent=scope();absent.volumes=[];assert.throws(()=>validateAgreedScope(absent),/agreed quantity/)
-  const inconsistent=scope();inconsistent.volumes[1].quantity='2';assert.throws(()=>validateAgreedScope(inconsistent),/not included/)
+test('rows shown with a dash need no quantity, and quantities are kept exactly as written',()=>{
+  for (const quantity of ['', '2', 'Up to 2', 'Unlimited', 'Up to 2 per region']) {const data=scope();data.items[1].quantity=quantity;validateAgreedScope(data);assert.equal(data.items[1].quantity,quantity)}
 })
-test('training exclusion stays explicit and creates no training work or missing-training warning',()=>{
-  for (const batches of ['0','0.0','none','NO','not included','Not applicable','NA',' N/A ']) {
-    const data=scope();data.training={audience:'',batches,languages:'',notes:''};validateAgreedScope(data)
-    assert(!buildScopePlan(data).some(step=>step.scope_item_ids.includes('training')))
-    assert(!scopeWarnings(data).some(warning=>/Training details/.test(warning)))
-  }
+test('the plan always has one training task and no warnings for a complete scope',()=>{
+  const plan=buildScopePlan(scope())
+  assert.equal(plan.filter(step=>step.scope_item_ids.includes('training')).length,1)
+  assert.deepEqual(scopeWarnings(scope()),[])
 })
-test('unspecified training cannot pass signoff and positive training terms remain unchanged',()=>{
-  for (const batches of ['', 'TBD','To be confirmed','unknown','pending']) {const data=scope();data.training.batches=batches;assert.throws(()=>validateAgreedScope(data),/training batches/)}
-  for (const batches of ['', 'To be confirmed']) {const data=scope();data.training.batches=batches;assert(buildScopePlan(data).some(step=>step.scope_item_ids.includes('training')));assert(scopeWarnings(data).some(warning=>/Training details/.test(warning)))}
-  for (const batches of ['3','Up to 3']) {const data=scope();data.training.batches=batches;validateAgreedScope(data);assert(buildScopePlan(data).some(step=>step.scope_item_ids.includes('training') && step.description.includes(batches)))}
-  const data=scope();data.training.languages='';assert.throws(()=>validateAgreedScope(data),/training audience and languages/)
+test('missing or changed onboarding clauses block signoff',()=>{
+  const data=scope();data.conditions=parseCofConditions('');assert.throws(()=>validateAgreedScope(data),/Creation is blocked/)
 })
 console.log(`\n${passed} signed COF agreement checks passed.`)

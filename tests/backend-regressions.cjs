@@ -232,17 +232,26 @@ async function main() {
       assert.deepEqual(rows,[{actor_name:'member@taqtics.co',client_name:createFields.name},{actor_name:'member@taqtics.co',client_name:'Convert me'}])
       await as('member')
     })
+    // The signed scope sheet's "How Onboarding Works" clauses, which every saved scope carries.
+    const { parseCofConditions } = loadTs('src/lib/cof-conditions.ts')
+    const scopeExcerpt = ['Start\tWorks begin on the day the onboarding fee is received', '4. How Onboarding Works',
+      '1. The quantities above are the agreed scope. Additional items or quantities are handled through a Change Request (CRF) or Professional Services.',
+      '2. The Client will share a SPOC, source material (SOPs, checklists, audit formats), user details, trainer nominations and device access when Taqtics asks for them.',
+      "3. Taqtics configures everything the Client supplies. Anything not supplied by the end of the Onboarding Period is completed later under the Client's monthly Professional Support hours. This does not extend the Onboarding Period.",
+      '4. Not included: on-site visits, custom development, integrations, writing SOP or checklist content from scratch, hardware or network setup, and languages not listed above.',
+      '5. At the end of the Onboarding Period, Taqtics shares a Go-Live Report summarising what was configured. The Subscription Term starts as set out in the COF.',
+      '6. This document records scope only. It does not change the COF, MSA or Terms.', '5. Signatures'].join('\n')
     const scopedFields = {
       ...createFields, name:'Scoped client', modules:['Wrong manual selection'],
       cof_scope: {
-        source:{kind:'upload',fileName:'signed-cof.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',sha256:'a'.repeat(64),annexure:'Annexure III',excerpt:'Tasks & Checklists: Yes. Audit: No.',agreement:{status:'signed',signedOn:'2026-10-01',signerName:'Client signer',documentUrl:'https://example.com/signed-cof.pdf',confirmedBy:ids.member,confirmedAt:new Date().toISOString(),method:'internal_review'}},
-        scope:{version:1,reference:'COF-TEST-001',client:{name:'Scoped client',country:'India',accountUrl:'https://example.taqtics.co',salesSpoc:'Sales owner'},implementationDays:30,
+        source:{kind:'upload',fileName:'signed-cof.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',sha256:'a'.repeat(64),annexure:'Annexure II',excerpt:scopeExcerpt,agreement:{status:'signed',signedOn:'2026-10-01',signerName:'Client signer',documentUrl:'https://example.com/signed-cof.pdf',confirmedBy:ids.member,confirmedAt:new Date().toISOString(),method:'internal_review'}},
+        scope:{version:2,reference:'COF-TEST-001',client:{name:'Scoped client',country:'India',accountUrl:'https://example.taqtics.co',salesSpoc:'Sales owner'},implementationDays:30,
           contacts:{clientSpoc:'Client lead',projectManager:'Internal lead'},
-          modules:[{id:'tasks',label:'Tasks & Checklists',inScope:'yes',notes:'Up to 5 templates'},{id:'audits',label:'Operational Audit',inScope:'no',notes:''}],
-          volumes:[{key:'locations',label:'Locations',quantity:'12',notes:''},{key:'checklistTemplates',label:'Checklist Templates',quantity:'Up to 5',notes:''}],training:{audience:'Admins',batches:'2',languages:'English',notes:''}},
+          items:[{id:'locations',group:'general',label:'Locations',included:true,quantity:'12'},{id:'tasks-and-checklists',group:'modules',label:'Tasks & Checklists',included:true,quantity:'Up to 5'},{id:'operational-audit',group:'modules',label:'Operational Audit',included:false,quantity:''}],
+          conditions:parseCofConditions(scopeExcerpt)},
         warnings:['Confirm the final training date.'],
       },
-      scoped_steps:[{step_name:'Configure Tasks & Checklists',description:'Configure 5 templates',ideated_day_range:'D1–D5',step_order:1,scope_item_ids:['module:tasks','locations']},{step_name:'Train admins',description:'Two batches',ideated_day_range:'D6',step_order:2,scope_item_ids:['training']}],
+      scoped_steps:[{step_name:'Configure Tasks & Checklists',description:'Configure 5 templates',ideated_day_range:'D1–D5',step_order:1,scope_item_ids:['item:tasks-and-checklists','item:locations']},{step_name:'Train admins',description:'Two batches',ideated_day_range:'D6',step_order:2,scope_item_ids:['training']}],
     }
     const scopedCreate = (fields, trial=null) => scalar('SELECT public.create_implementation_from_signed_cof($1::jsonb,$2,$3::jsonb)',[JSON.stringify(fields),trial,'[]'])
     await test('COF-specific endpoint fails closed without scope while legacy creation remains supported',async()=>{
@@ -293,16 +302,16 @@ async function main() {
     })
     await test('direct RPC rejects malformed scope, selections, payload sizes and task ordering/ranges',async()=>{
       const invalid = [
-        f=>{f.cof_scope=null}, f=>{f.cof_scope.scope.version=2}, f=>{f.cof_scope.source.sha256='invalid'},
+        f=>{f.cof_scope=null}, f=>{f.cof_scope.scope.version=1}, f=>{f.cof_scope.source.sha256='invalid'},
         f=>{f.cof_scope.source.excerpt='x'.repeat(100001)}, f=>{f.cof_scope.source.kind='remote-url'},
         f=>{f.cof_scope.warnings=[{}]}, f=>{f.cof_scope.scope.client.name='Different client'},
-        f=>{f.cof_scope.scope.contacts.clientSpoc=[]}, f=>{f.cof_scope.scope.training.batches=2},
+        f=>{f.cof_scope.scope.contacts.clientSpoc=[]}, f=>{f.cof_scope.scope.items[0].included='yes'},
         f=>{f.cof_scope.scope.implementationDays=367}, f=>{f.cof_scope.scope.implementationDays=1.5},
         f=>{delete f.cof_scope.scope.implementationDays}, f=>{f.cof_scope.scope.client.accountUrl='javascript:alert(1)'},
-        f=>{f.cof_scope.scope.modules=[]}, f=>{f.cof_scope.scope.modules[0].inScope='no'},
-        f=>{f.cof_scope.scope.modules[0].inScope='unknown'}, f=>{f.cof_scope.scope.modules[0].id=''},
-        f=>{f.cof_scope.scope.modules.push(f.cof_scope.scope.modules[0])},
-        f=>{f.cof_scope.scope.volumes.push(f.cof_scope.scope.volumes[0])}, f=>{f.cof_scope.scope.volumes[0].quantity=12},
+        f=>{f.cof_scope.scope.items=[]}, f=>{f.cof_scope.scope.items.forEach(item=>{item.included=false})},
+        f=>{f.cof_scope.scope.items[0].group='training'}, f=>{f.cof_scope.scope.items[0].id=''}, f=>{f.cof_scope.scope.items[0].id='Locations'},
+        f=>{f.cof_scope.scope.items.push(f.cof_scope.scope.items[0])}, f=>{f.cof_scope.scope.items[0].quantity=12},
+        f=>{delete f.cof_scope.scope.conditions}, f=>{f.cof_scope.scope.items=Array(61).fill(f.cof_scope.scope.items[0])},
         f=>{f.scoped_steps=[]}, f=>{f.scoped_steps=Array(101).fill(f.scoped_steps[0])},
         f=>{f.scoped_steps[0].step_name=' '}, f=>{f.scoped_steps[0].step_order=2},
         ...['D0','D5-D2','D3661','D1junk'].map(range=>f=>{f.scoped_steps[0].ideated_day_range=range}),
@@ -332,10 +341,11 @@ async function main() {
       await db.exec('RESET ROLE; ALTER TABLE public.plan_steps DROP CONSTRAINT regression_rejected_task')
       await as('member')
     })
-    await test('reviewed custom products require the agreed implementation duration',async()=>{
+    await test('reviewed custom products require the agreed onboarding period',async()=>{
       const input=structuredClone(scopedFields); input.cof_scope.source.sha256='e'.repeat(64)
-      input.cof_scope.scope.implementationDays=null; input.cof_scope.scope.modules[0]={id:'custom-product',label:'Agreed custom product',inScope:'yes',notes:'Explicit COF product'}
-      await assert.rejects(scopedCreate(input), /implementation period/)
+      input.cof_scope.scope.implementationDays=null; input.cof_scope.scope.items[1]={id:'agreed-custom-product',group:'modules',label:'Agreed custom product',included:true,quantity:''}
+      input.scoped_steps[0].scope_item_ids=['item:agreed-custom-product','item:locations']
+      await assert.rejects(scopedCreate(input), /onboarding period/)
       input.cof_scope.scope.implementationDays=60
       const id=await scopedCreate(input)
       assert.deepEqual(await scalar('SELECT modules FROM public.clients WHERE id=$1',[id]),['Agreed custom product'])
@@ -351,11 +361,7 @@ async function main() {
         f=>{f.cof_scope.source.agreement.signerName='x'.repeat(201)}, f=>{f.cof_scope.source.agreement.documentUrl='http://example.com/signed.pdf'},
         f=>{f.cof_scope.source.agreement.documentUrl='https://user:pass@example.com/signed.pdf'}, f=>{f.cof_scope.source.agreement.documentUrl='https://example.com/a b'},
         f=>{f.cof_scope.scope.reference=''}, f=>{f.cof_scope.scope.implementationDays=null},
-        f=>{f.cof_scope.scope.modules[1].inScope='confirm'}, f=>{f.cof_scope.scope.volumes.pop()},
-        ...['','TBD','TBC','unknown','to confirm','pending','0'].map(q=>f=>{f.cof_scope.scope.volumes[1].quantity=q}),
-        f=>{f.cof_scope.scope.volumes.push({key:'auditTemplates',label:'Audit Templates',quantity:'2',notes:''})},
-        ...['','TBD','to confirm','pending'].map(q=>f=>{f.cof_scope.scope.training.batches=q}),
-        f=>{f.cof_scope.scope.training.audience=''}, f=>{f.cof_scope.scope.training.languages=''},
+        f=>{f.scoped_steps[0].scope_item_ids=['item:operational-audit']}, f=>{f.scoped_steps[0].scope_item_ids=['module:tasks']},
       ]) {
         const input=structuredClone(scopedFields); input.cof_scope.source.sha256='9'.repeat(64); corrupt(input)
         await assert.rejects(scopedCreate(input))
@@ -368,36 +374,37 @@ async function main() {
       for (const fn of ['create_implementation_from_cof','create_implementation']) await assert.rejects(scalar(`SELECT public.${fn}($1::jsonb,NULL,'[]'::jsonb)`,[JSON.stringify(input)]), /signed COF agreement/)
       assert.equal(Number(await scalar('SELECT count(*) FROM public.clients')),before)
     })
-    await test('signed scope can explicitly exclude training and preserves its quantity limits',async()=>{
+    await test('signed scope keeps rows that are not in scope and quantities exactly as written',async()=>{
       const input=structuredClone(scopedFields); input.cof_scope.source.sha256='7'.repeat(64)
-      input.cof_scope.scope.training={audience:'',batches:'0',languages:'',notes:'No training included'}
+      input.cof_scope.scope.items[1].quantity='Up to 5 per region'
       const id=await scopedCreate(input)
       const scope=await scalar('SELECT scope FROM public.client_scope WHERE client_id=$1',[id])
-      assert.equal(scope.training.batches,'0'); assert.equal(scope.volumes[1].quantity,'Up to 5')
+      assert.equal(scope.items[1].quantity,'Up to 5 per region'); assert.equal(scope.items[2].included,false)
+      assert.deepEqual(await scalar('SELECT modules FROM public.clients WHERE id=$1',[id]),['Tasks & Checklists'])
     })
     await test('direct owner inserts cannot store malformed snapshots that would break the client page',async()=>{
       const directClient=await scalar('SELECT public.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify(createFields),'[]'])
       const base=structuredClone(scopedFields.cof_scope); base.source.sha256='f'.repeat(64)
       const directInsert=snapshot=>db.query('INSERT INTO public.client_scope(client_id,source,scope,warnings) VALUES ($1,$2,$3,$4)',[directClient,JSON.stringify(snapshot.source),JSON.stringify(snapshot.scope),JSON.stringify(snapshot.warnings)])
       for (const corrupt of [
-        s=>{s.scope={}}, s=>{s.scope.modules=null}, s=>{s.scope.modules=[{}]},
-        s=>{s.scope.modules[0].inScope='unexpected'}, s=>{s.scope.modules[0].notes=[]},
-        s=>{s.scope.volumes=[null]}, s=>{s.scope.volumes[0].quantity={}},
-        s=>{delete s.scope.training}, s=>{s.scope.training.audience={}},
-        s=>{s.scope.training.languages='x'.repeat(201)}, s=>{s.scope.contacts.clientSpoc=null},
+        s=>{s.scope={}}, s=>{s.scope.items=null}, s=>{s.scope.items=[{}]},
+        s=>{s.scope.items[0].included='yes'}, s=>{s.scope.items[0].label=[]},
+        s=>{s.scope.items=[null]}, s=>{s.scope.items[0].quantity={}}, s=>{s.scope.items[0].quantity='x'.repeat(101)},
+        s=>{delete s.scope.conditions}, s=>{s.scope.items[0].group='other'},
+        s=>{s.scope.contacts.clientSpoc=null},
         s=>{s.scope.client.name={}}, s=>{s.scope.client.country='x'.repeat(101)},
         s=>{s.source={sha256:'f'.repeat(64)}}, s=>{s.source.fileName=[]},
         s=>{s.source.excerpt='x'.repeat(100001)}, s=>{s.warnings=[42]},
         s=>{delete s.source.agreement}, s=>{s.source.agreement.confirmedBy=ids.other},
         s=>{s.source.kind='proposal'}, s=>{s.scope.implementationDays=null},
-        s=>{s.scope.volumes[1].quantity='TBD'},
+        s=>{s.source.excerpt='Tasks & Checklists: Yes.'},
       ]) {
         const snapshot=structuredClone(base); corrupt(snapshot)
         await assert.rejects(directInsert(snapshot))
       }
       assert.equal(Number(await scalar('SELECT count(*) FROM public.client_scope WHERE client_id=$1',[directClient])),0)
       await directInsert(base)
-      assert.equal(await scalar('SELECT scope FROM public.client_scope WHERE client_id=$1',[directClient]).then(scope=>scope.modules[0].label),'Tasks & Checklists')
+      assert.equal(await scalar('SELECT scope FROM public.client_scope WHERE client_id=$1',[directClient]).then(scope=>scope.items[1].label),'Tasks & Checklists')
       assert.equal(await scalar("SELECT provolatile='i' AND NOT prosecdef FROM pg_proc WHERE oid='private.valid_cof_snapshot(jsonb,jsonb,jsonb)'::regprocedure"),true)
     })
     await as('admin')

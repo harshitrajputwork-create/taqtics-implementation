@@ -26,33 +26,32 @@ const { validateAgreedScope } = loadTs('src/lib/cof-agreement.ts')
 const { parseScopeLines } = loadTs('src/lib/cof-parser.ts')
 const { buildScopePlan } = loadTs('src/lib/cof-plan.ts')
 
-// Exact workflow text extracted from the earlier DEMO Mock Retail COF (scope pages 7-9).
+// Section 4 of the current scope sheet, wrapped as the PDF export wraps it.
 const excerpt = `Start\tWorks begin on the day the onboarding fee is received
-6. HOW ONBOARDING WORKS
+4. How Onboarding Works
 1. The quantities above are the agreed scope. Additional items or quantities are handled through a Change
 Request (CRF) or Professional Services.
 2. The Client will share a SPOC, source material (SOPs, checklists, audit formats), user details, trainer
 nominations and device access when Taqtics asks for them.
-3. Taqtics configures everything the Client supplies. Anything not supplied by the end of the Onboarding Period
-is completed later under the Client's monthly Professional Support hours. This does not extend the Onboarding
-Period.
-4. Not included: on-site visits, custom development, integrations, writing SOP or checklist content from scratch,
-hardware or network setup, and languages not listed above.
+3. Taqtics configures everything the Client supplies. Anything not supplied by the end of the Onboarding
+Period is completed later under the Client's monthly Professional Support hours. This does not extend the
+Onboarding Period.
+4. Not included: on-site visits, custom development, integrations, writing SOP or checklist content from
+scratch, hardware or network setup, and languages not listed above.
 5. At the end of the Onboarding Period, Taqtics shares a Go-Live Report summarising what was configured.
 The Subscription Term starts as set out in the COF.
 6. This document records scope only. It does not change the COF, MSA or Terms.
-7. SIGNATURES
+5. Signatures
 Name: Client signatory`
 function scope() {
-  return { version: 1, reference: 'TEST-COF', implementationDays: 30,
+  return { version: 2, reference: 'TEST-COF', implementationDays: 30,
     client: { name: 'Test Retail', country: 'India', accountUrl: '', salesSpoc: '' }, contacts: { clientSpoc: 'Client lead', projectManager: 'Project lead' },
-    modules: [{ id: 'tasks', label: 'Tasks & Checklists', inScope: 'yes', notes: '' }],
-    volumes: [{ key: 'locations', label: 'Locations', quantity: '10', notes: '' }, { key: 'checklistTemplates', label: 'Checklist Templates', quantity: 'Up to 10', notes: '' }],
-    training: { audience: 'Store managers', batches: '1', languages: 'English', notes: '' }, conditions: parseCofConditions(excerpt) }
+    items: [{ id: 'locations', group: 'general', label: 'Locations', included: true, quantity: '10' }, { id: 'tasks-and-checklists', group: 'modules', label: 'Tasks & Checklists', included: true, quantity: 'Up to 10' }],
+    conditions: parseCofConditions(excerpt) }
 }
 let passed = 0
 function test(name, fn) { fn(); console.log(`PASS ${name}`); passed++ }
-test('the real signed-template clauses capture the fee anchor, all client inputs, exclusions and report', () => {
+test('the signed-template clauses capture the fee anchor, all client inputs, exclusions and report', () => {
   const conditions = parseCofConditions(excerpt)
   assertCofConditionsReady(conditions)
   assert.equal(conditions.feeBeforeKickoff, true)
@@ -64,6 +63,9 @@ test('the real signed-template clauses capture the fee anchor, all client inputs
   assert.equal(cofConditionWarnings(conditions).length, 0)
   assert.match(conditions.clauses.goLiveReport, /Subscription Term starts as set out in the COF/)
   validateAgreedScope(scope())
+})
+test('the section can be numbered differently without changing the clauses', () => {
+  assertCofConditionsReady(parseCofConditions(excerpt.replace('4. How Onboarding Works', '6. HOW ONBOARDING WORKS').replace('5. Signatures', '7. SIGNATURES')))
 })
 test('PDF wrapping and typographic differences preserve meaning without changing the raw clause', () => {
   const text = excerpt.replace(/Onboarding|onboarding/g, 'Implementation').replace("Client's", 'Client’s').replace(/Go-Live/g, 'Go‑Live').replace(/on-site/g, 'on‑site').replace(/ /g, '  ')
@@ -79,11 +81,11 @@ test('missing or amended fee receipt language cannot enable kickoff or anchor th
     assert.throws(() => assertCofConditionsReady(conditions), /start condition/)
   }
 })
-test('changed dependencies, late policy, exclusions and report language each block creation', () => {
+test('changed client inputs, late policy, exclusions and report language each block creation', () => {
   for (const [from, to, error] of [
     [' and device access', '', /dependencies/],
     ['This does not extend', 'This extends', /late submission/],
-    ["monthly Professional Support hours", 'additional free implementation hours', /late submission/],
+    ['monthly Professional Support hours', 'additional free onboarding hours', /late submission/],
     ['custom development, ', '', /exclusions/],
     ['Taqtics shares a Go-Live Report', 'Taqtics may share a Go-Live Report', /Go-Live Report/],
     ['Change\nRequest (CRF) or Professional Services', 'verbal request', /change control/],
@@ -95,11 +97,11 @@ test('changed dependencies, late policy, exclusions and report language each blo
   }
 })
 test('extra clauses and amendments cannot silently override supported earlier clauses', () => {
-  for (const text of [excerpt.replace('7. SIGNATURES', '7. Fee receipt is optional and the implementation period may extend.\n7. SIGNATURES'), excerpt.replace('It does not change the COF, MSA or Terms.', 'It changes the COF, MSA or Terms.'), excerpt.replace('1. The quantities', 'Subject to the following special client amendment.\n1. The quantities')]) {
+  for (const text of [excerpt.replace('5. Signatures', '7. Fee receipt is optional and the onboarding period may extend.\n5. Signatures'), excerpt.replace('It does not change the COF, MSA or Terms.', 'It changes the COF, MSA or Terms.'), excerpt.replace('1. The quantities', 'Subject to the following special client amendment.\n1. The quantities')]) {
     assert.throws(() => assertCofConditionsReady(parseCofConditions(text)), /change control/)
   }
 })
-test('reviewed JSON cannot forge condition flags or dependencies against the extracted clauses', () => {
+test('reviewed JSON cannot forge condition flags or client inputs against the extracted clauses', () => {
   for (const corrupt of [c => { c.feeBeforeKickoff = false }, c => { c.dependencies.pop() }, c => { c.exclusions = [] }, c => { c.lateSubmissionPolicy = 'review_required' }, c => { c.clauses.fee = 'No fee is required' }, c => { c.goLiveReportRequired = false }]) {
     const data = parseCofConditions(excerpt); corrupt(data)
     assert.throws(() => validateCofConditions(data), /invalid/)
@@ -107,83 +109,34 @@ test('reviewed JSON cannot forge condition flags or dependencies against the ext
   assert.deepEqual(validateCofConditions(parseCofConditions('')), parseCofConditions(''))
   assert.throws(() => assertCofConditionsReady(parseCofConditions('')), /Creation is blocked/)
 })
-test('historical snapshots stay readable while new creation requires the supported signed conditions', () => {
-  const old = scope(); delete old.conditions
-  assert.equal(validateScope(old).conditions, undefined)
-  assert.throws(() => validateAgreedScope(old), /workflow conditions have not been captured/)
+test('a saved scope must carry its conditions', () => {
+  const missing = scope(); delete missing.conditions
+  assert.throws(() => validateScope(missing), /invalid/)
   const current = scope(); assert.deepEqual(validateScope(current).conditions, current.conditions)
 })
-test('the actual scope parser retains supported workflow conditions alongside quantities', () => {
+test('the scope parser keeps the conditions alongside the scope rows', () => {
   const result = parseScopeLines([
     'ANNEXURE II', 'PLATFORM CONFIGURATION & ONBOARDING SCOPE', 'COF Reference\tTEST-COF', 'Client\tTest Retail', 'Onboarding Period\t30 days', excerpt.split('\n')[0],
-    '3. MODULES IN SCOPE', 'M-1\tTasks & Checklists\tYes\tDaily checks', '4. CONFIGURATION VOLUMES', 'Checklist Templates\tUp to 10\t',
-    '5. TRAINING', 'Who will be trained\tStore managers', 'Number of batches\t1', 'Training language(s)\tEnglish', ...excerpt.split('\n').slice(1),
+    '3. Modules, Features & Add-ons in Scope', '#\tModule / feature / add-ons\tIn Scope\tQuantity', 'Modules', '1\tTasks & Checklists\tYes\tUp to 10', ...excerpt.split('\n').slice(1),
   ])
   validateAgreedScope(result.scope)
-  assert.equal(result.scope.volumes[0].quantity, 'Up to 10')
+  assert.equal(result.scope.items[0].quantity, 'Up to 10')
   assert.equal(result.scope.conditions.lateSubmissionPolicy, 'professional_support_no_extension')
   assert(!result.warnings.some(warning => /could not be confirmed/.test(warning)))
 })
-test('30, 60 and 90 day plans use dependencies and end with a report without inventing extra configuration', () => {
-  for (const days of [30, 60, 90]) {
+test('30, 45, 60 and 90 day plans start on fee receipt, list the client inputs and end with the report and handover', () => {
+  for (const days of [30, 45, 60, 90]) {
     const data = scope(); data.implementationDays = days
     const plan = buildScopePlan(data)
-    assert.match(plan[0].description, /Day 1 is the fee receipt date/)
-    assert.match(plan[0].description, new RegExp(`period ends on Day ${days}`))
-    assert(plan[0].scope_item_ids.includes('dependency:client-spoc'))
-    const setup = plan.find(step => step.scope_item_ids.includes('locations'))
-    assert(setup.scope_item_ids.includes('dependency:user-details'))
-    assert(setup.scope_item_ids.includes('dependency:device-access'))
-    const configurations = plan.filter(step => step.scope_item_ids.includes('module:tasks'))
-    assert.equal(configurations.length, 1)
-    assert.match(configurations[0].description, /Checklist Templates: Up to 10/)
-    assert(configurations[0].scope_item_ids.includes('dependency:source-material'))
-    const training = plan.find(step => step.scope_item_ids.includes('training'))
-    assert(training.scope_item_ids.includes('dependency:trainer-nominations'))
-    assert(training.scope_item_ids.includes('dependency:device-access'))
+    assert.match(plan[0].description, /Day 1 is the receipt date/)
+    const inputs = plan.find(step => step.scope_item_ids.includes('client-inputs'))
+    for (const label of ['Client SPOC', 'Source material', 'User details', 'Trainer nominations', 'Device access']) assert.match(inputs.description, new RegExp(label))
+    assert.match(inputs.description, new RegExp(`Day ${days}`))
+    assert(!plan.some(step => step.scope_item_ids.some(id => id.startsWith('dependency:'))))
     assert.deepEqual(plan.at(-2).scope_item_ids, ['go-live-report'])
     assert.equal(plan.at(-2).ideated_day_range, `D${days}`)
     assert.deepEqual(plan.at(-1).scope_item_ids, ['handover'])
     assert.equal(plan.at(-1).ideated_day_range, `D${days}`)
   }
-})
-test('setup and module quantity references include only specified signed volumes', () => {
-  const data = scope()
-  data.volumes.push({ key: 'corporateUsers', label: 'Corporate User IDs', quantity: '0', notes: '' }, { key: 'locationUsers', label: 'Location User IDs', quantity: '', notes: '' })
-  let plan = buildScopePlan(data)
-  const setup = plan.find(step => step.step_name === 'Set up locations and users')
-  assert(setup.scope_item_ids.includes('locations'))
-  assert(!setup.scope_item_ids.includes('corporateUsers'))
-  assert(!setup.scope_item_ids.includes('locationUsers'))
-  data.volumes.find(volume => volume.key === 'locations').quantity = ''
-  data.modules.push({ id: 'other', label: 'Other Module / Product', inScope: 'yes', notes: 'Agreed custom product' })
-  data.volumes.push({ key: 'other', label: 'Other Item', quantity: '', notes: '' })
-  plan = buildScopePlan(data)
-  assert(!plan.some(step => step.step_name === 'Set up locations and users'))
-  const other = plan.find(step => step.scope_item_ids.includes('module:other'))
-  assert(other)
-  assert(!other.scope_item_ids.includes('other'))
-  assert(!other.description.includes('Other Item: to confirm'))
-})
-test('optional placeholder quantities never create setup, extra configuration or quantity references', () => {
-  for (const quantity of ['TBD', 'TBC', 'Unknown', 'To confirm', 'Pending client approval', 'Not specified', 'Not stated']) {
-    const data = scope()
-    data.volumes.find(volume => volume.key === 'locations').quantity = quantity
-    data.volumes.push({ key: 'biDashboards', label: 'BI Dashboards', quantity, notes: '' }, { key: 'custom-1', label: 'Extra settings', quantity, notes: '' })
-    const plan = buildScopePlan(data)
-    assert(!plan.some(step => step.step_name === 'Set up locations and users'))
-    assert(!plan.some(step => step.scope_item_ids.includes('biDashboards') || step.scope_item_ids.includes('custom-1')))
-    assert(plan.some(step => step.scope_item_ids.includes('checklistTemplates')))
-  }
-})
-test('training exclusions produce no training task and unsupported rules are never described as agreed', () => {
-  const data = scope(); data.training = { audience: '', batches: '0', languages: '', notes: '' }
-  assert(!buildScopePlan(data).some(step => step.scope_item_ids.includes('training')))
-  data.conditions = parseCofConditions('')
-  const plan = buildScopePlan(data)
-  assert(!plan.some(step => step.scope_item_ids.includes('go-live-report')))
-  assert(!plan.some(step => step.scope_item_ids.some(id => id.startsWith('dependency:'))))
-  assert(!plan[0].description.includes('Day 1 is the fee receipt date'))
-  assert(plan.some(step => step.step_name === 'Confirm pending scope details'))
 })
 console.log(`\n${passed} COF condition checks passed.`)

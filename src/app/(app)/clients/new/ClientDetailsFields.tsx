@@ -27,7 +27,7 @@ const TICKET_SIZE_COLORS: Record<string, string> = {
 export default function ClientDetailsFields({ details, onDetailsChange, onModuleChange, userId, isAdmin, members, configOptions, cofBased = false }: {
   details: ClientDetails
   onDetailsChange: (patch: Partial<ClientDetails>) => void
-  onModuleChange: (label: string, selected: boolean) => void
+  onModuleChange?: (label: string, selected: boolean) => void
   userId: string
   isAdmin: boolean
   members: Profile[]
@@ -168,13 +168,19 @@ export default function ClientDetailsFields({ details, onDetailsChange, onModule
             </div>
 
             {/* Modules */}
-            {moduleLabels.length > 0 && (
+            {cofBased ? details.modules.length > 0 && (
+              <div>
+                <p className={labelCls}>Modules</p>
+                <div className="flex gap-2 flex-wrap">{details.modules.map((module) => <span key={module} className="text-xs font-medium px-2.5 py-1 rounded-full bg-blue-50 text-blue-700">{module}</span>)}</div>
+                <p className="mt-1.5 text-xs text-gray-500">From the Modules rows of the signed scope. Change them in the scope review.</p>
+              </div>
+            ) : moduleLabels.length > 0 && (
               <div>
                 <label className={labelCls}>Modules</label>
                 <div className="flex gap-2 flex-wrap">
                   {moduleLabels.map((module) => (
                     <label key={module} className="cursor-pointer">
-                      <input type="checkbox" name="modules" value={module} checked={details.modules.includes(module)} onChange={(e) => onModuleChange(module, e.target.checked)} className="sr-only peer" />
+                      <input type="checkbox" name="modules" value={module} checked={details.modules.includes(module)} onChange={(e) => onModuleChange?.(module, e.target.checked)} className="sr-only peer" />
                       <span className="text-xs font-medium px-2.5 py-1 rounded-full border border-gray-200 bg-gray-50 text-gray-600 cursor-pointer transition-all peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-blue-600 peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600">
                         {module}
                       </span>
@@ -197,7 +203,7 @@ export default function ClientDetailsFields({ details, onDetailsChange, onModule
             {/* Kickoff date */}
             {cofBased ? <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
               <p className="text-sm font-medium text-blue-900">Kickoff follows fee receipt</p>
-              <p className="mt-1 text-sm text-blue-800">The client is created with a pending start date. Once the fee is received, record its date and payment reference. That date becomes Day 1 of the signed implementation period.</p>
+              <p className="mt-1 text-sm text-blue-800">The client is created with a pending start date. Once the onboarding fee is received, record its date and payment reference. That date becomes Day 1 of the onboarding period.</p>
             </div> : <div>
               <label htmlFor="client-kickoff_date" className={labelCls}>Kickoff date (Day 1)</label>
               <KickoffDateInput className={inputCls} />

@@ -18,7 +18,7 @@ export default function CofPlanReview({ steps, onChange, onRegenerate, edited }:
   return (
     <section className="form-section space-y-4" aria-labelledby="cof-plan-title">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><h2 id="cof-plan-title" className="font-semibold text-gray-900">Implementation plan <span className="font-normal text-gray-500 text-sm">· {steps.length} steps</span></h2><p className="mt-1 text-sm text-gray-500">Day 1 is the fee receipt date. Adjust task descriptions and dates within the signed period. Required scope tasks stay in the plan; additional work needs a separate scope request.</p></div>
+        <div><h2 id="cof-plan-title" className="font-semibold text-gray-900">Onboarding plan <span className="font-normal text-gray-500 text-sm">· {steps.length} steps</span></h2><p className="mt-1 text-sm text-gray-500">Day 1 is the fee receipt date. You can rename tasks and move dates within the onboarding period. Each in-scope row keeps its task.</p></div>
         {edited && <button type="button" onClick={onRegenerate} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-600"><RotateCcw className="w-4 h-4" />Rebuild from scope</button>}
       </div>
       {steps.length === 0 && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Add at least one step before creating the client.</p>}

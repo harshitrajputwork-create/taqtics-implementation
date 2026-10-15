@@ -49,8 +49,8 @@ function fromClauses(clauses: CofConditions['clauses']): CofConditions {
 /** Recognises complete supported COF clauses, never fragments or guessed obligations. */
 export function parseCofConditions(excerpt: string): CofConditions {
   const lines = excerpt.replace(/\r/g, '').split('\n')
-  const start = lines.findIndex(line => /^(?:6[.)]?\s*)?HOW (?:ONBOARDING|IMPLEMENTATION) WORKS$/i.test(compact(line)))
-  const end = lines.findIndex((line, index) => index > start && /^(?:7[.)]?\s*)?SIGNATURES$/i.test(compact(line)))
+  const start = lines.findIndex(line => /^(?:\d+[.)]?\s*)?HOW (?:ONBOARDING|IMPLEMENTATION) WORKS$/i.test(compact(line)))
+  const end = lines.findIndex((line, index) => index > start && /^(?:\d+[.)]?\s*)?SIGNATURES$/i.test(compact(line)))
   const section = start < 0 ? '' : lines.slice(start + 1, end < 0 ? undefined : end).join('\n')
   const numbered = Array.from(section.matchAll(/^\s*(\d+)[.)]\s+([\s\S]*?)(?=^\s*\d+[.)]\s+|$(?![\s\S]))/gm))
   const byNumber = (number: number) => {
