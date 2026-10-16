@@ -37,6 +37,46 @@ async function main() {
     assert.deepEqual(validation.dayRange('d2 — d5'), { startDay: 2, endDay: 5 })
     for (const input of ['D0', 'D5-D2', 'D2garbage', 'D1-D4-D8']) assert.equal(validation.dayRange(input), null)
   })
+  check('hostile day ranges are rejected quickly by every day-range parser', () => {
+    const planDates = loadTs('src/app/(app)/clients/[id]/plan-dates.ts')
+    const started = Date.now()
+    for (const input of [`1-${' '.repeat(200_000)}x`, `D1 -${' '.repeat(30)}D2`, 'D12345']) {
+      assert.equal(validation.dayRange(input), null)
+      assert.equal(planDates.parsePlanDayRange(input), null)
+      assert.throws(() => validation.normalizedDayRange(input), /Day range/)
+    }
+    assert.ok(Date.now() - started < 100, `day ranges took ${Date.now() - started} ms`)
+    assert.equal(validation.normalizedDayRange('D2 - D 5'), 'D2–D5')
+    assert.deepEqual(planDates.parsePlanDayRange('D2–D5'), { startDay: 2, endDay: 5 })
+  })
+  check('demo logins are a bounded list of strings, and stored values render defensively', () => {
+    const valid = [{ id: 'store1@client.example', password: 'Temp-123', extra: { Store: 'HQ' } }, { id: 'store2@client.example', password: '' }]
+    assert.deepEqual(validation.demoCredentials(valid), [valid[0], { ...valid[1], extra: {} }])
+    for (const bad of ['x', null, [null], [{ id: 'a' }], [{ id: 'a', password: 1 }], [{ id: 'a', password: 'b', extra: [] }], [{ id: 'a', password: 'b', extra: { Store: 1 } }], [{ id: 'x'.repeat(501), password: 'b' }], Array(501).fill({ id: 'a', password: 'b' })]) {
+      assert.throws(() => validation.demoCredentials(bad), /demo login/, JSON.stringify(bad)?.slice(0, 80))
+    }
+    assert.deepEqual(validation.readDemoCredentials('x'), [])
+    assert.deepEqual(validation.readDemoCredentials([null, 'row', { id: 7, extra: { Store: null } }]), [{ id: '7', password: '', extra: { Store: '' } }])
+  })
+  await test('session cookies are Secure in production and stay usable over local http in development', async () => {
+    const env = process.env.NODE_ENV
+    try {
+      for (const [mode, secure] of [['production', true], ['development', false]]) {
+        process.env.NODE_ENV = mode
+        const seen = []
+        const ssr = {
+          createServerClient: (url, key, options) => { seen.push(options.cookieOptions); return { auth: { getUser: async () => ({ data: { user: null }, error: null }) } } },
+          createBrowserClient: (url, key, options) => { seen.push(options.cookieOptions); return {} },
+        }
+        await loadTs('src/lib/supabase/server.ts', { '@supabase/ssr': ssr, 'next/headers': { cookies: async () => ({ getAll: () => [], set() {} }) } }).createClient()
+        loadTs('src/lib/supabase/client.ts', { '@supabase/ssr': ssr }).createClient()
+        const response = { cookies: { set() {}, getAll: () => [] } }
+        await loadTs('src/proxy.ts', { '@supabase/ssr': ssr, 'next/server': { NextResponse: { next: () => response, redirect: () => response } } })
+          .proxy({ nextUrl: new URL('http://localhost/login'), url: 'http://localhost/login', headers: new Headers(), cookies: { getAll: () => [], set() {} } })
+        assert.deepEqual(seen, [{ secure }, { secure }, { secure }], mode)
+      }
+    } finally { process.env.NODE_ENV = env }
+  })
   check('return URLs cannot escape the local origin', () => {
     for (const input of ['//evil.example', '/\\evil.example', 'https://evil.example', '/\n/evil.example']) assert.equal(validation.safeReturnPath(input), '/dashboard')
     assert.equal(validation.safeReturnPath('/clients/1?tab=plan'), '/clients/1?tab=plan')
@@ -117,6 +157,8 @@ async function main() {
       GRANT SELECT, INSERT, DELETE ON storage.objects TO authenticated;`)
     const migrations = fs.readdirSync(path.join(root,'supabase/migrations')).filter(n => n.endsWith('.sql')).sort()
     for(const file of migrations) {
+      // Demo logins saved before they moved to trial_credentials must be copied, not lost.
+      if (file === '20261016220000_security_hardening.sql') await db.exec(`INSERT INTO public.trial_accounts(name,demo_credentials) VALUES ('Legacy logins','[{"id":"legacy@client.example","password":"Old-1"}]'),('Malformed logins','"not a list"')`)
       try { await db.exec(fs.readFileSync(path.join(root,'supabase/migrations',file),'utf8')) }
       catch(error) { throw new Error(`${file}: ${error.message}`) }
     }
@@ -129,6 +171,8 @@ async function main() {
     }
     async function as(name) { await db.exec('RESET ROLE'); await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[ids[name]||'']); await db.exec('SET ROLE authenticated') }
     async function scalar(sql,args=[]) { return Object.values((await db.query(sql,args)).rows[0])[0] }
+    // Clients are created only inside the COF workflow RPC, which turns this flag on for its transaction.
+    async function created(sql,args=[]) { return db.transaction(async tx => { await tx.query("SELECT set_config('app.cof_workflow_create','on',true)"); return Object.values((await tx.query(sql,args)).rows[0])[0] }) }
     await test('auth trigger functions reject direct application-role execution',async()=>{
       for (const role of ['anon','authenticated']) {
         for (const fn of ['handle_new_user','accept_invitation_on_login','enforce_taqtics_domain']) {
@@ -177,11 +221,13 @@ async function main() {
       assert.equal(await scalar('SELECT role FROM public.profiles WHERE id=$1',[ids.visitor]),'visitor')
     })
     await test('visitor cannot directly insert a client or alter the shared library',async()=>{
-      await assert.rejects(db.query('INSERT INTO public.clients(name,owner_id,created_by) VALUES ($1,$2,$2)',['unauthorized',ids.visitor]), /row-level security/)
+      await assert.rejects(db.query('INSERT INTO public.clients(name,owner_id,created_by) VALUES ($1,$2,$2)',['unauthorized',ids.visitor]), /signed COF in the app/)
+      // Even inside the creation path, RLS still refuses a visitor.
+      await assert.rejects(created('INSERT INTO public.clients(name,owner_id,created_by) VALUES ($1,$2,$2) RETURNING id',['unauthorized',ids.visitor]), /row-level security/)
       const res=await db.query("UPDATE public.use_cases SET title='unauthorized' RETURNING id"); assert.equal(res.rows.length,0)
     })
     await as('member')
-    const clientId=await scalar('SELECT private.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify(createFields),'[]'])
+    const clientId=await created('SELECT private.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify(createFields),'[]'])
     await test('atomic creation inserts the complete configured plan',async()=>{
       assert.equal(Number(await scalar('SELECT count(*) FROM public.plan_steps WHERE client_id=$1',[clientId])),10)
     })
@@ -217,8 +263,8 @@ async function main() {
     })
     const trialId=await scalar("INSERT INTO public.trial_accounts(name,owner_id,created_by) VALUES ('Convert me',$1,$1) RETURNING id",[ids.member])
     await test('trial conversion links a complete plan and repeated conversion returns the same client',async()=>{
-      const first=await scalar('SELECT private.create_implementation($1::jsonb,$2,$3::jsonb)',[JSON.stringify(createFields),trialId,'[]'])
-      const second=await scalar('SELECT private.create_implementation($1::jsonb,$2,$3::jsonb)',[JSON.stringify(createFields),trialId,'[]'])
+      const first=await created('SELECT private.create_implementation($1::jsonb,$2,$3::jsonb)',[JSON.stringify(createFields),trialId,'[]'])
+      const second=await created('SELECT private.create_implementation($1::jsonb,$2,$3::jsonb)',[JSON.stringify(createFields),trialId,'[]'])
       assert.equal(first,second)
       assert.equal(await scalar('SELECT converted_client_id FROM public.trial_accounts WHERE id=$1',[trialId]),first)
       assert.equal(Number(await scalar('SELECT count(*) FROM public.plan_steps WHERE client_id=$1',[first])),10)
@@ -250,6 +296,64 @@ async function main() {
       assert.deepEqual(rows,[{actor_name:'member@taqtics.co',client_name:createFields.name},{actor_name:'member@taqtics.co',client_name:'Convert me'}])
       await as('member')
     })
+    await test('clients and converted trials cannot be created directly through the Data API',async()=>{
+      for (const who of ['member','admin']) {
+        await as(who)
+        await assert.rejects(db.query('INSERT INTO public.clients(name,owner_id,created_by) VALUES ($1,$2,$2)',['Direct client',ids[who]]),/signed COF in the app/)
+      }
+      await as('member')
+      const linked=await scalar('SELECT converted_client_id FROM public.trial_accounts WHERE id=$1',[trialId])
+      await assert.rejects(db.query("INSERT INTO public.trial_accounts(name,owner_id,created_by,converted_client_id) VALUES ('Forged',$1,$1,$2)",[ids.member,linked]),/Convert to implementation/)
+      await assert.rejects(db.query("INSERT INTO public.trial_accounts(name,owner_id,created_by,status) VALUES ('Forged',$1,$1,'Converted')",[ids.member]),/Convert to implementation/)
+      await assert.rejects(db.query("INSERT INTO public.trial_accounts(name,owner_id,created_by) VALUES ('Forged',$1,$2)",[ids.other,ids.member]),/admin/)
+      await as('admin'); await db.query("INSERT INTO public.trial_accounts(name,owner_id,created_by) VALUES ('Assigned by an admin',$1,$2)",[ids.member,ids.admin])
+      await as('member'); assert.equal(Number(await scalar("SELECT count(*) FROM public.trial_accounts WHERE name='Forged'")),0)
+    })
+    await test('notes, deviation entries and Activity store the signed-in author and time, not the ones sent',async()=>{
+      const own=await created('SELECT private.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify({...createFields,name:'Authorship client'}),'[]'])
+      const recent=value=>assert.ok(Date.now()-new Date(value).getTime()<60000,`${value} is not now`)
+      for (const [column,value] of [['client_id',own],['trial_account_id',trialId]]) {
+        const note=(await db.query(`INSERT INTO public.client_notes(${column},author_id,author_name,content,created_at) VALUES ($1,$2,'Admin Name','Approved by leadership','2020-01-01') RETURNING author_id,author_name,created_at`,[value,ids.admin])).rows[0]
+        assert.equal(note.author_id,ids.member); assert.equal(note.author_name,'member@taqtics.co'); recent(note.created_at)
+      }
+      const activity=(await db.query("INSERT INTO public.activity_log(client_id,user_id,user_name,action,created_at) VALUES ($1,$2,'Admin Name','approved the signed COF','2020-01-01') RETURNING user_id,user_name,created_at",[own,ids.admin])).rows[0]
+      assert.equal(activity.user_id,ids.member); assert.equal(activity.user_name,'member@taqtics.co'); recent(activity.created_at)
+      const entry=(await db.query("INSERT INTO public.deviation_log(client_id,author_id,note) VALUES ($1,$2,'Delay is client-caused') RETURNING id,author_id",[own,ids.admin])).rows[0]
+      assert.equal(entry.author_id,ids.member)
+      // Owners manage their own entries; only an admin changes someone else's.
+      await as('admin'); const adminEntry=await scalar("INSERT INTO public.deviation_log(client_id,note) VALUES ($1,'Admin entry') RETURNING id",[own]); await as('member')
+      assert.equal((await db.query("UPDATE public.deviation_log SET note='Edited' WHERE id=$1 RETURNING id",[adminEntry])).rows.length,0)
+      assert.equal((await db.query('DELETE FROM public.deviation_log WHERE id=$1 RETURNING id',[adminEntry])).rows.length,0)
+      assert.equal((await db.query("UPDATE public.deviation_log SET note='Edited' WHERE id=$1 RETURNING id",[entry.id])).rows.length,1)
+      await assert.rejects(db.query('UPDATE public.deviation_log SET author_id=$1 WHERE id=$2',[ids.admin,entry.id]),/row-level security/)
+      assert.equal((await db.query('DELETE FROM public.deviation_log WHERE id=$1 RETURNING id',[entry.id])).rows.length,1)
+      await as('admin'); assert.equal((await db.query("UPDATE public.deviation_log SET note='Admin edit' WHERE id=$1 RETURNING id",[adminEntry])).rows.length,1); await as('member')
+    })
+    await test('tasks cannot move between clients and stored day ranges stay short',async()=>{
+      const [from,to]=[await created('SELECT private.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify({...createFields,name:'Move from'}),'[]']), await created('SELECT private.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify({...createFields,name:'Move to'}),'[]'])]
+      await assert.rejects(db.query('UPDATE public.plan_steps SET client_id=$1 WHERE client_id=$2 AND step_order=1',[to,from]),/cannot be moved to another client/)
+      await assert.rejects(db.query("INSERT INTO public.plan_steps(client_id,step_name,ideated_day_range,step_order) VALUES ($1,'Long range',$2,99)",[from,`1-${' '.repeat(40)}x`]),/plan_steps_day_range_length/)
+      await assert.rejects(db.query('UPDATE public.plan_steps SET ideated_day_range=$1 WHERE client_id=$2 AND step_order=1',[`1-${' '.repeat(200000)}x`,from]),/plan_steps_day_range_length/)
+    })
+    await test('demo tenant passwords are readable and writable only by members and admins',async()=>{
+      assert.equal(Number(await scalar("SELECT count(*) FROM information_schema.columns WHERE table_name='trial_accounts' AND column_name='demo_credentials'")),0,'the old trial column is gone')
+      const legacy=await scalar("SELECT c.credentials FROM public.trial_credentials c JOIN public.trial_accounts t ON t.id=c.trial_account_id WHERE t.name='Legacy logins'")
+      assert.deepEqual(legacy,[{id:'legacy@client.example',password:'Old-1'}],'existing logins were copied')
+      assert.deepEqual(await scalar("SELECT c.credentials FROM public.trial_credentials c JOIN public.trial_accounts t ON t.id=c.trial_account_id WHERE t.name='Malformed logins'"),['not a list'],'a malformed old value is kept')
+      const trial=await scalar("INSERT INTO public.trial_accounts(name,owner_id,created_by) VALUES ('Demo logins',$1,$1) RETURNING id",[ids.member])
+      await db.query('INSERT INTO public.trial_credentials(trial_account_id,credentials) VALUES ($1,$2)',[trial,JSON.stringify([{id:'store1@client.example',password:'Temp-123',extra:{}}])])
+      await as('other'); assert.equal((await scalar('SELECT credentials FROM public.trial_credentials WHERE trial_account_id=$1',[trial]))[0].password,'Temp-123')
+      await as('visitor')
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.trial_credentials')),0)
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.trial_accounts WHERE id=$1',[trial])),1,'visitors still see the trial itself')
+      await assert.rejects(db.query('INSERT INTO public.trial_credentials(trial_account_id) VALUES ($1)',[trialId]),/row-level security/)
+      assert.equal((await db.query("UPDATE public.trial_credentials SET credentials='[]' RETURNING trial_account_id")).rows.length,0)
+      await as('member')
+      await assert.rejects(db.query("UPDATE public.trial_credentials SET credentials='{}' WHERE trial_account_id=$1",[trial]),/check constraint/)
+      await assert.rejects(db.query('DELETE FROM public.trial_credentials WHERE trial_account_id=$1',[trial]),/permission denied/)
+      await as('admin'); await db.query('DELETE FROM public.trial_accounts WHERE id=$1',[trial]); await as('member')
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.trial_credentials WHERE trial_account_id=$1',[trial])),0,'deleting the trial removes its logins')
+    })
     // The signed scope sheet's "How Onboarding Works" clauses, which every saved scope carries.
     const { parseCofConditions } = loadTs('src/lib/cof-conditions.ts')
     const scopeExcerpt = ['Start\tWorks begin on the day the onboarding fee is received', '4. How Onboarding Works',
@@ -271,7 +375,7 @@ async function main() {
       },
       scoped_steps:[{step_name:'Configure Tasks & Checklists',description:'Configure 5 templates',ideated_day_range:'D1–D5',step_order:1,scope_item_ids:['item:tasks-and-checklists','item:locations']},{step_name:'Train admins',description:'Two batches',ideated_day_range:'D6',step_order:2,scope_item_ids:['training']}],
     }
-    const scopedCreate = (fields, trial=null) => scalar('SELECT private.create_implementation_from_signed_cof($1::jsonb,$2,$3::jsonb)',[JSON.stringify(fields),trial,'[]'])
+    const scopedCreate = (fields, trial=null) => created('SELECT private.create_implementation_from_signed_cof($1::jsonb,$2,$3::jsonb)',[JSON.stringify(fields),trial,'[]'])
     await test('COF-specific endpoint fails closed without scope while legacy creation remains supported',async()=>{
       await assert.rejects(scopedCreate(createFields),/reviewed COF scope/)
     })
@@ -413,7 +517,7 @@ async function main() {
     await test('older COF RPC cannot bypass the signed agreement requirement',async()=>{
       const input=structuredClone(scopedFields); input.cof_scope.source.sha256='8'.repeat(64); delete input.cof_scope.source.agreement
       const before=Number(await scalar('SELECT count(*) FROM public.clients'))
-      for (const fn of ['create_implementation_from_cof','create_implementation']) await assert.rejects(scalar(`SELECT private.${fn}($1::jsonb,NULL,'[]'::jsonb)`,[JSON.stringify(input)]), /signed COF agreement/)
+      for (const fn of ['create_implementation_from_cof','create_implementation']) await assert.rejects(created(`SELECT private.${fn}($1::jsonb,NULL,'[]'::jsonb)`,[JSON.stringify(input)]), /signed COF agreement/)
       // Only the COF workflow entry point stays in the API-exposed schema.
       for (const fn of ['create_implementation','create_implementation_from_cof','create_implementation_from_signed_cof']) await assert.rejects(scalar(`SELECT public.${fn}($1::jsonb,NULL,'[]'::jsonb)`,[JSON.stringify(createFields)]), /does not exist/)
       assert.equal(Number(await scalar('SELECT count(*) FROM public.clients')),before)
@@ -427,7 +531,7 @@ async function main() {
       assert.deepEqual(await scalar('SELECT modules FROM public.clients WHERE id=$1',[id]),['Tasks & Checklists'])
     })
     await test('direct owner inserts cannot store malformed snapshots that would break the client page',async()=>{
-      const directClient=await scalar('SELECT private.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify(createFields),'[]'])
+      const directClient=await created('SELECT private.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify(createFields),'[]'])
       const base=structuredClone(scopedFields.cof_scope); base.source.sha256='f'.repeat(64)
       const directInsert=snapshot=>db.query('INSERT INTO public.client_scope(client_id,source,scope,warnings) VALUES ($1,$2,$3,$4)',[directClient,JSON.stringify(snapshot.source),JSON.stringify(snapshot.scope),JSON.stringify(snapshot.warnings)])
       for (const corrupt of [
@@ -474,21 +578,21 @@ async function main() {
     const failedTrial=await scalar("INSERT INTO public.trial_accounts(name,owner_id,created_by) VALUES ('Must stay active',$1,$1) RETURNING id",[ids.member])
     const before=Number(await scalar('SELECT count(*) FROM public.clients'))
     await test('missing or invalid plan steps roll back both client creation and trial conversion',async()=>{
-      await assert.rejects(db.query('SELECT private.create_implementation($1::jsonb,$2,$3::jsonb)',[JSON.stringify(createFields),failedTrial,'[]']),/default plan is empty/)
-      await assert.rejects(db.query('SELECT private.create_implementation($1::jsonb,$2,$3::jsonb)',[JSON.stringify(createFields),failedTrial,JSON.stringify([{step_name:null,ideated_day_range:'D1',step_order:1}])]),/null value/)
+      await assert.rejects(created('SELECT private.create_implementation($1::jsonb,$2,$3::jsonb)',[JSON.stringify(createFields),failedTrial,'[]']),/default plan is empty/)
+      await assert.rejects(created('SELECT private.create_implementation($1::jsonb,$2,$3::jsonb)',[JSON.stringify(createFields),failedTrial,JSON.stringify([{step_name:null,ideated_day_range:'D1',step_order:1}])]),/null value/)
       assert.equal(Number(await scalar('SELECT count(*) FROM public.clients')),before)
       assert.equal(await scalar('SELECT status FROM public.trial_accounts WHERE id=$1',[failedTrial]),'Active')
       assert.equal(await scalar('SELECT converted_client_id FROM public.trial_accounts WHERE id=$1',[failedTrial]),null)
     })
     await test('fallback default plan creates all steps when no custom template exists',async()=>{
       const defaults=loadTs('src/lib/plan-template.ts').PLAN_TEMPLATE
-      const id=await scalar('SELECT private.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify(createFields),JSON.stringify(defaults)])
+      const id=await created('SELECT private.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify(createFields),JSON.stringify(defaults)])
       assert.equal(Number(await scalar('SELECT count(*) FROM public.plan_steps WHERE client_id=$1',[id])),10)
     })
     await test('audit log records adds, changes, deletes and sign-ins; only admins read it and nobody can edit it',async()=>{
       await as('admin')
       const defaults=loadTs('src/lib/plan-template.ts').PLAN_TEMPLATE
-      const id=await scalar('SELECT private.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify({...createFields,name:'Audited client'}),JSON.stringify(defaults)])
+      const id=await created('SELECT private.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify({...createFields,name:'Audited client'}),JSON.stringify(defaults)])
       const entries=async()=>(await db.query('SELECT action,record_type,record_label,client_name,changes,actor_name FROM public.audit_log WHERE client_id=$1 ORDER BY id',[id])).rows
       let rows=await entries()
       assert.deepEqual(rows.map(r=>[r.action,r.record_type]),[['create','client']],'the new plan is part of the creation entry')

@@ -98,6 +98,10 @@ async function main() {
     assert.equal(conditions.exclusions.length, 6)
     assert.equal(conditions.lateSubmissionPolicy, 'professional_support_no_extension')
   })
+  await test('the country is read from the Part A registered address', () => {
+    const lines = ['Part A – Client Details', 'Registered Address\t12 Marine Drive, Mumbai, India', 'Part B – Taqtics', ...fixture.map(r => r.join('\t'))]
+    assert.equal(parser.parseScopeLines(lines).scope.client.country, 'India')
+  })
   await test('a COF without the scope sheet or its table is rejected with a clear message', () => {
     assert.throws(() => parser.parseScopeLines(['ANNEXURE III', 'CHANGE REQUEST FORM']), /scope sheet was not found/)
     assert.throws(() => parser.parseScopeLines(['PLATFORM CONFIGURATION & ONBOARDING SCOPE', '3. MODULES IN SCOPE', 'M-1\tTasks\tYes']), /Modules, Features & Add-ons in Scope/)
@@ -171,6 +175,41 @@ async function main() {
     view.setUint32(eocd + 56, 0x07064b50, true)
     view.setUint32(eocd + 64, eocd, true)
     await assert.rejects(parser.parseCofFile(new File([forged], 'forged.docx')), /too many parts/)
+  })
+  await test('ZIP bombs: duplicated directory entries and understated sizes are rejected before full inflate', async () => {
+    // Copies the central directory record of word/document.xml, optionally with a forged size.
+    function forge(xml, copies, declaredSize) {
+      const zip = zipSync({ 'word/document.xml': strToU8(xml) })
+      const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength)
+      const eocd = zip.length - 22, cdStart = view.getUint32(eocd + 16, true), cdSize = view.getUint32(eocd + 12, true)
+      const record = zip.slice(cdStart, cdStart + cdSize)
+      if (declaredSize !== undefined) new DataView(record.buffer).setUint32(24, declaredSize, true)
+      const out = new Uint8Array(cdStart + cdSize * copies + 22)
+      out.set(zip.subarray(0, cdStart))
+      for (let i = 0; i < copies; i++) out.set(record, cdStart + i * cdSize)
+      out.set(zip.subarray(eocd), cdStart + cdSize * copies)
+      const end = new DataView(out.buffer, out.length - 22)
+      end.setUint16(8, copies, true); end.setUint16(10, copies, true); end.setUint32(12, cdSize * copies, true)
+      return new File([out], 'bomb.docx')
+    }
+    const started = Date.now()
+    await assert.rejects(parser.parseCofFile(forge('<w:document/>', 1500)), /unsupported format/)
+    await assert.rejects(parser.parseCofFile(forge(`<w:document>${' '.repeat(20_000_000)}</w:document>`, 1, 1)), /too large/)
+    assert.ok(Date.now() - started < 3000, `ZIP bombs took ${Date.now() - started} ms`)
+  })
+  await test('hostile long lines (whitespace runs, embedded line breaks, long tokens) parse in well under a second', async () => {
+    const pad = ' '.repeat(200_000)
+    const started = Date.now()
+    // Unbounded lines straight into the line parsers.
+    assert.throws(() => parser.parseScopeLines([`configuration${pad}x`]), /scope sheet was not found/)
+    const raw = [...fixture.map(r => r.join('\t')), `Customer Platform URL${pad}x\nx`, `Sales Executive${pad}:${pad}x\ny`, 'Authorised Point of Contact\tTest Ops', `Email\t${'a'.repeat(200_000)}`]
+    parser.parseScopeLines(raw)
+    assert.equal(parser.parseClientContact(raw, '').email, '')
+    // The same through a Word upload, where every line is bounded first.
+    const result = await parser.parseCofFile(fixtureDocx([[`configuration${pad}x`], ...fixture, [`Sales Executive${pad}Jane Doe`], [`Customer Platform URL${pad}x\nx`], ['Authorised Point of Contact', 'Test Ops'], ['Email', `${'a'.repeat(1_500)} ops@test.example`]]))
+    assert.equal(result.scope.client.salesSpoc, 'Jane Doe')
+    assert.equal(result.contact.email, 'ops@test.example')
+    assert.ok(Date.now() - started < 1000, `hostile lines took ${Date.now() - started} ms`)
   })
   await test('self-closing Word paragraphs do not merge the text that follows', async () => {
     const rows = fixture.flatMap(row => row.length === 1 ? [row, ['']] : [row])

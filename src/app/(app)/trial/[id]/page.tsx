@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import ScrollToHashHighlight from '@/components/ScrollToHashHighlight'
 import TrialDetailClient from './TrialDetailClient'
+import { readDemoCredentials } from '@/lib/validation'
 import type { TrialAccount, ClientNoteEntry, ConfigOption, Profile } from '@/lib/types'
 
 export default async function TrialDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -11,14 +12,16 @@ export default async function TrialDetailPage({ params }: { params: Promise<{ id
   const { supabase, user } = await getSessionUser()
   if (!user) redirect('/login')
 
-  const [{ data: trial, error: trialError }, { data: notesRows, error: notesError }, { data: opts, error: optionsError }, { data: members, error: membersError }, { data: me, error: profileError }] = await Promise.all([
+  const [{ data: trial, error: trialError }, { data: login, error: loginError }, { data: notesRows, error: notesError }, { data: opts, error: optionsError }, { data: members, error: membersError }, { data: me, error: profileError }] = await Promise.all([
     supabase.from('trial_accounts').select('*, owner:profiles!owner_id(id, full_name, email, role)').eq('id', id).maybeSingle(),
+    // Visitors get no row: demo passwords are readable only by members and admins.
+    supabase.from('trial_credentials').select('credentials').eq('trial_account_id', id).maybeSingle(),
     supabase.from('client_notes').select('*').eq('trial_account_id', id).order('created_at', { ascending: false }),
     supabase.from('config_options').select('*').order('sort_order'),
     supabase.from('profiles').select('id, full_name, email, role').in('role', ['admin', 'member']).order('full_name'),
     supabase.from('profiles').select('role').eq('id', user.id).single(),
   ])
-  if (trialError || notesError || optionsError || membersError || profileError) throw new Error('Could not load this trial account. Try again.')
+  if (trialError || loginError || notesError || optionsError || membersError || profileError) throw new Error('Could not load this trial account. Try again.')
 
   if (!trial) notFound()
 
@@ -36,6 +39,7 @@ export default async function TrialDetailPage({ params }: { params: Promise<{ id
 
       <TrialDetailClient
         trial={typedTrial}
+        credentials={me?.role === 'visitor' ? null : readDemoCredentials(login?.credentials)}
         notes={notes}
         currentUserId={user.id}
         configOptions={configOptions}

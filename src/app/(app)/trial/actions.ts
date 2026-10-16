@@ -1,7 +1,7 @@
 'use server'
 
 import { requireMutation, requireEligibleOwner, requireSaved, actionError } from '@/lib/mutations'
-import { requiredText, dateOnly, httpUrl } from '@/lib/validation'
+import { requiredText, dateOnly, httpUrl, demoCredentials } from '@/lib/validation'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { notifyMentions } from '@/lib/notify'
@@ -70,8 +70,12 @@ export async function updateTrialAccountAction(
   if (fields.companySize !== undefined) payload.company_size = fields.companySize?.trim() || null
   if (fields.modules !== undefined) payload.modules = fields.modules
   if (fields.useCaseNotes !== undefined) payload.use_case_notes = fields.useCaseNotes?.trim() || null
-  if (fields.demoCredentials !== undefined) payload.demo_credentials = fields.demoCredentials
-  if (fields.demoCredentialColumns !== undefined) payload.demo_credential_columns = fields.demoCredentialColumns
+  const credentials = fields.demoCredentials === undefined ? undefined : demoCredentials(fields.demoCredentials)
+  if (fields.demoCredentialColumns !== undefined) {
+    const columns: unknown = fields.demoCredentialColumns
+    if (!Array.isArray(columns) || columns.length > 20 || columns.some(column => typeof column !== 'string' || column.length > 100)) throw new Error('Use up to 20 login columns with names of up to 100 characters.')
+    payload.demo_credential_columns = columns
+  }
   if (fields.status !== undefined) {
     if (!['Active', 'Stalled', 'Converted', 'Lost'].includes(fields.status)) throw new Error('Choose a valid trial status.')
     if (fields.status === 'Converted') throw new Error('Use Convert to implementation to link this trial to a client.')
@@ -96,7 +100,9 @@ export async function updateTrialAccountAction(
     const end = fields.trialEndDate !== undefined ? payload.trial_end_date : existing.trial_end_date
     if (typeof start === 'string' && typeof end === 'string' && end < start) throw new Error('Trial end date must be on or after its start date.')
   }
-  requireSaved(await supabase.from('trial_accounts').update(payload).eq('id', id).select('id').single(), 'save the trial account')
+  if (Object.keys(payload).length) requireSaved(await supabase.from('trial_accounts').update(payload).eq('id', id).select('id').single(), 'save the trial account')
+  // Demo passwords live in their own table, which only members and admins can read.
+  if (credentials) requireSaved(await supabase.from('trial_credentials').upsert({ trial_account_id: id, credentials, updated_at: new Date().toISOString() }).select('trial_account_id').single(), 'save the demo logins')
 
   revalidatePath('/trial')
   revalidatePath(`/trial/${id}`)
@@ -136,7 +142,6 @@ export async function addTrialNoteAction(
     .insert({
       trial_account_id: trialAccountId,
       author_id: user.id,
-      author_name: authorName,
       content: text,
       is_personal: false,
       deadline: dateOnly(deadline, 'Due date'),

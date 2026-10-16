@@ -36,6 +36,8 @@ async function test(name, run) { await run(); passed++; console.log(`PASS ${name
 async function main() {
   process.env.NODE_ENV = 'development'
   process.env.LOCAL_COF_SANDBOX = 'true'
+  // What next dev records when started with --hostname 127.0.0.1 (npm run sandbox).
+  process.env.__NEXT_PRIVATE_ORIGIN = 'http://127.0.0.1:3100'
   const runtime = load('src/lib/local-cof-sandbox.ts')
   const actions = load('src/app/sandbox/cof/actions.ts')
   const workflow = load('src/lib/cof-workflow.ts')
@@ -48,6 +50,19 @@ async function main() {
     process.env.LOCAL_COF_SANDBOX = 'false'
     await assert.rejects(runtime.assertLocalCofSandbox(), /disabled/)
     process.env.LOCAL_COF_SANDBOX = 'true'
+  })
+  await test('sandbox stays off unless the dev server is bound to a loopback address', async () => {
+    const gate = load('src/lib/local-cof-sandbox-gate.ts')
+    // Plain `next dev` listens on every interface and records http://localhost:<port>.
+    for (const origin of ['http://localhost:3001', 'http://0.0.0.0:3001', 'http://192.168.1.20:3001', undefined]) {
+      if (origin) process.env.__NEXT_PRIVATE_ORIGIN = origin; else delete process.env.__NEXT_PRIVATE_ORIGIN
+      requestHeaders = { host: '127.0.0.1:3100' }
+      await assert.rejects(runtime.assertLocalCofSandbox(), /disabled/)
+      assert.equal(gate.isLocalCofSandboxRequest('/sandbox/cof', '127.0.0.1:3100', null), false)
+    }
+    process.env.__NEXT_PRIVATE_ORIGIN = 'http://[::1]:3100'
+    await runtime.assertLocalCofSandbox()
+    process.env.__NEXT_PRIVATE_ORIGIN = 'http://127.0.0.1:3100'
   })
   await test('sandbox rejects remote, deceptive and credential-bearing request hosts', async () => {
     for (const host of ['example.com', 'localhost.example.com', '127.0.0.1.example.com', 'example.com@localhost', 'localhost/path']) {

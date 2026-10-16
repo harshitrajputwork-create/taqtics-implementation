@@ -67,7 +67,6 @@ export interface TrialAccount {
   company_size: string | null
   modules: string[] | null
   use_case_notes: string | null
-  demo_credentials: DemoCredential[] | null
   demo_credential_columns: string[] | null
   status: TrialStatus
   trial_start_date: string | null

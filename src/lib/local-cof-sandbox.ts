@@ -20,7 +20,7 @@ const runtime = runtimeGlobal[runtimeKey] ??= { queue: Promise.resolve() }
 /** This local walkthrough cannot connect to the hosted workspace or run in production. */
 export async function requireLocalCofSandbox(): Promise<void> {
   if (!isLocalCofSandboxEnabled()) {
-    throw new Error('The local COF walkthrough is disabled.')
+    throw new Error('The local COF walkthrough is disabled. Start it with LOCAL_COF_SANDBOX=true and npm run sandbox.')
   }
   const requestHeaders = await headers()
   const host = requestHeaders.get('host') || ''

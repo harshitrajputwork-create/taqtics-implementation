@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { unzipSync, strFromU8 } from 'fflate'
+import { Inflate, strFromU8 } from 'fflate'
 import { getDocumentProxy } from 'unpdf'
 import { buildScopePlan, scopeItemId, scopeWarnings } from './cof-plan'
 import { validateScope } from './cof-validation'
@@ -11,12 +11,19 @@ const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingm
 const MAX_TEXT = 500_000
 const MAX_ZIP_ENTRIES = 2_000
 const MAX_PAGE_ITEMS = 10_000
+const MAX_LINE = 2_000
+const MAX_DOCUMENT_XML = 4_000_000
 
 const GROUP_HEADINGS: Record<string, ScopeGroup> = { 'general': 'general', 'modules': 'modules', 'product add-ons': 'product_addons', 'product addons': 'product_addons', 'platform add-ons': 'platform_addons', 'platform addons': 'platform_addons' }
 const groupOf = (text: string): ScopeGroup | undefined => GROUP_HEADINGS[text.replace(/\s+/g, ' ').trim().toLowerCase()]
 
+// Every line is bounded before any pattern runs on it: no line breaks inside, whitespace
+// runs of at most two (so "two or more spaces" still separates a label) and MAX_LINE characters.
+function bounded(value: string): string {
+  return value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/[\n\r\u2028\u2029]/g, ' ').replace(/[^\S\t]{3,}/g, '  ').slice(0, MAX_LINE)
+}
 function clean(value: string): string {
-  return value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/\u00a0/g, ' ').trim()
+  return bounded(value).replace(/\u00a0/g, ' ').trim()
 }
 function supplied(value: string): string {
   const v = clean(value)
@@ -60,17 +67,63 @@ function xmlText(xml: string): string {
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
 }
 
+/**
+ * Reads word/document.xml from the ZIP central directory and inflates it in small
+ * steps. Header sizes are not trusted: duplicate entries are rejected and inflating
+ * stops once the output passes MAX_DOCUMENT_XML, so a ZIP bomb cannot pin the CPU.
+ */
+function docxDocument(data: Uint8Array): Uint8Array {
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
+  const notWord = () => new Error('This file is not a Word COF. Upload a .docx or PDF file.')
+  const unsupported = () => new Error('This Word document uses an unsupported format. Export it as PDF and try again.')
+  const tooLarge = () => new Error('This Word document is too large to read. Export a smaller COF.')
+  const stop = Math.max(0, data.length - 65_557)
+  let end = data.length - 22
+  while (end >= stop && view.getUint32(end, true) !== 0x06054b50) end--
+  if (end < stop) throw notWord()
+  let count = view.getUint16(end + 10, true), at = view.getUint32(end + 16, true)
+  // A ZIP64 record overrides those fields, so its (possibly forged) entry count is checked too.
+  if (end >= 20 && view.getUint32(end - 20, true) === 0x07064b50) {
+    const z = view.getUint32(end - 12, true)
+    if (view.getUint32(z, true) === 0x06064b50) { count = Number(view.getBigUint64(z + 32, true)); at = Number(view.getBigUint64(z + 48, true)) }
+  }
+  if (count > MAX_ZIP_ENTRIES) throw new Error('This Word document has too many parts to read. Export it as PDF and try again.')
+  const names = new Set<string>()
+  let entry: { method: number; size: number; originalSize: number; local: number } | undefined
+  for (let i = 0; i < count; i++) {
+    if (view.getUint32(at, true) !== 0x02014b50) throw unsupported()
+    const nameLength = view.getUint16(at + 28, true)
+    const name = strFromU8(data.subarray(at + 46, at + 46 + nameLength), true)
+    if (names.has(name)) throw unsupported()
+    names.add(name)
+    if (name === 'word/document.xml') entry = { method: view.getUint16(at + 10, true), size: view.getUint32(at + 20, true), originalSize: view.getUint32(at + 24, true), local: view.getUint32(at + 42, true) }
+    at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true)
+  }
+  if (!entry) throw notWord()
+  if (entry.size === 0xffffffff || entry.local === 0xffffffff) throw unsupported() // ZIP64 sizes; a COF never needs them.
+  if (entry.originalSize > MAX_DOCUMENT_XML) throw tooLarge()
+  if (view.getUint32(entry.local, true) !== 0x04034b50) throw unsupported()
+  const start = entry.local + 30 + view.getUint16(entry.local + 26, true) + view.getUint16(entry.local + 28, true)
+  const compressed = data.subarray(start, start + entry.size)
+  if (compressed.length !== entry.size) throw unsupported()
+  if (entry.method === 0) { if (entry.size > MAX_DOCUMENT_XML) throw tooLarge(); return compressed }
+  if (entry.method !== 8) throw unsupported()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  const inflate = new Inflate(chunk => {
+    total += chunk.length
+    if (total > MAX_DOCUMENT_XML) throw tooLarge()
+    chunks.push(chunk)
+  })
+  // 4 KB of deflate expands to at most about 4 MB, so one step cannot overshoot the cap by much.
+  for (let i = 0; i < compressed.length; i += 4096) inflate.push(compressed.subarray(i, i + 4096), i + 4096 >= compressed.length)
+  const xml = new Uint8Array(total)
+  chunks.reduce((offset, chunk) => { xml.set(chunk, offset); return offset + chunk.length }, 0)
+  return xml
+}
+
 function docxLines(data: Uint8Array): string[] {
-  let entries = 0
-  const zip = unzipSync(data, { filter(entry) {
-    // A forged ZIP64 entry count otherwise makes unzip loop over billions of empty entries.
-    if (++entries > MAX_ZIP_ENTRIES) throw new Error('This Word document has too many parts to read. Export it as PDF and try again.')
-    if (entry.name !== 'word/document.xml') return false
-    if (entry.originalSize > 4_000_000) throw new Error('This Word document is too large to read. Export a smaller COF.')
-    return true
-  } })
-  if (!zip['word/document.xml']) throw new Error('This file is not a Word COF. Upload a .docx or PDF file.')
-  const xml = strFromU8(zip['word/document.xml'])
+  const xml = strFromU8(docxDocument(data))
   if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new Error('This Word document uses an unsupported format. Export it as PDF and try again.')
   const lines: string[] = []
   // Read document order and preserve table cells. We never render uploaded XML or HTML.
@@ -79,7 +132,7 @@ function docxLines(data: Uint8Array): string[] {
       lines.push(wordElements(element.inner, ['tc']).map(cell => clean(wordElements(cell.inner, ['p']).map(p => xmlText(p.inner)).join(' '))).join('\t'))
     } else lines.push(clean(xmlText(element.inner)))
   }
-  return lines.filter(Boolean)
+  return lines.map(bounded).filter(Boolean)
 }
 
 async function pdfLines(data: Uint8Array): Promise<string[]> {
@@ -143,19 +196,20 @@ async function pdfLines(data: Uint8Array): Promise<string[]> {
       page.cleanup()
     }
     if (lines.join('').length < 100) throw new Error('This PDF has no readable text. Upload the original COF export or a searchable PDF; scanned images cannot be read here.')
-    return lines
+    return lines.map(bounded)
   } finally { await pdf.loadingTask.destroy() }
 }
 
 function rowValue(lines: string[], label: string): string {
   const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const expression = new RegExp(`^${escaped}(?:\\t|\\s{2,}|\\s*:\\s*)(.+)$`, 'i')
+  // One whitespace loop per branch; supplied() trims whatever space starts the value.
+  const expression = new RegExp(`^${escaped}(?:\\t|\\s\\s|\\s*:)(.+)$`, 'i')
   for (let i = 0; i < lines.length; i++) {
     const match = lines[i].match(expression)
     if (match) {
       let value = match[1].replace(/\t/g, ' ')
       // Multiline contact details are separate PDF rows.
-      if (/spoc|project manager/i.test(label) && lines[i + 1] && /^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(lines[i + 1])) value += `, ${lines[i + 1]}`
+      if (/spoc|project manager/i.test(label) && lines[i + 1] && emailIn(lines[i + 1]) === lines[i + 1]) value += `, ${lines[i + 1]}`
       return supplied(value)
     }
   }
@@ -171,7 +225,7 @@ function section(lines: string[], from: RegExp, to: RegExp): string[] {
 
 /** Reads the scope sheet by content, regardless of its annexure number. */
 export function parseScopeLines(lines: string[]): { scope: CofScope; annexure: string; excerpt: string; warnings: string[] } {
-  const start = lines.findIndex(l => /^(?:platform\s+)?configuration\s*(?:&|and)?\s*(?:onboarding\s+)?scope(?:\s+sheet)?\s*$/i.test(l))
+  const start = lines.findIndex(l => /^(?:platform\s+)?configuration(?:\s*(?:&|and))?\s*(?:onboarding\s+)?scope(?:\s+sheet)?\s*$/i.test(l))
   if (start < 0) throw new Error('The configuration scope sheet was not found. Upload the complete COF with its scope annexure, not only the subscription pages.')
   const next = lines.findIndex((l, i) => i > start && /^ANNEXURE\s+[IVX\d]+\s*$/i.test(l))
   const scopeLines = lines.slice(start, next < 0 ? undefined : next)
@@ -205,7 +259,7 @@ export function parseScopeLines(lines: string[]): { scope: CofScope; annexure: s
   const days = period.match(/^(\d+)\s*(?:calendar\s*)?days?$/i)
   const clientArea = section(lines, /^Part A\b/i, /^Part B\b/i)
   const address = rowValue(clientArea, 'Registered Address')
-  const country = ['India', 'United Arab Emirates', 'Saudi Arabia', 'United States', 'United Kingdom', 'Singapore', 'Malaysia', 'Indonesia', 'Philippines', 'Thailand', 'Vietnam', 'Australia', 'Canada', 'South Africa', 'Qatar', 'Kuwait', 'Bahrain', 'Oman'].find(c => new RegExp(`\b${c}\b`, 'i').test(address)) || ''
+  const country = ['India', 'United Arab Emirates', 'Saudi Arabia', 'United States', 'United Kingdom', 'Singapore', 'Malaysia', 'Indonesia', 'Philippines', 'Thailand', 'Vietnam', 'Australia', 'Canada', 'South Africa', 'Qatar', 'Kuwait', 'Bahrain', 'Oman'].find(c => new RegExp(`\\b${c}\\b`, 'i').test(address)) || ''
   const url = rowValue(lines, 'Customer Platform URL')
   const scope = validateScope({ version: 2,
     reference: rowValue(scopeLines, 'COF Reference') || rowValue(scopeLines, 'Document Reference'),
@@ -220,7 +274,15 @@ export function parseScopeLines(lines: string[]): { scope: CofScope; annexure: s
   return { scope, annexure, excerpt: scopeLines.join('\n').slice(0, 24000), warnings: [...warnings, ...scopeWarnings(scope)] }
 }
 
-const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/
+// Tested only against single bounded tokens, so it never scans a long run of text.
+const EMAIL = /^[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}$/
+function emailIn(text: string): string {
+  for (const token of text.split(/[^\w.+@-]+/)) {
+    const candidate = token.length <= 320 ? token.replace(/\.+$/, '') : '' // "Write to a@b.com."
+    if (EMAIL.test(candidate)) return candidate
+  }
+  return ''
+}
 const PHONE = /^[\d\s()+.-]{7,40}$/
 
 /**
@@ -229,9 +291,9 @@ const PHONE = /^[\d\s()+.-]{7,40}$/
  */
 export function parseClientContact(lines: string[], clientSpoc: string): CofContact | null {
   const parts = clientSpoc.split(/\s*[,;|]\s*/).map(part => part.trim()).filter(Boolean)
-  const plain = parts.filter(part => !EMAIL.test(part) && !PHONE.test(part))
+  const plain = parts.filter(part => !emailIn(part) && !PHONE.test(part))
   let name = plain[0] ?? ''
-  let email = parts.join(' ').match(EMAIL)?.[0] ?? ''
+  let email = emailIn(parts.join(' '))
   let phone = parts.find(part => PHONE.test(part)) ?? ''
   const department = plain.slice(1).join(', ')
   // Part A lists the client's contact first (Part B is Taqtics), so the first match is the client.
@@ -243,7 +305,7 @@ export function parseClientContact(lines: string[], clientSpoc: string): CofCont
     name ||= lines[at].split('\t')[1].trim()
     for (const line of lines.slice(at + 1, at + 4)) {
       phone ||= line.match(/^(?:Contact Number|Phone|Mobile)[^\t]*\t(.+)$/i)?.[1].trim() ?? ''
-      email ||= line.match(/^E-?mail[^\t]*\t(.+)$/i)?.[1].match(EMAIL)?.[0] ?? ''
+      email ||= emailIn(line.match(/^E-?mail[^\t]*\t(.+)$/i)?.[1] ?? '')
     }
   }
   return name ? { name: name.slice(0, 200), department: department.slice(0, 200), email: email.slice(0, 320), phone: PHONE.test(phone) ? phone : '' } : null

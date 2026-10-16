@@ -1,7 +1,7 @@
 import type { NextRequest } from 'next/server'
 import { getSessionUser } from '@/lib/supabase/server'
 import type { ClientScopeRecord } from '@/lib/cof-types'
-import { SIGNED_COF_BUCKET, SIGNED_COF_CONTENT_TYPES, signedCofExtension, signedCofPath } from '@/lib/signed-cof'
+import { SIGNED_COF_BUCKET, SIGNED_COF_CONTENT_TYPES, sha256Hex, signedCofExtension, signedCofPath } from '@/lib/signed-cof'
 
 /**
  * Streams a client's signed COF through the app, so it opens inside the client
@@ -19,6 +19,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   const { data: file, error } = await supabase.storage.from(SIGNED_COF_BUCKET).download(signedCofPath(id, source))
   if (error || !file) return new Response('The signed COF has not been stored for this client.', { status: 404 })
+  // Storage rules check only the file name, so serve the bytes only if they are the recorded document.
+  if (await sha256Hex(file) !== source.sha256.toLowerCase()) {
+    console.error(`Stored signed COF for client ${id} does not match its recorded SHA-256.`)
+    return new Response('The stored file does not match the signed COF recorded for this client. Ask an admin to replace it.', { status: 409 })
+  }
 
   const extension = signedCofExtension(source)
   // Word files cannot be shown by the browser, so they always download.

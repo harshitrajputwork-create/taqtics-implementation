@@ -167,7 +167,7 @@ export async function addClientNoteAction(clientId: string, content: string, isP
   ])
   if (!client) throw new Error('This client could not be found. Refresh and try again.')
   const authorName = p?.full_name ?? p?.email ?? 'Someone'
-  const inserted = requireSaved<{ id: string }>(await session.supabase.from('client_notes').insert({ client_id: clientId, author_id: session.user.id, author_name: authorName, content: text, is_personal: isPersonal, deadline: dateOnly(deadline, 'Deadline'), mentioned_ids: isPersonal ? [] : mentionedIds }).select('id').single(), 'add the note')
+  const inserted = requireSaved<{ id: string }>(await session.supabase.from('client_notes').insert({ client_id: clientId, author_id: session.user.id, content: text, is_personal: isPersonal, deadline: dateOnly(deadline, 'Deadline'), mentioned_ids: isPersonal ? [] : mentionedIds }).select('id').single(), 'add the note')
   if (!isPersonal && mentionedIds.length) await notifyMentions(session.supabase, mentionedIds, session.user.id, authorName, { clientId, clientName: client?.name ?? 'a client', context: 'Team note', preview: text, linkPath: `/clients/${clientId}?tab=notes#note-${inserted.id}` })
   await refreshClient(session, clientId)
   revalidatePath('/planner')

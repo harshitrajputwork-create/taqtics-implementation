@@ -37,7 +37,8 @@ export async function recordFeeAction(clientId: string, formData: FormData) {
   const receivedOn = dateOnly(formData.get('fee_received_on'), 'Fee receipt date', false)
   const reference = requiredText(formData.get('fee_reference'), 'Payment reference', 2000)
   checkResult(await session.supabase.rpc('record_implementation_fee', { p_client_id: clientId, p_received_on: receivedOn, p_reference: reference }))
-  await logAction(session, clientId, 'recorded fee receipt', `${formatDate(receivedOn)} · ${reference}`)
+  // Visitors can read Activity; the payment reference stays in the member-only delivery record.
+  await logAction(session, clientId, 'recorded fee receipt', formatDate(receivedOn))
   refresh(clientId)
 }
 

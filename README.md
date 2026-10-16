@@ -75,10 +75,10 @@ To save a demonstration using an unsigned sample COF, start a loopback-only deve
 
 ```powershell
 $env:LOCAL_COF_SANDBOX = 'true'
-npx next dev --turbopack --hostname 127.0.0.1 --port 3100
+npm run sandbox
 ```
 
-Open `http://127.0.0.1:3100/sandbox/cof`. Upload the COF, review the extracted scope and simulate signing. The sandbox then saves fee receipts, client inputs, task progress and a final report in `.local-demo/cof-workflow`, using the same migrations, database functions and access rules as the team workspace. It never connects to hosted Supabase. Signing and payment are simulated, and the source document is left unchanged. A past simulated signing/receipt date lets the walkthrough demonstrate the fixed cutoff and late submissions. The sandbox is unavailable in production and rejects non-loopback requests. `/sandbox/cof` skips workspace sign-in only when `NODE_ENV` is `development`, `LOCAL_COF_SANDBOX=true` and the request host is loopback; every other page still requires sign-in.
+Open `http://127.0.0.1:3100/sandbox/cof`. Upload the COF, review the extracted scope and simulate signing. The sandbox then saves fee receipts, client inputs, task progress and a final report in `.local-demo/cof-workflow`, using the same migrations, database functions and access rules as the team workspace. It never connects to hosted Supabase. Signing and payment are simulated, and the source document is left unchanged. A past simulated signing/receipt date lets the walkthrough demonstrate the fixed cutoff and late submissions. The sandbox is unavailable in production. `/sandbox/cof` skips workspace sign-in only when `NODE_ENV` is `development`, `LOCAL_COF_SANDBOX=true`, the dev server was started bound to `127.0.0.1` (`npm run sandbox` runs `next dev --hostname 127.0.0.1`) and the request host is loopback; every other page still requires sign-in. Any client can set the Host header, so that check only guards against DNS rebinding: the loopback bind is what keeps other machines out, and the sandbox stays disabled on a plain `npm run dev`, which listens on every network interface.
 
 Run `node tests/local-cof-sandbox-regressions.cjs` for the local sandbox guard checks. Set `LOCAL_COF_TEST_PDF` to an absolute sample COF path to include the real PDF extraction-to-report checks.
 

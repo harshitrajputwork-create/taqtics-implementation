@@ -50,9 +50,9 @@ export function requireSaved<T = Record<string, unknown>>(result: { data: unknow
 /** Runs after the change has saved, so it never fails the action. */
 export async function logAction(session: MutationSession, clientId: string, action: string, detail?: string) {
   try {
-    const { data: p } = await session.supabase.from('profiles').select('full_name').eq('id', session.user.id).single()
+    // The database fills user_name from the signed-in user's profile.
     const { error } = await session.supabase.from('activity_log').insert({
-      client_id: clientId, user_id: session.user.id, user_name: p?.full_name ?? 'Unknown', action, detail: detail ?? null,
+      client_id: clientId, user_id: session.user.id, action, detail: detail ?? null,
     })
     if (error) console.error('Activity log could not be saved:', error.message)
   } catch (error) {

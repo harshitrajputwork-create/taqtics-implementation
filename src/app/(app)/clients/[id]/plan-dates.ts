@@ -3,7 +3,8 @@ export function localDateInput(date = new Date()): string {
 }
 
 export function parsePlanDayRange(range: string): { startDay: number; endDay: number } | null {
-  const match = /^d?(\d+)\s*(?:[-–—]\s*d?(\d+))?$/i.exec(range.trim())
+  if (range.length > 30) return null
+  const match = /^d?(\d{1,4})\s*(?:[-–—]\s*d?(\d{1,4}))?$/i.exec(range.trim())
   if (!match) return null
   const startDay = Number(match[1])
   const endDay = Number(match[2] ?? match[1])

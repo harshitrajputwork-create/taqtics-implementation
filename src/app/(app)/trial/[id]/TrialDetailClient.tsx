@@ -91,9 +91,10 @@ function NoteRow({ note, currentUserId, onDelete, onToggleDeadline }: {
 }
 
 export default function TrialDetailClient({
-  trial, notes: initialNotes, currentUserId, configOptions, members, isAdmin, isVisitor,
+  trial, credentials: initialCredentials, notes: initialNotes, currentUserId, configOptions, members, isAdmin, isVisitor,
 }: {
   trial: TrialAccount
+  credentials: DemoCredential[] | null
   notes: ClientNoteEntry[]
   currentUserId: string
   configOptions: ConfigOption[]
@@ -131,8 +132,9 @@ export default function TrialDetailClient({
   const [deadline, setDeadline] = useState('')
   const [spokeWith, setSpokeWith] = useState('')
 
-  const [credentials, setCredentials] = useState<DemoCredential[]>(trial.demo_credentials ?? [])
-  const [columns, setColumns] = useState<string[]>(trial.demo_credential_columns ?? [])
+  const credentialsVisible = !isVisitor && initialCredentials !== null
+  const [credentials, setCredentials] = useState<DemoCredential[]>(initialCredentials ?? [])
+  const [columns, setColumns] = useState<string[]>((trial.demo_credential_columns ?? []).filter((column) => typeof column === 'string'))
   const [savingCredentials, setSavingCredentials] = useState(false)
   const [credentialsError, setCredentialsError] = useState<string | null>(null)
   const [addingColumn, setAddingColumn] = useState(false)
@@ -537,8 +539,8 @@ export default function TrialDetailClient({
         ) : null}
       </div>
 
-      {/* Demo credentials */}
-      <div className="bg-white border border-gray-200 rounded-xl p-5">
+      {/* Demo credentials: members and admins only */}
+      {credentialsVisible && <div className="bg-white border border-gray-200 rounded-xl p-5">
         <div className="flex items-center justify-between mb-2">
           <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide flex items-center gap-1.5">
             <KeyRound className="w-3.5 h-3.5" /> Demo logins for client
@@ -664,7 +666,7 @@ export default function TrialDetailClient({
         )}
         {savingCredentials && <p className="text-[11px] text-gray-400 mt-1">Saving…</p>}
         {credentialsError && <div role="alert" className="text-xs text-red-600 mt-2"><p>{credentialsError}</p><button onClick={() => saveCredentials()} disabled={savingCredentials} className="mt-1 underline font-medium">Retry saving demo logins</button></div>}
-      </div>
+      </div>}
       </div>
 
       {/* Right column — working content */}

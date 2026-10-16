@@ -64,13 +64,27 @@ async function main() {
     const denied = harness({ denied: true })
     assert.match((await denied.action.attachSignedCofAction('client', form({ signed_cof: new File([bytes], 'signed.pdf') }))).error, /client owner/)
   })
+  await test('the signed COF route serves the stored file only when its bytes match the recorded SHA-256', async () => {
+    const { createHash } = require('node:crypto')
+    const bytes = Buffer.from('%PDF-1.7 signed copy')
+    const source = { fileName: 'signed.pdf', mimeType: 'application/pdf', sha256: createHash('sha256').update(bytes).digest('hex').toUpperCase() }
+    const get = stored => loadTs('src/app/(app)/clients/[id]/signed-cof/route.ts', { '@/lib/supabase/server': { getSessionUser: async () => ({ user: { id: 'member' }, supabase: {
+      from() { return { select() { return this }, eq() { return this }, async maybeSingle() { return { data: { source }, error: null } } } },
+      storage: { from() { return { async download() { return { data: new Blob([stored]), error: null } } } } },
+    } }) } }).GET({ nextUrl: new URL('http://localhost/clients/c/signed-cof') }, { params: Promise.resolve({ id: 'c' }) })
+    const ok = await get(bytes)
+    assert.equal(ok.status, 200); assert.deepEqual(Buffer.from(await ok.arrayBuffer()), bytes)
+    const logged = console.error; let errors = 0; console.error = () => { errors++ }
+    try { assert.equal((await get(Buffer.from('%PDF-1.7 edited terms'))).status, 409) } finally { console.error = logged }
+    assert.equal(errors, 1)
+  })
   await test('fee action requires explicit receipt confirmation and passes only server-owned RPC fields', async () => {
     const h = harness(), data = form({ fee_received_on: '2026-10-01', fee_reference: 'Receipt 12', fee_confirmed: 'false', fee_recorded_by: 'forged' })
     await assert.rejects(h.action.recordFeeAction('client', data), /Confirm the fee/)
     assert.equal(h.calls.length, 0)
     data.set('fee_confirmed', 'true'); await h.action.recordFeeAction('client', data)
     assert.deepEqual(h.calls[0], { name: 'record_implementation_fee', args: { p_client_id: 'client', p_received_on: '2026-10-01', p_reference: 'Receipt 12' } })
-    assert.deepEqual(h.logs, [['client', 'recorded fee receipt', '01 Oct 2026 · Receipt 12']])
+    assert.deepEqual(h.logs, [['client', 'recorded fee receipt', '01 Oct 2026']], 'visitors can read Activity, so the payment reference is not logged')
     assert(h.refreshed.includes('/clients/client'))
   })
   await test('each workflow mutation checks client ownership before RPC execution', async () => {
