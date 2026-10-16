@@ -182,6 +182,14 @@ async function main(){
       await as('anon');await assert.rejects(db.query('SELECT * FROM public.go_live_reports'),/permission denied/)
       await as('owner')
     })
+    await test('an admin can delete a signed client with fee, report and tasks; single signed tasks stay protected',async()=>{
+      await as('admin')
+      const signedTask=await scalar("SELECT id FROM public.plan_steps WHERE client_id=$1 AND cardinality(scope_item_ids)>0 LIMIT 1",[client])
+      await assert.rejects(db.query('DELETE FROM public.plan_steps WHERE id=$1',[signedTask]),/finalized|cannot be deleted/)
+      assert.equal((await db.query('DELETE FROM public.clients WHERE id=$1 RETURNING id',[client])).rows.length,1)
+      for (const table of ['plan_steps','client_scope','client_delivery','client_dependencies','go_live_reports']) assert.equal(Number(await scalar(`SELECT count(*) FROM public.${table} WHERE client_id=$1`,[client])),0,table)
+      await as('owner')
+    })
     console.log(`\n${passed} signed COF workflow checks passed against ${migrations.length} migrations.`)
   }finally{await db.close()}
 }
