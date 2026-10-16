@@ -59,7 +59,7 @@ export async function createClientAction(formData: FormData): Promise<{ error?: 
     if (result.error?.code === 'PGRST202') throw new Error('The database is out of date. Apply the latest migration.')
     const id = requireSaved<string>(result, 'create the client')
     // The client exists either way; if this fails, the client page offers to attach the file.
-    try { await storeSignedCof(supabase, id, imported.source, file) } catch (error) { console.error(error instanceof Error ? error.message : error) }
+    try { await storeSignedCof(id, imported.source, file) } catch (error) { console.error(error instanceof Error ? error.message : error) }
     if (contact) {
       const { error } = await supabase.from('client_spocs').insert({ client_id: id, ...contact, sort_order: 1 })
       if (error) console.error('Client contact could not be saved:', error.message)

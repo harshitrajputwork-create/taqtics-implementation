@@ -32,10 +32,10 @@ function harness({ error = null, denied = false } = {}) {
   const supabase = {
     from(table) { const data = table === 'client_dependencies' ? { label: 'Source material' } : scopeRecord; return { select() { return this }, eq() { return this }, async single() { return { data, error: null } }, async maybeSingle() { return { data, error: null } } } },
     async rpc(name, args) { calls.push({ name, args }); return { data: null, error } },
-    storage: { from(bucket) { return { async upload(path, body, options) { uploads.push({ bucket, path, type: options.contentType, upsert: options.upsert, size: body.size }); return { error: null } } } } },
   }
   const action = loadTs('src/app/(app)/clients/[id]/workflow-actions.ts', {
     'next/cache': { revalidatePath(value) { refreshed.push(value) } },
+    '@/lib/supabase/admin': { createAdminClient: () => ({ storage: { from(bucket) { return { async upload(path, body, options) { uploads.push({ bucket, path, type: options.contentType, upsert: options.upsert, size: body.size }); return { error: null } } } } } }) },
     '@/lib/mutations': {
       requireMutation: async () => ({ supabase, user: { id: 'owner' }, role: 'member' }),
       requireClientOwner: async () => { if (denied) throw new Error('Only the client owner or an admin can make this change.') },
@@ -56,13 +56,13 @@ async function main() {
     scopeRecord.source = { ...scopeRecord.source, fileName: 'signed.pdf', mimeType: 'application/pdf', sha256: createHash('sha256').update(bytes).digest('hex') }
     const h = harness()
     const other = new File([Buffer.from('%PDF-1.7 a different file')], 'signed.pdf', { type: 'application/pdf' })
-    assert.match((await h.action.attachSignedCofAction('client', form({ signed_cof: other }))).error, /not the COF this client was created from/)
+    assert.match((await h.action.attachSignedCofAction('00000000-0000-4000-8000-000000000001', form({ signed_cof: other }))).error, /not the COF this client was created from/)
     assert.equal(h.uploads.length, 0)
-    assert.deepEqual(await h.action.attachSignedCofAction('client', form({ signed_cof: new File([bytes], 'renamed.pdf', { type: 'application/pdf' }) })), {})
-    assert.deepEqual(h.uploads, [{ bucket: 'signed-cofs', path: `client/${scopeRecord.source.sha256}.pdf`, type: 'application/pdf', upsert: false, size: bytes.length }])
-    assert.deepEqual(h.logs, [['client', 'attached the signed COF', 'signed.pdf']])
+    assert.deepEqual(await h.action.attachSignedCofAction('00000000-0000-4000-8000-000000000001', form({ signed_cof: new File([bytes], 'renamed.pdf', { type: 'application/pdf' }) })), {})
+    assert.deepEqual(h.uploads, [{ bucket: 'signed-cofs', path: `00000000-0000-4000-8000-000000000001/${scopeRecord.source.sha256}.pdf`, type: 'application/pdf', upsert: false, size: bytes.length }])
+    assert.deepEqual(h.logs, [['00000000-0000-4000-8000-000000000001', 'attached the signed COF', 'signed.pdf']])
     const denied = harness({ denied: true })
-    assert.match((await denied.action.attachSignedCofAction('client', form({ signed_cof: new File([bytes], 'signed.pdf') }))).error, /client owner/)
+    assert.match((await denied.action.attachSignedCofAction('00000000-0000-4000-8000-000000000001', form({ signed_cof: new File([bytes], 'signed.pdf') }))).error, /client owner/)
   })
   await test('the signed COF route serves the stored file only when its bytes match the recorded SHA-256', async () => {
     const { createHash } = require('node:crypto')

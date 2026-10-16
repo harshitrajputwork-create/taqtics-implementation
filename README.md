@@ -9,7 +9,7 @@ Node.js 22 or later is required for COF document extraction.
 ```powershell
 npm ci
 Copy-Item .env.local.example .env.local
-# Set the team's Supabase URL and anon key in .env.local.
+# Set the team's Supabase URL, anon key and service-role key in .env.local.
 npm run dev
 ```
 
@@ -42,7 +42,7 @@ Two client fields are filled in automatically, never picked by hand. **Ticket si
 
 The agreed scope becomes a fixed record; task edits do not change it. Extra requests are recorded separately in the deviation log. Logging a request does not approve it or change the agreed quantities.
 
-The reviewed scope, source excerpt, filename, SHA-256 and internal signing confirmation are saved with the client. The signed file is stored in a private Supabase Storage bucket (`signed-cofs`) under the client's ID and opened from the client page: **View signed COF** shows a PDF inside the app, and Word files download. Only workspace members can open it; it is served through the app, never by a public link. Files are never replaced; deleting a client removes its file. If storing fails, or the client was created before files were kept, the owner or an admin can **Attach signed COF**: the app accepts only the exact file the client was created from, matched by its SHA-256. Clients created earlier also show the signatory, signing date and link recorded at the time. The database creates the client, scope and tasks in one transaction and rejects duplicate document bytes. Existing client plans are unchanged; old records without signing details are identified as such.
+The reviewed scope, source excerpt, filename, SHA-256 and internal signing confirmation are saved with the client. The signed file is stored in a private Supabase Storage bucket (`signed-cofs`) under the client's ID and opened from the client page: **View signed COF** shows a PDF inside the app, and Word files download. Only workspace members can open it; it is served through the app, never by a public link, and only if its bytes still match the recorded SHA-256. Only the app server writes to the bucket, using `SUPABASE_SERVICE_ROLE_KEY` after hashing the file, so nobody can store different bytes under a client's file name. Set that key on the server (Vercel and `.env.local`); without it the client is still created and the file can be attached later. Files are never replaced; deleting a client removes its file. If storing fails, or the client was created before files were kept, the owner or an admin can **Attach signed COF**: the app accepts only the exact file the client was created from, matched by its SHA-256. Clients created earlier also show the signatory, signing date and link recorded at the time. The database creates the client, scope and tasks in one transaction and rejects duplicate document bytes. Existing client plans are unchanged; old records without signing details are identified as such.
 
 Apply all migrations in filename order; `20261015120000_simplify_scope_sheet.sql` switches the database to the current scope sheet format.
 

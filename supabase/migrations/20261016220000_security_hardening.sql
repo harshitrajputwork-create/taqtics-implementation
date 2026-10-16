@@ -146,3 +146,14 @@ END $$;
 -- the payment reference stays in the member-only client_delivery record.
 UPDATE public.activity_log SET detail = split_part(detail, ' · ', 1)
 WHERE action = 'recorded fee receipt' AND strpos(detail, ' · ') > 0;
+
+-- 8. Only the app server stores signed COF files, with the service-role key and only
+-- after hashing the bytes against the recorded SHA-256. No signed-in user can write to
+-- the bucket, so nobody can put different bytes under a client's recorded file name.
+DO $storage$
+BEGIN
+  IF to_regclass('storage.objects') IS NULL THEN RETURN; END IF;
+  EXECUTE 'DROP POLICY IF EXISTS signed_cof_insert ON storage.objects';
+END
+$storage$;
+DROP FUNCTION IF EXISTS private.signed_cof_path_allowed(text);

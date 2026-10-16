@@ -294,17 +294,17 @@ async function main() {
     const action = loadTs('src/app/(app)/clients/new/actions.ts', { 'next/cache': { revalidatePath() {} }, '@/lib/mutations': { requireMutation: async () => ({ supabase: {rpc() { throw Error('RPC should not run') }}, user: {id:'member'}, role:'member' }), actionError: e => ({error:e.message}), requireSaved: r => r.data } })
     const result = await action.createClientAction(new FormData()); assert.match(result.error, /Review the COF/)
   })
-  function actionHarness(response = { data:'created-client', error:null }) {
+  function actionHarness(response = { data:'00000000-0000-4000-8000-000000000001', error:null }) {
     const calls = [], revalidated = [], uploads = [], inserts = []
     const mutationHelpers = loadTs('src/lib/mutations.ts', { '@/lib/supabase/server': {} })
     const action = loadTs('src/app/(app)/clients/new/actions.ts', {
       'next/cache': { revalidatePath(value) { revalidated.push(value) } },
       '@/lib/mutations': { ...mutationHelpers, requireMutation: async () => ({
         supabase: { async rpc(name, args) { calls.push({name, args}); return response },
-          from(table) { return { async insert(row) { inserts.push({ table, row }); return { error: null } } } },
-          storage: { from(bucket) { return { async upload(path, body, options) { uploads.push({ bucket, path, type: options.contentType, size: body.size }); return { error: null } } } } } },
+          from(table) { return { async insert(row) { inserts.push({ table, row }); return { error: null } } } } },
         user:{id:'member'}, role:'member',
       }) },
+      '@/lib/supabase/admin': { createAdminClient: () => ({ storage: { from(bucket) { return { async upload(path, body, options) { uploads.push({ bucket, path, type: options.contentType, size: body.size }); return { error: null } } } } } }) },
     })
     return { action, calls, revalidated, uploads, inserts }
   }
@@ -340,9 +340,9 @@ async function main() {
   await test('creation reparses actual file bytes and sends reviewed fields with server provenance to the COF RPC', async () => {
     const file=fixtureDocx(), data=reviewedForm(file), {action,calls,revalidated,uploads,inserts}=actionHarness()
     data.set('spoc_name',' Ananya Rao '); data.set('spoc_department','Head of Operations'); data.set('spoc_email','ananya@client.example'); data.set('spoc_phone','+91 98450 12345')
-    assert.deepEqual(await action.createClientAction(data),{id:'created-client'})
-    assert.deepEqual(inserts,[{table:'client_spocs',row:{client_id:'created-client',name:'Ananya Rao',department:'Head of Operations',email:'ananya@client.example',phone:'+91 98450 12345',notes:null,sort_order:1}}])
-    assert.deepEqual(uploads,[{bucket:'signed-cofs',path:`created-client/${calls[0].args.client_fields.cof_scope.source.sha256}.docx`,type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',size:file.size}])
+    assert.deepEqual(await action.createClientAction(data),{id:'00000000-0000-4000-8000-000000000001'})
+    assert.deepEqual(inserts,[{table:'client_spocs',row:{client_id:'00000000-0000-4000-8000-000000000001',name:'Ananya Rao',department:'Head of Operations',email:'ananya@client.example',phone:'+91 98450 12345',notes:null,sort_order:1}}])
+    assert.deepEqual(uploads,[{bucket:'signed-cofs',path:`00000000-0000-4000-8000-000000000001/${calls[0].args.client_fields.cof_scope.source.sha256}.docx`,type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',size:file.size}])
     assert.equal(calls.length,1); assert.equal(calls[0].name,'create_implementation_with_cof_workflow')
     const {client_fields:fields,from_trial:trial}=calls[0].args
     assert.equal(trial,'trial-account'); assert.equal(fields.country,'Qatar')
@@ -396,7 +396,7 @@ async function main() {
     reviewed.conditions = parseCofConditions('')
     data.set('cof_scope', JSON.stringify(reviewed))
     const { action, calls } = actionHarness()
-    assert.deepEqual(await action.createClientAction(data), { id: 'created-client' })
+    assert.deepEqual(await action.createClientAction(data), { id: '00000000-0000-4000-8000-000000000001' })
     const captured = calls[0].args.client_fields.cof_scope.scope.conditions
     assert.equal(captured.feeBeforeKickoff, true)
     assert.equal(captured.goLiveReportRequired, true)
@@ -409,7 +409,7 @@ async function main() {
     data.set('fee_received_on', '2020-01-01')
     data.set('fee_reference', 'unverified browser input')
     const { action, calls } = actionHarness()
-    assert.deepEqual(await action.createClientAction(data), { id: 'created-client' })
+    assert.deepEqual(await action.createClientAction(data), { id: '00000000-0000-4000-8000-000000000001' })
     const fields = calls[0].args.client_fields
     assert.equal(fields.kickoff_date, null)
     assert.equal(fields.fee_received_on, undefined)
@@ -433,7 +433,7 @@ async function main() {
     plan.push({ step_name: 'Internal dry run', description: '', ideated_day_range: 'D4–D6', step_order: plan.length + 1, scope_item_ids: [] })
     data.set('cof_plan', JSON.stringify(plan))
     const { action, calls } = actionHarness()
-    assert.deepEqual(await action.createClientAction(data), { id: 'created-client' })
+    assert.deepEqual(await action.createClientAction(data), { id: '00000000-0000-4000-8000-000000000001' })
     const saved = calls[0].args.client_fields.scoped_steps
     assert.equal(saved.at(-1).step_name, 'Internal dry run')
     assert(!saved.some(step => step.scope_item_ids.includes('validation')))

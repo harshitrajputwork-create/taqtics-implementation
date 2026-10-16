@@ -7,7 +7,7 @@ import { dateOnly, requiredText } from '@/lib/validation'
 import { validateReportDeliveries } from '@/lib/cof-workflow'
 import type { ClientScopeRecord } from '@/lib/cof-types'
 import { validateCofUploadSize } from '@/lib/cof-upload'
-import { sha256Hex, storeSignedCof } from '@/lib/signed-cof'
+import { storeSignedCof } from '@/lib/signed-cof'
 
 async function sessionFor(clientId: string) {
   const session = await requireMutation()
@@ -82,8 +82,7 @@ export async function attachSignedCofAction(clientId: string, formData: FormData
     const { data, error } = await supabase.from('client_scope').select('source').eq('client_id', clientId).maybeSingle()
     if (error || !data) throw new Error('This client has no COF scope to match the file against.')
     const source = (data as Pick<ClientScopeRecord, 'source'>).source
-    if (await sha256Hex(file) !== source.sha256) throw new Error(`This is not the COF this client was created from (${source.fileName}). Choose that exact file.`)
-    await storeSignedCof(supabase, clientId, source, file)
+    await storeSignedCof(clientId, source, file)
     await logAction(session, clientId, 'attached the signed COF', source.fileName)
     revalidatePath(`/clients/${clientId}`)
     return {}

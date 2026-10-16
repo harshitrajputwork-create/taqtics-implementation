@@ -498,16 +498,14 @@ async function main() {
       const bad=structuredClone(input); bad.cof_scope.source.sha256='7'.repeat(64); bad.cof_scope.source.agreement.signerName=42
       await assert.rejects(scopedCreate(bad))
     })
-    await test('signed COF files: private bucket, owner adds only the recorded file, members read, admins remove',async()=>{
+    await test('signed COF files: private bucket, only the server adds files, members read, admins remove',async()=>{
       await db.exec('RESET ROLE')
       assert.equal(await scalar("SELECT public FROM storage.buckets WHERE id='signed-cofs'"),false)
       const put=name=>db.query("INSERT INTO storage.objects(bucket_id,name) VALUES ('signed-cofs',$1)",[name])
       const recorded=`${scopedId}/${'a'.repeat(64)}.docx`
-      await as('other'); await assert.rejects(put(recorded),/row-level security/)
-      await as('member')
-      for (const name of [`${scopedId}/${'b'.repeat(64)}.docx`, `${scopedId}/${'a'.repeat(64)}.html`, `${clientId}/${'a'.repeat(64)}.docx`, `not-a-uuid/${'a'.repeat(64)}.docx`, `${scopedId}/../${'a'.repeat(64)}.docx`]) await assert.rejects(put(name),/row-level security/,name)
-      await put(recorded)
-      await assert.rejects(put(recorded),/duplicate|unique/)
+      // Even the client's owner cannot write the recorded name: the bytes would be unchecked.
+      for (const who of ['other','member','admin']) { await as(who); await assert.rejects(put(recorded),/row-level security/,who) }
+      await db.exec('RESET ROLE'); await put(recorded) // the app server, with the service-role key
       await as('other'); assert.equal(Number(await scalar("SELECT count(*) FROM storage.objects WHERE bucket_id='signed-cofs'")),1)
       assert.equal((await db.query("DELETE FROM storage.objects WHERE bucket_id='signed-cofs' RETURNING id")).rows.length,0)
       await as('visitor'); assert.equal(Number(await scalar("SELECT count(*) FROM storage.objects WHERE bucket_id='signed-cofs'")),0)
