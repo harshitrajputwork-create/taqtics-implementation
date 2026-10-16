@@ -50,7 +50,7 @@ export default async function NewClientPage({
       <div className="mb-7">
         <Link href="/dashboard" className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 mb-4">
           <ArrowLeft className="w-4 h-4" />
-          Back to dashboard
+          Overview
         </Link>
         <h1 className="text-2xl font-semibold text-gray-900 flex items-center gap-2.5"><ClientIcon className="w-6 h-6 text-blue-600" />New client</h1>
       </div>
