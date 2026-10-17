@@ -329,7 +329,7 @@ export default function Sidebar({ user, clients }: SidebarProps) {
                   </span>
                 </button>
                 {clientsOpen && (
-                  <div className="flex-1 overflow-y-auto space-y-0.5 pr-0.5">
+                  <div className="flex-1 overflow-y-auto space-y-0.5 pr-0.5 sleek-scroll">
                     {clients.map((c) => {
                       const isActive = pathname.startsWith(`/clients/${c.id}`)
                       return (

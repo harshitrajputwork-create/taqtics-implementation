@@ -359,7 +359,7 @@ export default async function ClientDetailPage({
           </div>
 
           {/* Right: Actions — stays in view below the top bar; scrolls on its own if taller than the window. */}
-          <div className="w-full xl:w-80 flex-shrink-0 space-y-4 xl:sticky xl:top-20 xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto xl:overscroll-contain xl:-m-2 xl:p-2">
+          <div className="w-full xl:w-80 flex-shrink-0 space-y-4 xl:sticky xl:top-20 xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto xl:overscroll-contain xl:-m-2 xl:p-2 sleek-scroll">
             <ActionChecklist actions={actions} progress={progress} />
             <div id="journey" className="scroll-mt-24">
             <ClientLifecycle

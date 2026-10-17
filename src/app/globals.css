@@ -293,4 +293,7 @@ svg.lucide { stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; fle
 .tracker-page .uppercase,.tracker-sidebar .uppercase,.page-eyebrow,.command-group,.ui-menu-group { text-transform:none !important; letter-spacing:0 !important; }
 .tracker-page .uppercase,.page-eyebrow { font-size:12px; }
 .company-avatar { background:linear-gradient(180deg,#9a9aa0,#7a7a80); color:#fff; border:0; border-radius:12px; }
+/* Thin overlay-style scrollbar, as on macOS: no arrow buttons, thumb appears on hover. */
+.sleek-scroll { scrollbar-width:thin; scrollbar-color:transparent transparent; transition:scrollbar-color .2s; }
+.sleek-scroll:hover,.sleek-scroll:focus-within { scrollbar-color:rgb(0 0 0 / .22) transparent; }
 
