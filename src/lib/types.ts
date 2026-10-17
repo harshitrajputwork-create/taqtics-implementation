@@ -42,7 +42,6 @@ export interface Client {
   country: string | null
   modules: string[] | null
   account_url: string | null
-  tz_offset: string | null
   billing_type: string | null
   owner?: Profile | null
   plan_steps?: PlanStep[]
