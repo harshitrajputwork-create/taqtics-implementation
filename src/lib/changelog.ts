@@ -6,6 +6,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-10-17',
+    version: 'v1.9',
+    changes: [
+      'A refreshed look in the style of Apple apps: white cards on a light grey background, rounded buttons and segmented tabs.',
+      'Choosing a country shows its UTC offset and current local time. The "Timezone vs IST" field has been removed.',
+      'The client page header and Next step banner are more compact, and the side column stays in view while you scroll.',
+      'The Go-Live Report no longer shows the fee payment reference.',
+    ],
+  },
+  {
     date: '2026-10-15',
     version: 'v1.8',
     changes: [

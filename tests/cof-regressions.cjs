@@ -357,7 +357,7 @@ async function main() {
     assert(!fields.cof_scope.warnings.includes('A forged warning'))
     assert.deepEqual(fields.modules,['Tasks & Checklists','Issue Tracking'])
     assert.equal(fields.ticket_size,'Medium', 'ticket size follows the 25 locations in scope')
-    assert.equal(fields.tz_offset,'2h 30m behind IST', 'timezone follows the country')
+    assert.equal(fields.tz_offset,undefined, 'no timezone field is stored; the country shows its local time')
     assert.equal(fields.weekly_offs,undefined)
     assert.equal(fields.kickoff_date,null)
     assert.equal(fields.cof_scope.scope.conditions.startOnFeeReceipt,true)

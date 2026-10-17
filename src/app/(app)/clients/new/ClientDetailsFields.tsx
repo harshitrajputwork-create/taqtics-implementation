@@ -2,12 +2,12 @@
 
 import { COUNTRIES } from '@/lib/countries'
 import KickoffDateInput from './KickoffDateInput'
-import { ExternalLink, CalendarDays, Globe2 } from 'lucide-react'
+import { ExternalLink, CalendarDays, Clock3 } from 'lucide-react'
 import { ClientIcon } from '@/components/icons'
 import Select from '@/components/ui/Select'
 import { INDUSTRIES } from '@/lib/industries'
 import { TICKET_SIZE_COLOR, TICKET_SIZE_RULE, locationCount, ticketSizeFor } from '@/lib/ticket-size'
-import { timezoneVsIst } from '@/lib/timezones'
+import { countryClock } from '@/lib/timezones'
 import type { Profile, ConfigOption } from '@/lib/types'
 import type { CofContact } from '@/lib/cof-types'
 
@@ -43,7 +43,7 @@ export default function ClientDetailsFields({ details, onDetailsChange, onModule
   const readOnlyCls = 'flex items-center gap-2 min-h-[42px] px-3.5 py-2.5 rounded-xl border border-dashed border-gray-200 bg-gray-50 text-sm'
   const locationTotal = locations !== undefined ? locations : locationCount(details.companySize)
   const ticketSize = ticketSizeFor(locationTotal)
-  const timezone = timezoneVsIst(details.country)
+  const localTime = countryClock(details.country)
   return (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
 
@@ -136,18 +136,12 @@ export default function ClientDetailsFields({ details, onDetailsChange, onModule
                   {prefill?.country && !COUNTRIES.includes(prefill.country) && <option value={prefill.country}>{prefill.country}</option>}
                   {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
                 </Select>
+                {localTime && <p className="mt-1.5 flex items-center gap-1.5 text-xs text-gray-500"><Clock3 aria-hidden="true" className="w-3.5 h-3.5" />{localTime}</p>}
               </div>
             </div>
 
-            {/* Timezone (from country) + Billing type */}
+            {/* Billing type */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <p className={labelCls}>Timezone vs IST</p>
-                <div className={readOnlyCls}>
-                  <Globe2 aria-hidden="true" className="w-4 h-4 text-gray-400" />
-                  {timezone ? <span className="text-gray-800">{timezone}</span> : <span className="text-gray-400">{details.country ? 'Not known for this country' : 'Set from the country'}</span>}
-                </div>
-              </div>
               <div>
                 <label htmlFor="client-billing_type" className={labelCls}>Billing type</label>
                 <Select id="client-billing_type" name="billing_type" className={inputCls}>

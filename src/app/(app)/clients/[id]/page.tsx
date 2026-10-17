@@ -22,9 +22,8 @@ import type { ClientScopeRecord } from '@/lib/cof-types'
 import ScrollToHashHighlight from '@/components/ScrollToHashHighlight'
 import RefreshButton from '@/components/RefreshButton'
 import { formatDate, effectiveStatus, getInitials, todayIso } from '@/lib/utils'
-import { ArrowLeft, MapPin, Boxes, ExternalLink, Globe2, UserRound, CalendarDays } from 'lucide-react'
+import { ArrowLeft, MapPin, Boxes, ExternalLink, UserRound, CalendarDays } from 'lucide-react'
 import { scopeLocationCount } from '@/lib/ticket-size'
-import { timezoneVsIst } from '@/lib/timezones'
 import { SIGNED_COF_BUCKET } from '@/lib/signed-cof'
 import { PlanIcon, GrowthIcon, ActivityIcon, NotesIcon, ClientUpdateIcon, HandoverIcon, CompleteIcon } from '@/components/icons'
 import type { Client, PlanStep, DeviationLogEntry, RolloutConfirmation, Profile, UseCase, ClientUseCase, ActivityEntry, ConfigOption, ClientSpoc, ClientNoteEntry } from '@/lib/types'
@@ -229,7 +228,6 @@ export default async function ClientDetailPage({
                 typedClient.industry && <span key="industry">{typedClient.industry}</span>,
                 typedClient.company_size && <span key="size">{typedClient.company_size}</span>,
                 typedClient.country && <span key="country" className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{typedClient.country}</span>,
-                (timezoneVsIst(typedClient.country) ?? typedClient.tz_offset) && <span key="tz" className="flex items-center gap-1 text-indigo-600"><Globe2 className="w-3.5 h-3.5" />{timezoneVsIst(typedClient.country) ?? typedClient.tz_offset}</span>,
               ].filter(Boolean).flatMap((item, i) => i ? [<span key={`dot${i}`} className="text-gray-300" aria-hidden="true">·</span>, item] : [item])}
               </div>
             </div>

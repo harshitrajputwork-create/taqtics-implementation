@@ -1,5 +1,5 @@
-// Every country, A to Z, with the IANA zones used to show its time difference
-// from IST. Countries spanning several zones list their main ones.
+// Every country, A to Z, with the IANA zones used to show its UTC offset and
+// local time. Countries spanning several zones list their main ones.
 const COUNTRY_ZONES: Record<string, string[]> = {
   Afghanistan: ['Asia/Kabul'],
   Albania: ['Europe/Tirane'],

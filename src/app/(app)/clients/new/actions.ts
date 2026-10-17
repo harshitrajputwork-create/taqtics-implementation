@@ -10,7 +10,6 @@ import { validateScope, validateScopePlan } from '@/lib/cof-validation'
 import { scopeWarnings, planScopeProblem } from '@/lib/cof-plan'
 import { validateAgreedScope, validateSignedCofAgreement } from '@/lib/cof-agreement'
 import { scopeLocationCount, ticketSizeFor } from '@/lib/ticket-size'
-import { timezoneVsIst } from '@/lib/timezones'
 import { storeSignedCof } from '@/lib/signed-cof'
 import { contactFields } from '@/lib/contacts'
 
@@ -44,9 +43,8 @@ export async function createClientAction(formData: FormData): Promise<{ error?: 
       const value = formData.get(key)
       fields[key] = typeof value === 'string' ? value.trim() || null : null
     }
-    // Both follow other fields; neither is picked by hand.
+    // Follows the signed scope; nobody picks it by hand.
     fields.ticket_size = ticketSizeFor(scopeLocationCount(reviewedScope))
-    fields.tz_offset = timezoneVsIst(fields.country as string | null)
     reviewedScope.client = { name: String(fields.name), accountUrl: String(fields.account_url || ''), country: String(fields.country || ''), salesSpoc: String(fields.sales_spoc || '') }
     const originalWarnings = scopeWarnings(imported.scope)
     fields.cof_scope = { source: { ...imported.source, agreement }, scope: reviewedScope, warnings: [...new Set([...imported.warnings.filter(w => !originalWarnings.includes(w)), ...scopeWarnings(reviewedScope)])] }

@@ -3,13 +3,13 @@
 import { COUNTRIES } from '@/lib/countries'
 import { useState, useEffect, useRef, useId, isValidElement, cloneElement } from 'react'
 import { useClientMutation } from './useClientMutation'
-import { SquarePen, Save, X, ExternalLink, Loader2, Globe2 } from 'lucide-react'
+import { SquarePen, Save, X, ExternalLink, Loader2, Clock3 } from 'lucide-react'
 import { updateClientMetaAction } from './actions'
 import Select from '@/components/ui/Select'
 import DateInput from '@/components/ui/DateInput'
 import { INDUSTRIES } from '@/lib/industries'
 import { TICKET_SIZE_COLOR, TICKET_SIZE_RULE, locationCount, ticketSizeFor } from '@/lib/ticket-size'
-import { timezoneVsIst } from '@/lib/timezones'
+import { countryClock } from '@/lib/timezones'
 import { formatDate } from '@/lib/utils'
 import type { Client, Profile, ConfigOption } from '@/lib/types'
 
@@ -82,7 +82,7 @@ export default function ClientMetaEditor({ client, members, configOptions, canEd
   const moduleLabels = [...new Set([...moduleOptions.map((o) => o.label), ...(client.modules ?? [])])]
   const locations = signedScope ? scopeLocations : locationCount(size)
   const ticketSize = ticketSizeFor(locations)
-  const timezone = timezoneVsIst(country)
+  const localTime = countryClock(country)
 
   function toggleModule(mod: string) {
     setModules((prev) =>
@@ -184,17 +184,12 @@ export default function ClientMetaEditor({ client, members, configOptions, canEd
                     {country && !COUNTRIES.includes(country) && <option value={country}>{country}</option>}
                     {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
                   </Select>
+                  {localTime && <p className="mt-1.5 flex items-center gap-1.5 text-xs text-gray-500"><Clock3 aria-hidden="true" className="w-3.5 h-3.5" />{localTime}</p>}
                 </Field>
               </div>
 
-              {/* Timezone (from country) + Billing type */}
+              {/* Billing type */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Field label="Timezone vs IST">
-                  <div className={readOnlyCls}>
-                    <Globe2 aria-hidden="true" className="w-4 h-4 text-gray-400" />
-                    {timezone ? <span className="text-gray-800">{timezone}</span> : <span className="text-gray-400">{country ? 'Not known for this country' : 'Set from the country'}</span>}
-                  </div>
-                </Field>
                 <Field label="Billing type">
                   <Select value={billingType} onChange={(e) => setBillingType(e.target.value)} className={inputCls}>
                     <option value="">None</option>

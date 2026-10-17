@@ -7,7 +7,6 @@ import { requireMutation, requireClientOwner, requireEligibleOwner, requireSaved
 import { requiredText, dateOnly, normalizedDayRange, httpUrl } from '@/lib/validation'
 import { todayIso, formatDate } from '@/lib/utils'
 import { locationCount, scopeLocationCount, ticketSizeFor } from '@/lib/ticket-size'
-import { timezoneVsIst } from '@/lib/timezones'
 import { SIGNED_COF_BUCKET } from '@/lib/signed-cof'
 import { contactFields, type ContactInput } from '@/lib/contacts'
 import type { ClientStatus, StepStatus, DeviationCause } from '@/lib/types'
@@ -104,7 +103,6 @@ export async function updateClientMetaAction(clientId: string, fields: {
   for (const key of allowed) if (fields[key] !== undefined) payload[key] = fields[key]
   // Timezone follows the country, and ticket size follows the location count:
   // the signed scope's Locations row, or Company size for clients without one.
-  if (fields.country !== undefined) payload.tz_offset = timezoneVsIst(fields.country)
   if (fields.company_size !== undefined) {
     const { data: scopeRecord, error } = await session.supabase.from('client_scope').select('scope').eq('client_id', clientId).maybeSingle()
     if (error && !['42P01', 'PGRST205'].includes(error.code)) throw new Error('Could not load the COF scope. Try again.')
