@@ -358,8 +358,8 @@ export default async function ClientDetailPage({
             {signedScope && <div id="cof-scope" className="scroll-mt-24"><ClientScope record={signedScope} canEdit={canEdit} fileStored={signedCofStored} /></div>}
           </div>
 
-          {/* Right: Actions — fixed width */}
-          <div className="w-full xl:w-80 flex-shrink-0 space-y-4">
+          {/* Right: Actions — stays in view below the top bar; scrolls on its own if taller than the window. */}
+          <div className="w-full xl:w-80 flex-shrink-0 space-y-4 xl:sticky xl:top-20 xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto xl:overscroll-contain xl:-m-2 xl:p-2">
             <ActionChecklist actions={actions} progress={progress} />
             <div id="journey" className="scroll-mt-24">
             <ClientLifecycle
