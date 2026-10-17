@@ -4,6 +4,7 @@ import { useContext } from 'react'
 import { ClientCreatePending } from './ClientCreateForm'
 import { Loader2, Plus } from 'lucide-react'
 import Link from 'next/link'
+import DotLoader from '@/components/DotLoader'
 
 export default function SubmitButton() {
   const pending = useContext(ClientCreatePending)
@@ -27,7 +28,7 @@ export default function SubmitButton() {
         </Link>
       )}
       {pending && (
-        <span className="text-sm text-gray-400">Setting up the onboarding plan…</span>
+        <DotLoader size={36} layout="inline" label="Setting up the onboarding plan…" />
       )}
     </>
   )

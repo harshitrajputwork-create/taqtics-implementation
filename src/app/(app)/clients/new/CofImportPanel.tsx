@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ExternalLink, FileUp, Loader2, X } from 'lucide-react'
+import { ExternalLink, FileUp, X } from 'lucide-react'
+import DotLoader from '@/components/DotLoader'
 import type { CofImportResult } from '@/lib/cof-types'
 import { COF_UPLOAD_SIZE_ERROR, MAX_COF_UPLOAD_BYTES, MAX_COF_UPLOAD_MB, validateCofUploadSize } from '@/lib/cof-upload'
 
@@ -128,7 +129,7 @@ export default function CofImportPanel({ proposalUrl, onImported, onBusyChange }
           {!waiting && <button type="button" disabled={busy} onClick={openProposal} className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium disabled:opacity-50"><ExternalLink className="w-4 h-4" />Open Proposal</button>}
         </div>
       )}
-      {(busy || waiting) && <div role="status" className="flex flex-wrap items-center gap-3 text-sm text-gray-600"><Loader2 className="w-4 h-4 animate-spin" /><span className="break-words">{busy ? `Reading ${fileName}…` : 'Waiting for the COF from Proposal…'}</span><button type="button" onClick={cancel} className="inline-flex items-center gap-1 text-gray-700 underline"><X className="w-4 h-4" />Cancel</button></div>}
+      {(busy || waiting) && <div role="status" className="flex flex-wrap items-center gap-3 text-sm text-gray-600"><DotLoader size={40} /><span className="break-words">{busy ? `Reading ${fileName}…` : 'Waiting for the COF from Proposal…'}</span><button type="button" onClick={cancel} className="inline-flex items-center gap-1 text-gray-700 underline"><X className="w-4 h-4" />Cancel</button></div>}
       {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
     </section>
   )
