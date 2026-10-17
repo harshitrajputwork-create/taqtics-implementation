@@ -69,9 +69,9 @@ No paid subscription was enabled. Vercel documents Hobby as personal/non-commerc
 
 Everything here uses free tiers only.
 
-- **Checks on every push.** `.github/workflows/ci.yml` runs type check, tests and build on GitHub for each push to `main`. To stop a failing commit from going live, turn on Vercel → Project → Settings → Deployment Checks and require the `CI / checks` check.
+- **Checks on every push.** `.github/workflows/ci.yml` runs type check, tests and build on GitHub for each push to `main`. Vercel → Settings → Build and Deployment → Deployment Checks requires its `checks` job (set 17 October), so a deployment is promoted to production only after it passes; a failing commit stays unpromoted and the live site keeps the previous version.
 - **Server errors.** `src/instrumentation.ts` writes one `server_error` line per server error (route, message, digest; never headers or form data). Search the Vercel logs for `server_error`.
-- **Backups.** The Supabase Free plan has no backups, and point-in-time recovery is a paid add-on. `.github/workflows/backup.yml` makes a nightly encrypted dump (roles, schema, data) kept 30 days as a private GitHub artifact. It is off until the repository has two secrets: `SUPABASE_DB_URL` (Supabase → Connect → Session pooler string, with the database password) and `BACKUP_PASSPHRASE`. Keep the passphrase outside GitHub; restoring needs it.
+- **Backups.** The Supabase Free plan has no backups, and point-in-time recovery is a paid add-on. `.github/workflows/backup.yml` makes a nightly encrypted dump (roles, schema, data) at 02:30 IST, kept 30 days as a private GitHub artifact. Its secrets `SUPABASE_DB_URL` (Session pooler string) and `BACKUP_PASSPHRASE` were added on 17 October and the first run succeeded. The passphrase is kept outside GitHub; restoring needs it.
 - **Reminders.** `private.send_onboarding_reminders()` runs daily at 09:00 IST through pg_cron and adds in-app reminders for each client's owner: fee not recorded 3 days after creation, client inputs outstanding a week after fee receipt, the last 7 days of the period, a period ended without a Go-Live Report, and a saved report not yet recorded as sent. Each kind repeats at most every 3 days (the period notice every 7). Check runs with `SELECT * FROM cron.job_run_details ORDER BY start_time DESC LIMIT 5;`.
 - **Migrations from now on.** The CLI history table is backfilled, so new migrations can be applied with `npx supabase@2.119.0 link --project-ref qojfocrslkqepkeiyewp` (asks for the database password) and `npx supabase@2.119.0 db push`, instead of the SQL editor.
 - **Test copy (optional, free).** The Free plan allows two active projects. After deleting the paused Singapore project, create one more Free project for testing, link it, and run `db push` there first. Point a Vercel Preview environment at it if you want preview links on test data.
@@ -81,6 +81,4 @@ Everything here uses free tiers only.
 
 - Delete the paused Singapore project `srxmvuzgyfyunjzzurpj` (Supabase → project → Settings → General → Delete project). It held no client data.
 - Add `SUPABASE_SERVICE_ROLE_KEY` to Vercel Preview if signed-COF uploads are tested on preview links.
-- Add the two backup secrets above to turn on nightly backups.
-- Optionally require the CI check in Vercel Deployment Checks.
 
