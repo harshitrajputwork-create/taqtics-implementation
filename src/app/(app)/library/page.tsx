@@ -2,12 +2,13 @@ import Select from '@/components/ui/Select'
 import { getSessionUser } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { ArrowLeft, FilePlus2, Plus, Trash2, ExternalLink, Unlink } from 'lucide-react'
-import { UseCasesIcon, ClientIcon } from '@/components/icons'
+import { ArrowLeft, FilePlus2, Trash2, ExternalLink, Unlink } from 'lucide-react'
+import { UseCasesIcon } from '@/components/icons'
 import type { UseCase } from '@/lib/types'
 import { createUseCaseAction, deleteUseCaseAction, addExampleAccountAction, removeExampleAccountAction } from './actions'
 import { revalidatePath } from 'next/cache'
 import LibraryForm from './LibraryForm'
+import AddExampleAccount from './AddExampleAccount'
 
 export const metadata = { title: 'Use cases' }
 
@@ -232,47 +233,7 @@ export default async function LibraryPage() {
                     )}
 
                     {isAdmin && (
-                      <details className="mt-2 group">
-                        <summary className="text-xs text-gray-400 hover:text-gray-600 cursor-pointer list-none inline-flex items-center gap-1">
-                          <ClientIcon className="w-4 h-4" aria-hidden="true" /> Add example account
-                        </summary>
-                        <LibraryForm action={addExampleAction} resetOnSuccess className="flex items-center gap-2 mt-2 flex-wrap">
-                          <input type="hidden" name="use_case_id" value={uc.id} />
-                          <input
-                            name="name"
-                  aria-label="Example account name"
-                            required
-                            placeholder="Account name"
-                            className="px-2.5 py-1.5 border border-gray-200 rounded-lg text-xs text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-blue-500 w-32"
-                          />
-                          <input
-                            name="url"
-                  aria-label="Example account URL"
-                            type="url"
-                            required
-                            placeholder="https://account.taqtics.co/"
-                            className="px-2.5 py-1.5 border border-gray-200 rounded-lg text-xs text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-blue-500 flex-1 min-w-[160px]"
-                          />
-                          <input
-                            name="checklist_title"
-                  aria-label="Checklist title"
-                            placeholder="Checklist title (optional)"
-                            className="px-2.5 py-1.5 border border-gray-200 rounded-lg text-xs text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-blue-500 w-40"
-                          />
-                          <input
-                            name="form_id"
-                  aria-label="Form ID"
-                            placeholder="Form ID (optional)"
-                            className="px-2.5 py-1.5 border border-gray-200 rounded-lg text-xs text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-blue-500 w-28"
-                          />
-                          <button
-                            type="submit"
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-gray-900 text-white rounded-lg text-xs font-semibold hover:bg-gray-800 transition-colors"
-                          >
-                            <Plus className="w-4 h-4" aria-hidden="true" />Add
-                          </button>
-                        </LibraryForm>
-                      </details>
+                      <AddExampleAccount useCaseId={uc.id} action={addExampleAction} />
                     )}
                   </div>
                 ))}
