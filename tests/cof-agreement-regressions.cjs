@@ -57,6 +57,15 @@ test('the plan always has one training task and no warnings for a complete scope
   assert.equal(plan.filter(step=>step.scope_item_ids.includes('training')).length,1)
   assert.deepEqual(scopeWarnings(scope()),[])
 })
+test('rows with no setup get no task of their own; kickoff covers them',()=>{
+  const data=scope(); data.items.push({id:'noticeboard',group:'modules',label:'Noticeboard',included:true,quantity:''},{id:'soc2-compliant-environment',group:'platform_addons',label:'SOC2 Compliant Environment',included:true,quantity:'1'})
+  const plan=buildScopePlan(data), { planScopeProblem } = loadTs('src/lib/cof-plan.ts')
+  assert.deepEqual(plan[0].scope_item_ids,['kickoff','item:noticeboard','item:soc2-compliant-environment'])
+  assert.match(plan[0].description,/Included with no setup: Noticeboard, SOC2 Compliant Environment \(1\)\./)
+  assert.ok(!plan.some(step=>/Noticeboard|SOC2/.test(step.step_name)))
+  assert.ok(plan.some(step=>step.step_name==='Configure Tasks & Checklists (Up to 2)'))
+  assert.equal(planScopeProblem(plan,data),null)
+})
 test('plans may add tasks and drop optional ones, but keep every required task and its scope links',()=>{
   const { planScopeProblem, isRemovableStep } = loadTs('src/lib/cof-plan.ts')
   const data=scope(), plan=buildScopePlan(data)

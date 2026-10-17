@@ -1,11 +1,12 @@
 import Link from 'next/link'
 import { ArrowLeft, Banknote, CalendarDays, ClipboardList, FileCheck2, LockKeyhole } from 'lucide-react'
 import { DELIVERY_STATUSES, dependencyState, type GoLiveReport } from '@/lib/cof-workflow'
+import { needsNoSetup } from '@/lib/cof-plan'
 import { formatDate } from '@/lib/utils'
 import ReportDownloadButton from '@/app/(app)/clients/ReportDownloadButton'
 
 const inputLabels = { received: 'Received', missing: 'Not received', late: 'Received late · Professional Support', support: 'Missing · Professional Support' }
-const resultLabel = (status: string) => DELIVERY_STATUSES.find(item => item.value === status)?.label ?? status
+const resultLabel = (row: { label: string; status: string }) => row.status === 'configured' && needsNoSetup(row) ? 'Included' : DELIVERY_STATUSES.find(item => item.value === row.status)?.label ?? row.status
 
 export default function GoLiveReportDocument({ savedReport, backHref, simulation = false }: { savedReport: GoLiveReport; backHref: string; simulation?: boolean }) {
   const report = savedReport.report
@@ -37,7 +38,7 @@ export default function GoLiveReportDocument({ savedReport, backHref, simulation
 
       <section className="mb-8"><h2 className="mb-4 text-lg font-semibold text-gray-900">Agreed scope and what was configured</h2><div className="overflow-x-auto rounded-xl border border-gray-200"><table className="w-full min-w-[620px] text-left text-sm">
         <thead className="border-b border-gray-200 bg-gray-50 text-xs text-gray-600"><tr><th className="px-4 py-3 font-semibold">Row</th><th className="px-4 py-3 font-semibold">Agreed</th><th className="px-4 py-3 font-semibold">Result</th><th className="px-4 py-3 font-semibold">Delivered</th><th className="px-4 py-3 font-semibold">Note</th></tr></thead>
-        <tbody className="divide-y divide-gray-100">{report.deliveries.map((item) => <tr key={item.key}><th className="px-4 py-3 align-top font-medium text-gray-800">{item.label}</th><td className="whitespace-pre-wrap px-4 py-3 align-top text-gray-600">{item.agreed}</td><td className="px-4 py-3 align-top text-gray-800">{resultLabel(item.status)}</td><td className="whitespace-pre-wrap px-4 py-3 align-top text-gray-800">{item.delivered || '—'}</td><td className="whitespace-pre-wrap px-4 py-3 align-top text-gray-600">{item.notes || '—'}</td></tr>)}</tbody>
+        <tbody className="divide-y divide-gray-100">{report.deliveries.map((item) => <tr key={item.key}><th className="px-4 py-3 align-top font-medium text-gray-800">{item.label}</th><td className="whitespace-pre-wrap px-4 py-3 align-top text-gray-600">{item.agreed}</td><td className="px-4 py-3 align-top text-gray-800">{resultLabel(item)}</td><td className="whitespace-pre-wrap px-4 py-3 align-top text-gray-800">{item.delivered || '—'}</td><td className="whitespace-pre-wrap px-4 py-3 align-top text-gray-600">{item.notes || '—'}</td></tr>)}</tbody>
       </table></div></section>
 
       <section className="mb-8"><h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-gray-900"><ClipboardList className="h-5 w-5 text-gray-500" />Client inputs</h2><div className="overflow-x-auto rounded-xl border border-gray-200"><table className="w-full text-left text-sm">

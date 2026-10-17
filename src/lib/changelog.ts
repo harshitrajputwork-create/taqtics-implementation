@@ -17,6 +17,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       'The Go-Live Report form starts each row from the plan and flags rows that do not match their tasks.',
       'Record when the Go-Live Report was sent to the client and when they acknowledged it.',
       "The Client update shows each task's planned dates and whether it finished early, on time or late.",
+      'Noticeboard, SOC2 Compliant Environment and Auto Action Point Assignment need no setup: new plans cover them in the kickoff task, and the Go-Live Report shows them as Included.',
     ],
   },
   {

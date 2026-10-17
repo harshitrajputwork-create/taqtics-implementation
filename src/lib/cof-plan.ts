@@ -31,6 +31,10 @@ export function scopeWarnings(scope: CofScope): string[] {
   return warnings
 }
 
+// Rows that come switched on with nothing to configure. They get no task of their own; kickoff covers them.
+const NO_SETUP_ITEMS = new Set(['noticeboard', 'soc2-compliant-environment', 'auto-action-point-assignment'])
+export const needsNoSetup = (item: Pick<ScopeItem, 'label'>) => NO_SETUP_ITEMS.has(scopeItemId(item.label))
+
 const isSetupItem = (item: ScopeItem) => item.group === 'general' && /^locations?$|user ids?$/i.test(item.label.trim())
 
 /** Proposes calendar-day ranges; quantities are agreed limits, never estimates of effort. */
@@ -44,15 +48,16 @@ export function buildScopePlan(scope: CofScope): CofPlanStep[] {
   const named = (item: ScopeItem) => `${item.label}${isSpecified(item.quantity) ? ` (${item.quantity})` : ''}`
   const included = scope.items.filter(item => item.included)
   const inputs = scope.conditions.dependencies.map(item => item.label)
+  const noSetup = included.filter(needsNoSetup)
 
-  add('Kickoff and fee receipt', [`Review COF ${scope.reference || '(reference to confirm)'} with the team.`, 'Record the onboarding fee receipt. Day 1 is the receipt date.', scope.contacts.clientSpoc ? `Client SPOC: ${scope.contacts.clientSpoc}.` : '', scope.contacts.projectManager ? `Taqtics project manager: ${scope.contacts.projectManager}.` : ''].filter(Boolean).join('\n'), 1, 1, ['kickoff'])
+  add('Kickoff and fee receipt', [`Review COF ${scope.reference || '(reference to confirm)'} with the team.`, 'Record the onboarding fee receipt. Day 1 is the receipt date.', scope.contacts.clientSpoc ? `Client SPOC: ${scope.contacts.clientSpoc}.` : '', scope.contacts.projectManager ? `Taqtics project manager: ${scope.contacts.projectManager}.` : '', noSetup.length ? `Included with no setup: ${noSetup.map(named).join(', ')}.` : ''].filter(Boolean).join('\n'), 1, 1, ['kickoff', ...noSetup.map(item => `item:${item.id}`)])
   add('Collect client inputs', [inputs.length ? `Ask the client for: ${inputs.join('; ')}.` : 'Ask the client for the inputs listed in the COF.', `Anything not supplied by Day ${total} is completed later under monthly Professional Support hours.`].join('\n'), 1, day(.15), ['client-inputs'])
 
   const setup = included.filter(isSetupItem)
   if (setup.length) add('Set up locations and users', setup.map(named).join('\n'), day(.1), day(.3), setup.map(item => `item:${item.id}`))
   const verbs: Record<ScopeGroup, string> = { general: 'Configure', modules: 'Configure', product_addons: 'Set up', platform_addons: 'Set up' }
   const windows: Record<ScopeGroup, [number, number]> = { general: [.2, .6], modules: [.2, .65], product_addons: [.4, .7], platform_addons: [.15, .7] }
-  for (const item of included.filter(item => !isSetupItem(item))) {
+  for (const item of included.filter(item => !isSetupItem(item) && !needsNoSetup(item))) {
     const [start, end] = windows[item.group]
     const title = `${verbs[item.group]} ${named(item)}`
     add(title.length <= 200 ? title : `${verbs[item.group]} ${item.label}`.slice(0, 200), `Agreed in the COF: ${itemAgreed(item)}.`, day(start), day(end), [`item:${item.id}`])

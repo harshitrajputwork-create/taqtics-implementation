@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { Banknote, CheckCircle2, ClipboardList, FileCheck2, FileText, Loader2, LockKeyhole, Save, Send, ShieldCheck } from 'lucide-react'
 import type { CofScope } from '@/lib/cof-types'
 import { DELIVERY_STATUSES, dependencyState, getImplementationEnd, getScopeDeliverables, validateReportDeliveries, type ClientDependency, type DeliveryRecord, type DeliveryStatus, type GoLiveReport, type InputState, type ReportShare } from '@/lib/cof-workflow'
+import { needsNoSetup } from '@/lib/cof-plan'
 import { formatDate } from '@/lib/utils'
 import { useClientMutation } from './useClientMutation'
 import { localDateInput } from './plan-dates'
@@ -48,8 +49,8 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
   const { isPending, error, setError, start } = useClientMutation()
   const [saved, setSaved] = useState('')
   // Rows whose plan tasks are done start as Configured; the rest wait for a choice.
-  const [deliveries, setDeliveries] = useState(() => getScopeDeliverables(scope).map((item) => ({ ...item, status: (taskDone[item.key] ? 'configured' : '') as DeliveryStatus | '', delivered: taskDone[item.key] ? item.agreed : '', notes: '' })))
-  const planMismatch = (item: { key: string; status: DeliveryStatus | '' }) => item.status && item.key in taskDone && (item.status === 'configured') !== taskDone[item.key] ? (taskDone[item.key] ? 'Its plan task is marked done.' : 'Its plan task is still open.') : ''
+  const [deliveries, setDeliveries] = useState(() => getScopeDeliverables(scope).map((item) => { const done = taskDone[item.key] || needsNoSetup(item); return { ...item, status: (done ? 'configured' : '') as DeliveryStatus | '', delivered: done ? item.agreed : '', notes: '' } }))
+  const planMismatch = (item: { key: string; label: string; status: DeliveryStatus | '' }) => item.status && item.key in taskDone && !needsNoSetup(item) && (item.status === 'configured') !== taskDone[item.key] ? (taskDone[item.key] ? 'Its plan task is marked done.' : 'Its plan task is still open.') : ''
   const mismatches = deliveries.filter(planMismatch).length
   const conditions = delivery?.conditions ?? scope.conditions
   const today = localDateInput()
@@ -159,7 +160,7 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
               <tbody className="divide-y divide-gray-100">{deliveries.map((item, index) => <tr key={item.key} className="align-top">
                 <th scope="row" className="py-2 pr-3 font-medium text-gray-800">{item.label}</th>
                 <td className="py-2 pr-3 text-gray-600">{item.agreed}</td>
-                <td className="py-2 pr-3"><Select required aria-label={`${item.label}: result`} value={item.status} onChange={(event) => updateDelivery(index, { status: event.target.value as DeliveryStatus })} className={input}><option value="">Choose</option>{DELIVERY_STATUSES.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}</Select>{planMismatch(item) && <p className="mt-1 text-xs text-amber-700">{planMismatch(item)}</p>}</td>
+                <td className="py-2 pr-3">{needsNoSetup(item) ? <span className="block py-1.5 text-gray-600">Included, no setup</span> : <><Select required aria-label={`${item.label}: result`} value={item.status} onChange={(event) => updateDelivery(index, { status: event.target.value as DeliveryStatus })} className={input}><option value="">Choose</option>{DELIVERY_STATUSES.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}</Select>{planMismatch(item) && <p className="mt-1 text-xs text-amber-700">{planMismatch(item)}</p>}</>}</td>
                 <td className="py-2 pr-3"><input aria-label={`${item.label}: delivered`} maxLength={200} value={item.delivered} onChange={(event) => updateDelivery(index, { delivered: event.target.value })} className={input} placeholder="e.g. 20" /></td>
                 <td className="py-2"><input aria-label={`${item.label}: note`} maxLength={2000} value={item.notes} required={Boolean(item.status) && item.status !== 'configured'} onChange={(event) => updateDelivery(index, { notes: event.target.value })} className={input} placeholder={item.status && item.status !== 'configured' ? 'What is outstanding' : 'Optional'} /></td>
               </tr>)}</tbody>
