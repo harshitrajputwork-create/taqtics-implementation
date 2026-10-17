@@ -3,6 +3,8 @@ import { redirect } from 'next/navigation'
 import TrialDashboardClient from './TrialDashboardClient'
 import type { TrialAccount, ConfigOption, Profile } from '@/lib/types'
 
+export const metadata = { title: 'Free trials' }
+
 export default async function TrialDashboardPage() {
   let trials: TrialAccount[] = []
   let configOptions: ConfigOption[] = []

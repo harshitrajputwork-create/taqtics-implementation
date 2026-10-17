@@ -3,6 +3,8 @@ import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import { ChangelogIcon } from '@/components/icons'
 
+export const metadata = { title: "What's new" }
+
 export default function ChangelogPage() {
   return (
     <div className="tracker-page tracker-page--3xl p-4 sm:p-6 lg:p-8 w-full">

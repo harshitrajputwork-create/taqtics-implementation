@@ -7,6 +7,8 @@ import { ArrowRight, CirclePlus } from 'lucide-react'
 import { ClientIcon, CompleteIcon, RiskIcon, BlockedIcon } from '@/components/icons'
 import DashboardTable from './DashboardTable'
 
+export const metadata = { title: 'Overview' }
+
 function StatCard({
   label, value, icon: Icon, color, bg,
 }: {

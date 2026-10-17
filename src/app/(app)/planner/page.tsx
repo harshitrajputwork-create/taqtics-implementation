@@ -5,6 +5,8 @@ import PlannerClient from './PlannerClient'
 import BookmarkletLink from './BookmarkletLink'
 import type { PlannerTask } from '@/lib/types'
 
+export const metadata = { title: 'Planner' }
+
 interface NoteDeadline {
   id: string
   clientId: string | null

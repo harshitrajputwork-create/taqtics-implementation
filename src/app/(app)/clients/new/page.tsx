@@ -6,6 +6,8 @@ import { ArrowLeft } from 'lucide-react'
 import { ClientIcon } from '@/components/icons'
 import type { Profile, ConfigOption } from '@/lib/types'
 
+export const metadata = { title: 'New client' }
+
 export default async function NewClientPage({
   searchParams,
 }: {

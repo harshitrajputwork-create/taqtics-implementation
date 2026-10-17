@@ -9,6 +9,8 @@ import SandboxScope from '../SandboxScope'
 import SandboxPlan from './SandboxPlan'
 import { sandboxFeeAction, sandboxInputAction, sandboxPublishAction } from '../actions'
 
+export const metadata = { title: 'COF walkthrough' }
+
 export default async function SandboxClientPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const state = await getSandboxClient(id)

@@ -7,6 +7,8 @@ import SettingsView from './SettingsView'
 import { PLAN_TEMPLATE } from '@/lib/plan-template'
 import type { Profile, Invitation, ConfigOption, Role } from '@/lib/types'
 
+export const metadata = { title: 'Settings' }
+
 export default async function SettingsPage({
   searchParams,
 }: {

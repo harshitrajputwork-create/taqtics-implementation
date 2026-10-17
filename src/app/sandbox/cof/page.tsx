@@ -3,6 +3,8 @@ import { ArrowRight, FolderOpen } from 'lucide-react'
 import { getSandboxClients } from '@/lib/local-cof-sandbox'
 import SandboxCreate from './SandboxCreate'
 
+export const metadata = { title: 'COF walkthrough' }
+
 export default async function SandboxStartPage() {
   const clients = await getSandboxClients()
   return <>

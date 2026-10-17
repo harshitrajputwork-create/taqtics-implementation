@@ -29,6 +29,12 @@ import { SIGNED_COF_BUCKET } from '@/lib/signed-cof'
 import { PlanIcon, GrowthIcon, ActivityIcon, NotesIcon, ClientUpdateIcon, HandoverIcon, CompleteIcon } from '@/components/icons'
 import type { Client, PlanStep, DeviationLogEntry, RolloutConfirmation, Profile, UseCase, ClientUseCase, ActivityEntry, ConfigOption, ClientSpoc, ClientNoteEntry } from '@/lib/types'
 
+import { recordTitle } from '@/lib/page-title'
+
+export function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  return params.then(({ id }) => recordTitle('clients', id))
+}
+
 export default async function ClientDetailPage({
   params,
   searchParams,

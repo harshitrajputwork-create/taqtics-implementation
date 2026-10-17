@@ -6,6 +6,8 @@ import { getSessionUser } from '@/lib/supabase/server'
 import AuditFilters from './AuditFilters'
 import { AUDIT_ACTIONS, AUDIT_AREAS, displayValue, fieldLabel } from './audit-labels'
 
+export const metadata = { title: 'Audit log' }
+
 const PAGE_SIZE = 50
 const ACTION_STYLE: Record<string, string> = {
   create: 'bg-emerald-50 text-emerald-700 border-emerald-200',

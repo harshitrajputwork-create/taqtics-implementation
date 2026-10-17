@@ -3,6 +3,8 @@ import Link from 'next/link'
 import { getSandboxClient } from '@/lib/local-cof-sandbox'
 import GoLiveReportDocument from '@/components/GoLiveReportDocument'
 
+export const metadata = { title: 'Go-Live Report (simulation)' }
+
 export const dynamic = 'force-dynamic'
 
 export default async function SandboxReportPage({ params }: { params: Promise<{ id: string }> }) {

@@ -5,6 +5,12 @@ import { getSessionUser } from '@/lib/supabase/server'
 import { type GoLiveReport } from '@/lib/cof-workflow'
 import GoLiveReportDocument from '@/components/GoLiveReportDocument'
 
+import { recordTitle } from '@/lib/page-title'
+
+export function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  return params.then(({ id }) => recordTitle('clients', id, 'Go-Live Report'))
+}
+
 
 export default async function GoLiveReportPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params

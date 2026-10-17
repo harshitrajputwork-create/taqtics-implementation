@@ -7,6 +7,12 @@ import PrintButton from './PrintButton'
 import { ArrowLeft, Circle, CircleDashed, Compass } from 'lucide-react'
 import { ClientUpdateIcon, PlanIcon, NotesIcon, GrowthIcon, CompleteIcon } from '@/components/icons'
 
+import { recordTitle } from '@/lib/page-title'
+
+export function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  return params.then(({ id }) => recordTitle('clients', id, 'Client update'))
+}
+
 const stepStageLabel: Record<string, string> = {
   done:        'Complete',
   in_progress: 'In progress',

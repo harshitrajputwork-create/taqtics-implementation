@@ -7,6 +7,12 @@ import TrialDetailClient from './TrialDetailClient'
 import { readDemoCredentials } from '@/lib/validation'
 import type { TrialAccount, ClientNoteEntry, ConfigOption, Profile } from '@/lib/types'
 
+import { recordTitle } from '@/lib/page-title'
+
+export function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  return params.then(({ id }) => recordTitle('trial_accounts', id))
+}
+
 export default async function TrialDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const { supabase, user } = await getSessionUser()

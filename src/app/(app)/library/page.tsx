@@ -9,6 +9,8 @@ import { createUseCaseAction, deleteUseCaseAction, addExampleAccountAction, remo
 import { revalidatePath } from 'next/cache'
 import LibraryForm from './LibraryForm'
 
+export const metadata = { title: 'Use cases' }
+
 const INDUSTRIES = [
   'Retail', 'Food & Beverage (QSR)', 'Hospitality', 'Healthcare',
   'Education', 'Financial Services', 'Manufacturing', 'E-commerce',
