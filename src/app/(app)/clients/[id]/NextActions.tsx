@@ -32,14 +32,15 @@ export function NextStepBanner({ clientId, actions, progress, onPlanTab }: { cli
     )
   }
   return (
-    <section aria-labelledby="next-step-title" className={`mb-6 flex flex-col gap-4 rounded-xl border bg-white px-5 py-4 sm:flex-row sm:items-center ${next.urgent ? 'border-amber-300 shadow-[inset_4px_0_0_#f59e0b]' : 'border-blue-200 shadow-[inset_4px_0_0_#2563eb]'}`}>
+    <section aria-labelledby="next-step-title" className={`mb-5 flex flex-col gap-3 rounded-xl border bg-white px-5 py-3 sm:flex-row sm:items-center ${next.urgent ? 'border-amber-300 shadow-[inset_4px_0_0_#f59e0b]' : 'border-blue-200 shadow-[inset_4px_0_0_#2563eb]'}`}>
       <div className="min-w-0 flex-1">
-        <p className={`flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide ${next.urgent ? 'text-amber-700' : 'text-blue-700'}`}>
-          {next.urgent ? <CircleAlert className="h-3.5 w-3.5" aria-hidden="true" /> : <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}Next step
-        </p>
-        <h2 id="next-step-title" className="mt-1 text-base font-semibold text-gray-900">{next.label}</h2>
-        <p className="mt-0.5 text-sm text-gray-600">{next.detail}</p>
-        {actions.length > 1 && <Link href={to('#todo')} className="mt-1 inline-flex min-h-7 items-center text-xs font-medium text-blue-700 hover:underline">{actions.length - 1} more to do</Link>}
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <p className={`flex items-center gap-1.5 text-xs font-semibold ${next.urgent ? 'text-amber-700' : 'text-blue-700'}`}>
+            {next.urgent ? <CircleAlert className="h-3.5 w-3.5" aria-hidden="true" /> : <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}Next step
+          </p>
+          <h2 id="next-step-title" className="text-base font-semibold text-gray-900">{next.label}</h2>
+        </div>
+        <p className="mt-0.5 text-sm text-gray-600">{next.detail}{actions.length > 1 && <> · <Link href={to('#todo')} className="font-medium text-blue-700 hover:underline">{actions.length - 1} more to do</Link></>}</p>
       </div>
       {progress && <PeriodMeter progress={progress} />}
       <Link href={to(next.href)} className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold text-white transition-colors ${next.urgent ? 'bg-amber-600 hover:bg-amber-700' : 'bg-blue-600 hover:bg-blue-700'}`}>

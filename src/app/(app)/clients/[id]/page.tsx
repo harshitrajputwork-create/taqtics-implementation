@@ -22,7 +22,7 @@ import type { ClientScopeRecord } from '@/lib/cof-types'
 import ScrollToHashHighlight from '@/components/ScrollToHashHighlight'
 import RefreshButton from '@/components/RefreshButton'
 import { formatDate, effectiveStatus, getInitials, todayIso } from '@/lib/utils'
-import { ArrowLeft, MapPin, Boxes, ExternalLink, Globe2, UserRound, CalendarDays, Milestone } from 'lucide-react'
+import { ArrowLeft, MapPin, Boxes, ExternalLink, Globe2, UserRound, CalendarDays } from 'lucide-react'
 import { scopeLocationCount } from '@/lib/ticket-size'
 import { timezoneVsIst } from '@/lib/timezones'
 import { SIGNED_COF_BUCKET } from '@/lib/signed-cof'
@@ -189,7 +189,7 @@ export default async function ClientDetailPage({
       <div className="account-heading flex flex-col xl:flex-row xl:items-start xl:justify-between gap-4">
         <div className="flex-1 min-w-0 flex items-start gap-3">
           <span className="company-avatar company-avatar-large">{getInitials(typedClient.name)}</span>
-          <div className="min-w-0 flex-1 space-y-2.5">
+          <div className="min-w-0 flex-1 space-y-2">
             {/* Name and its actions */}
             <div className="flex items-center gap-1 flex-wrap">
               <h1 className="text-2xl font-semibold text-gray-900 mr-1">{typedClient.name}</h1>
@@ -205,8 +205,9 @@ export default async function ClientDetailPage({
               />
               {isAdmin && <DeleteClientButton clientId={id} clientName={typedClient.name} taskCount={typedSteps.length} hasSignedFile={signedCofStored} />}
             </div>
-            {/* Status chips, all one height */}
-            <div className="flex items-center gap-2 flex-wrap">
+            {/* Status chips and details on one row */}
+            <div className="flex items-center gap-x-3 gap-y-2 flex-wrap">
+              <div className="flex items-center gap-2 flex-wrap">
               <StatusBadge status={headerStatus} overdueDays={overdueDays} />
               {typedClient.ticket_size && <TicketSizeBadge size={typedClient.ticket_size} className="h-7 px-2.5" />}
               {typedClient.account_url && (
@@ -222,16 +223,15 @@ export default async function ClientDetailPage({
                   </span>
                 </a>
               )}
-            </div>
-            {/* Details */}
-            <div className="flex items-center gap-x-2 gap-y-1 text-sm text-gray-500 flex-wrap">
+              </div>
+              <div className="flex items-center gap-x-2 gap-y-1 text-sm text-gray-500 flex-wrap">
               {[
                 typedClient.industry && <span key="industry">{typedClient.industry}</span>,
                 typedClient.company_size && <span key="size">{typedClient.company_size}</span>,
-                typedClient.kickoff_date && <span key="kickoff">Kickoff {formatDate(typedClient.kickoff_date)}</span>,
                 typedClient.country && <span key="country" className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{typedClient.country}</span>,
                 (timezoneVsIst(typedClient.country) ?? typedClient.tz_offset) && <span key="tz" className="flex items-center gap-1 text-indigo-600"><Globe2 className="w-3.5 h-3.5" />{timezoneVsIst(typedClient.country) ?? typedClient.tz_offset}</span>,
               ].filter(Boolean).flatMap((item, i) => i ? [<span key={`dot${i}`} className="text-gray-300" aria-hidden="true">·</span>, item] : [item])}
+              </div>
             </div>
             {/* Modules in scope */}
             {typedClient.modules && typedClient.modules.length > 0 && (
@@ -265,7 +265,6 @@ export default async function ClientDetailPage({
         <div><span className="flex items-center gap-1.5"><UserRound className="w-3.5 h-3.5" />Implementation owner</span><strong>{owner?.full_name || owner?.email || 'Unassigned'}</strong></div>
         <div><span className="flex items-center gap-1.5"><CalendarDays className="w-3.5 h-3.5" />Kickoff</span><strong>{clientScope && !delivery?.fee_received_on ? 'Awaiting fee receipt' : formatDate(typedClient.kickoff_date)}</strong></div>
         <div><span className="flex items-center gap-1.5"><CompleteIcon className="w-3.5 h-3.5" />Plan completion</span><strong>{typedSteps.filter(s => s.status === 'done').length} / {typedSteps.length} tasks</strong></div>
-        <div><span className="flex items-center gap-1.5"><Milestone className="w-3.5 h-3.5" />Next task</span><strong>{[...typedSteps].sort((a, b) => a.step_order - b.step_order).find(s => s.status !== 'done')?.step_name || (typedSteps.length ? 'All tasks done' : 'No tasks')}</strong></div>
       </div>
       <NextStepBanner clientId={id} actions={actions} progress={progress} onPlanTab={activeTab === 'plan'} />
       {/* Handover banner */}
