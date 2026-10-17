@@ -6,7 +6,7 @@ Updated 12 October 2026. Moved from Singapore to Mumbai the same day.
 
 - Account: sales@taqtics.co.
 - Supabase organization: taqtics-work's Org (Free).
-- Supabase project: Taqtics Implementation (Mumbai), `qojfocrslkqepkeiyewp`. The original Singapore project, `srxmvuzgyfyunjzzurpj`, is paused and due for deletion.
+- Supabase project: Taqtics Implementation (Mumbai), `qojfocrslkqepkeiyewp`. The original Singapore project, `srxmvuzgyfyunjzzurpj`, was deleted on 17 October; it held no client data.
 - Supabase region: Mumbai (`ap-south-1`).
 - Vercel team: Taqtics (`taqtics`), existing Hobby plan.
 - Vercel project: `taqtics-implementation`.
@@ -74,11 +74,10 @@ Everything here uses free tiers only.
 - **Backups.** The Supabase Free plan has no backups, and point-in-time recovery is a paid add-on. `.github/workflows/backup.yml` makes a nightly encrypted dump (roles, schema, data) at 02:30 IST, kept 30 days as a private GitHub artifact. Its secrets `SUPABASE_DB_URL` (Session pooler string) and `BACKUP_PASSPHRASE` were added on 17 October and the first run succeeded. The passphrase is kept outside GitHub; restoring needs it.
 - **Reminders.** `private.send_onboarding_reminders()` runs daily at 09:00 IST through pg_cron and adds in-app reminders for each client's owner: fee not recorded 3 days after creation, client inputs outstanding a week after fee receipt, the last 7 days of the period, a period ended without a Go-Live Report, and a saved report not yet recorded as sent. Each kind repeats at most every 3 days (the period notice every 7). Check runs with `SELECT * FROM cron.job_run_details ORDER BY start_time DESC LIMIT 5;`.
 - **Migrations from now on.** The CLI history table is backfilled, so new migrations can be applied with `npx supabase@2.119.0 link --project-ref qojfocrslkqepkeiyewp` (asks for the database password) and `npx supabase@2.119.0 db push`, instead of the SQL editor.
-- **Test copy (optional, free).** The Free plan allows two active projects. After deleting the paused Singapore project, create one more Free project for testing, link it, and run `db push` there first. Point a Vercel Preview environment at it if you want preview links on test data.
+- **Test copy (optional).** The Free plan allows two active projects per organization, and both slots are in use (Mumbai and the unrelated Sign Swiftly project). A free test project would need a separate Free organization; link it and run `db push` there first.
 - **Rate limits.** Supabase Auth keeps its defaults (sign-ins 360/hour and token refreshes 1,800/hour per IP). Sign-in is Google only.
 
 ## Owner actions still open
 
-- Delete the paused Singapore project `srxmvuzgyfyunjzzurpj` (Supabase → project → Settings → General → Delete project). It held no client data.
 - Add `SUPABASE_SERVICE_ROLE_KEY` to Vercel Preview if signed-COF uploads are tested on preview links.
 
