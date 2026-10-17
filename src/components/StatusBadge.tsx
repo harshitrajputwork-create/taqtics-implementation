@@ -7,22 +7,22 @@ const statusConfig: Record<ClientStatus, { label: string; classes: string; icon:
   on_track: {
     icon: CompleteIcon,
     label: 'On track',
-    classes: 'bg-green-50 text-green-700 border-green-200',
+    classes: 'bg-green-50 text-green-700 border-transparent',
   },
   at_risk: {
     icon: RiskIcon,
     label: 'At risk',
-    classes: 'bg-amber-50 text-amber-700 border-amber-200',
+    classes: 'bg-amber-50 text-amber-700 border-transparent',
   },
   blocked_on_client: {
     icon: BlockedIcon,
     label: 'Blocked',
-    classes: 'bg-red-50 text-red-700 border-red-200',
+    classes: 'bg-red-50 text-red-700 border-transparent',
   },
   handed_over: {
     icon: HandoverIcon,
     label: 'Handed over',
-    classes: 'bg-violet-50 text-violet-700 border-violet-200',
+    classes: 'bg-violet-50 text-violet-700 border-transparent',
   },
 }
 

@@ -15,6 +15,8 @@ import { recordFeeAction, recordClientInputAction, publishGoLiveReportAction } f
 const input = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50 disabled:text-gray-500'
 const label = 'mb-1.5 block text-xs font-medium text-gray-600'
 const button = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50'
+// Row-level saves repeat down the list, so they stay quiet; one filled button per section.
+const quietButton = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50'
 const inputStates: Record<InputState, { text: string; className: string }> = {
   received: { text: 'Received', className: 'bg-green-50 text-green-700' },
   missing: { text: 'Not received', className: 'bg-gray-100 text-gray-600' },
@@ -107,7 +109,7 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
               <fieldset disabled={!editable || isPending} className="contents">
                 <label className="block"><span className={label}>Received on</span><DateInput name="received_on" max={today} defaultValue={item.received_on ?? ''} className={input} /></label>
                 <label className="block"><span className={label}>Notes</span><input name="notes" maxLength={4000} defaultValue={item.notes ?? ''} placeholder="What was shared or is missing" className={input} /></label>
-                {canEdit && <button type="submit" className={button} aria-label={`Save ${item.label}`}>{isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}Save</button>}
+                {canEdit && <button type="submit" className={quietButton} aria-label={`Save ${item.label}`}>{isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}Save</button>}
               </fieldset>
             </form>
           </li>

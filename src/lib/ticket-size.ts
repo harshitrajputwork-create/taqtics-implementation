@@ -2,10 +2,10 @@
 export const TICKET_SIZES = ['Small', 'Medium', 'Large', 'Enterprise']
 
 export const TICKET_SIZE_COLOR: Record<string, string> = {
-  Small:      'bg-red-100 text-red-700 border-red-200',
-  Medium:     'bg-amber-100 text-amber-700 border-amber-200',
-  Large:      'bg-green-100 text-green-700 border-green-200',
-  Enterprise: 'bg-teal-600 text-white border-teal-600',
+  Small:      'bg-red-50 text-red-700 border-transparent',
+  Medium:     'bg-amber-50 text-amber-700 border-transparent',
+  Large:      'bg-green-50 text-green-700 border-transparent',
+  Enterprise: 'bg-teal-700 text-white border-transparent',
 }
 
 export const TICKET_SIZE_RULE = '20 or fewer locations is Small, 21–100 Medium, 101–200 Large and 201 or more Enterprise.'

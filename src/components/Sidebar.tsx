@@ -284,6 +284,32 @@ export default function Sidebar({ user, clients }: SidebarProps) {
               )}
             </>
           )}
+          {/* Tools sit with the main links: the bottom of a sidebar is often cut off on short windows. */}
+          <NavLink href="/planner" label="Planner" icon={PlannerIcon} />
+          <NotificationBell expanded={expanded} />
+          {isAdmin && <div data-tour="admin-links">{[
+            { href: '/library',    label: 'Use cases', icon: UseCasesIcon },
+            { href: '/settings',   label: 'Settings',  icon: SettingsIcon },
+          ].map(({ href, label, icon: Icon }) => {
+            const isActive = pathname.startsWith(href)
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-label={label}
+                aria-current={isActive ? 'page' : undefined}
+                title={!expanded ? label : undefined}
+                className={cn(
+                  'flex items-center gap-3 rounded-lg text-sm font-medium transition-colors',
+                  expanded ? 'px-3 py-1.5' : 'px-2 py-1.5 justify-center',
+                  isActive ? (isTrial ? 'bg-purple-50 text-purple-700' : 'bg-blue-50 text-blue-700') : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100',
+                )}
+              >
+                <Icon className="w-4 h-4 flex-shrink-0" />
+                {expanded && <span className="whitespace-nowrap overflow-hidden">{label}</span>}
+              </Link>
+            )
+          })}</div>}
         </div>
 
         {/* Client list */}
@@ -349,38 +375,6 @@ export default function Sidebar({ user, clients }: SidebarProps) {
           </div>
         )}
       </nav>
-
-      {/* Sticky tools — Planner, Notifications, and (admin) Use cases/Settings,
-          merged into one compact block so the Clients list above keeps more
-          of the available height instead of being squeezed by several
-          separately-bordered sections. */}
-      <div className={cn('border-t border-slate-200 py-1.5 flex-shrink-0 space-y-0.5', expanded ? 'px-3' : 'px-2')}>
-        <NavLink href="/planner" label="Planner" icon={PlannerIcon} />
-        <NotificationBell expanded={expanded} />
-        {isAdmin && <div data-tour="admin-links">{[
-          { href: '/library',    label: 'Use cases', icon: UseCasesIcon },
-          { href: '/settings',   label: 'Settings',  icon: SettingsIcon },
-        ].map(({ href, label, icon: Icon }) => {
-          const isActive = pathname.startsWith(href)
-          return (
-            <Link
-              key={href}
-              href={href}
-              aria-label={label}
-              aria-current={isActive ? 'page' : undefined}
-              title={!expanded ? label : undefined}
-              className={cn(
-                'flex items-center gap-3 rounded-lg text-sm font-medium transition-colors',
-                expanded ? 'px-3 py-1.5' : 'px-2 py-1.5 justify-center',
-                isActive ? (isTrial ? 'bg-purple-50 text-purple-700' : 'bg-blue-50 text-blue-700') : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100',
-              )}
-            >
-              <Icon className="w-4 h-4 flex-shrink-0" />
-              {expanded && <span className="whitespace-nowrap overflow-hidden">{label}</span>}
-            </Link>
-          )
-        })}</div>}
-      </div>
 
       {/* Pin toggle */}
       <div className={cn('border-t border-slate-200 pt-1 pb-1 flex-shrink-0', expanded ? 'px-3' : 'px-2')}>

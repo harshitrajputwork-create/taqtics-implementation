@@ -179,7 +179,7 @@ export default async function ClientDetailPage({
       {/* Back link */}
       <Link
         href="/dashboard"
-        className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 mb-5 w-fit"
+        className="md:hidden flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 mb-5 w-fit"
       >
         <ArrowLeft className="w-4 h-4" />
         Overview
@@ -214,7 +214,7 @@ export default async function ClientDetailPage({
                   href={typedClient.account_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 h-7 px-2.5 text-xs text-blue-600 hover:text-blue-700 font-medium border border-blue-200 bg-blue-50 hover:bg-blue-100 rounded-full transition-colors max-w-[220px]"
+                  className="inline-flex items-center gap-1 h-7 px-2.5 text-xs text-blue-600 hover:text-blue-700 font-medium bg-blue-50 hover:bg-blue-100 rounded-full transition-colors max-w-[220px]"
                 >
                   <ExternalLink className="w-3.5 h-3.5 flex-shrink-0" />
                   <span className="truncate">

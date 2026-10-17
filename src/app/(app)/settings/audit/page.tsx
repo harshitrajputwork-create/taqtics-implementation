@@ -95,7 +95,7 @@ export default async function AuditLogPage({ searchParams }: { searchParams: Pro
         <div className="w-10 h-10 bg-gray-100 rounded-xl flex items-center justify-center"><SettingsIcon className="w-5 h-5 text-gray-600" aria-hidden="true" /></div>
         <h1 className="text-2xl font-semibold text-gray-900">Settings</h1>
       </div>
-      <nav aria-label="Settings sections" className="flex gap-1 mb-8 border-b border-gray-200">
+      <nav aria-label="Settings sections" className="account-tabs flex gap-1 mb-8 border-b border-gray-200">
         <Link href="/settings?tab=team" className={`${tab} border-transparent text-gray-500 hover:text-gray-700`}><TeamIcon className="w-4 h-4" aria-hidden="true" />Team</Link>
         <Link href="/settings?tab=config" className={`${tab} border-transparent text-gray-500 hover:text-gray-700`}><SettingsIcon className="w-4 h-4" aria-hidden="true" />Configuration</Link>
         <span aria-current="page" className={`${tab} border-blue-600 text-blue-600`}><History className="w-4 h-4" aria-hidden="true" />Audit log</span>

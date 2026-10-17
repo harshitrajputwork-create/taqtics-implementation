@@ -47,7 +47,7 @@ export default function DeleteClientButton({ clientId, clientName, taskCount, ha
   return (
     <>
       <button ref={trigger} type="button" onClick={() => setStep(1)} title="Delete client" aria-label="Delete client"
-        className="p-1 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors">
+        className="inline-grid w-7 h-7 place-items-center text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors">
         <Trash2 className="w-3.5 h-3.5" />
       </button>
       {step > 0 && (

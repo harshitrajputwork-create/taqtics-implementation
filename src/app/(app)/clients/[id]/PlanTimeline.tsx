@@ -439,9 +439,9 @@ function GanttChart({
                   const calDate = kickoffDate ? addDays(kickoffDate, d - 1) : null
                   return (
                     <div key={d} className="absolute" style={{ left: (d - 1) * colWidth, top: 12 }}>
-                      <div className="text-[10px] font-semibold text-gray-500 leading-none">D{d}</div>
+                      <div className="text-[11px] font-semibold text-gray-500 leading-none">D{d}</div>
                       {calDate && (
-                        <div className="text-[9px] text-gray-400 leading-none mt-0.5 whitespace-nowrap">
+                        <div className="text-[11px] text-gray-400 leading-none mt-0.5 whitespace-nowrap">
                           {calDate.getDate()} {calDate.toLocaleDateString('en-GB', { month: 'short' })}
                         </div>
                       )}
@@ -480,7 +480,7 @@ function GanttChart({
                   ? '#22c55e'
                   : step.status === 'in_progress'
                   ? '#60a5fa'
-                  : '#d1d5db'
+                  : 'var(--timeline-line)'
 
               return (
                 <div key={step.id} className="mb-0">
@@ -526,8 +526,8 @@ function GanttChart({
                           style={{
                             left: i * colWidth,
                             borderLeft: i % 5 === 0
-                              ? '1px solid #d1d5db'
-                              : '1px solid #f3f4f6',
+                              ? '1px solid var(--timeline-line)'
+                              : '1px solid var(--timeline-faint)',
                           }}
                         />
                       ))}

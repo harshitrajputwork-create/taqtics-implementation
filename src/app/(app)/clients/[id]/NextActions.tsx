@@ -39,7 +39,7 @@ export function NextStepBanner({ clientId, actions, progress, onPlanTab }: { cli
         </p>
         <h2 id="next-step-title" className="mt-1 text-base font-semibold text-gray-900">{next.label}</h2>
         <p className="mt-0.5 text-sm text-gray-600">{next.detail}</p>
-        {actions.length > 1 && <Link href={to('#todo')} className="mt-1 inline-block text-xs font-medium text-blue-700 hover:underline">{actions.length - 1} more to do</Link>}
+        {actions.length > 1 && <Link href={to('#todo')} className="mt-1 inline-flex min-h-7 items-center text-xs font-medium text-blue-700 hover:underline">{actions.length - 1} more to do</Link>}
       </div>
       {progress && <PeriodMeter progress={progress} />}
       <Link href={to(next.href)} className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold text-white transition-colors ${next.urgent ? 'bg-amber-600 hover:bg-amber-700' : 'bg-blue-600 hover:bg-blue-700'}`}>

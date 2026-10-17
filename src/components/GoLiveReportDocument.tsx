@@ -25,7 +25,6 @@ export default function GoLiveReportDocument({ savedReport, backHref, simulation
         <h1 className="text-3xl font-semibold text-gray-900">{clientName}</h1>
         <p className="mt-3 text-sm text-gray-600">COF {scope.reference} · Saved {formatDate(savedReport.created_at)}</p>
         {simulation && <p className="mt-3 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">Local simulation using the uploaded COF. Signing, fee receipt and delivery events are demo records. The original COF is unsigned.</p>}
-        <p className="mt-3 text-xs leading-relaxed text-gray-500">Internal delivery record.</p>
       </header>
 
       <section className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3" aria-label="Onboarding period">
@@ -33,7 +32,6 @@ export default function GoLiveReportDocument({ savedReport, backHref, simulation
         <div className="rounded-xl border border-gray-200 p-4"><p className="flex items-center gap-2 text-xs font-medium text-gray-500"><CalendarDays className="h-4 w-4" />Onboarding period</p><p className="mt-2 text-base font-semibold text-gray-900">{scope.implementationDays} calendar days</p></div>
         <div className="rounded-xl border border-gray-200 p-4"><p className="flex items-center gap-2 text-xs font-medium text-gray-500"><CalendarDays className="h-4 w-4" />Period ended</p><p className="mt-2 text-base font-semibold text-gray-900">{formatDate(report.period_end)}</p></div>
       </section>
-      <p className="mb-8 break-words text-sm text-gray-600">Fee reference: {report.fee_reference}</p>
 
       <section className="mb-8"><h2 className="mb-3 text-lg font-semibold text-gray-900">Configured work</h2><p className="whitespace-pre-wrap text-sm leading-relaxed text-gray-700">{report.summary}</p></section>
 

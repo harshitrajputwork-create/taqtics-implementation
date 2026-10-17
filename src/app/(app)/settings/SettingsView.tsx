@@ -34,7 +34,7 @@ export default function SettingsView({
 
   return (
     <div>
-      <div className="flex gap-1 mb-8 border-b border-gray-200">
+      <div className="account-tabs flex gap-1 mb-8 border-b border-gray-200">
         <button
           onClick={() => selectTab('team')}
           aria-pressed={tab === 'team'}

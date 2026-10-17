@@ -123,7 +123,7 @@ export default function ClientMetaEditor({ client, members, configOptions, canEd
         ref={triggerRef}
         onClick={openEditor}
         className={compact
-          ? 'p-1 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-md transition-colors'
+          ? 'inline-grid w-7 h-7 place-items-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-md transition-colors'
           : 'flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-500 border border-gray-200 rounded-lg hover:bg-gray-50 hover:text-gray-700 transition-colors'
         }
         title="Edit details"
