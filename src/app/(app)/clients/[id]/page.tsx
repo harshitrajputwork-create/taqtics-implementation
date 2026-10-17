@@ -229,7 +229,7 @@ export default async function ClientDetailPage({
                 typedClient.industry && <span key="industry">{typedClient.industry}</span>,
                 typedClient.company_size && <span key="size">{typedClient.company_size}</span>,
                 typedClient.country && <span key="country" className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{typedClient.country}</span>,
-                countryClock(typedClient.country) && <span key="clock" className="flex items-center gap-1 text-indigo-600"><Clock3 className="w-3.5 h-3.5" aria-hidden="true" />{countryClock(typedClient.country)}</span>,
+                countryClock(typedClient.country) && <span key="clock" className="flex items-center gap-1 text-xs text-indigo-600"><Clock3 className="w-3 h-3" aria-hidden="true" />{countryClock(typedClient.country)?.replace(' local time', '')}</span>,
               ].filter(Boolean).flatMap((item, i) => i ? [<span key={`dot${i}`} className="text-gray-300" aria-hidden="true">·</span>, item] : [item])}
               </div>
             </div>
