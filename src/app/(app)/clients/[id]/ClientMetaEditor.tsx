@@ -13,12 +13,12 @@ import { timezoneVsIst } from '@/lib/timezones'
 import { formatDate } from '@/lib/utils'
 import type { Client, Profile, ConfigOption } from '@/lib/types'
 
-export function TicketSizeBadge({ size }: { size: string | null }) {
+export function TicketSizeBadge({ size, className = 'px-2 py-0.5' }: { size: string | null; className?: string }) {
   if (!size) return null
   const color = TICKET_SIZE_COLOR[size]
   if (!color) return <span className="text-sm text-gray-600">{size}</span>
   return (
-    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${color}`}>
+    <span className={`inline-flex items-center text-xs font-semibold rounded-full border ${className} ${color}`}>
       {size}
     </span>
   )

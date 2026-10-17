@@ -187,61 +187,65 @@ export default async function ClientDetailPage({
 
       {/* Client header */}
       <div className="account-heading flex flex-col xl:flex-row xl:items-start xl:justify-between gap-4">
-        <div className="flex-1 min-w-0">
-          {/* Row 1: name + pencil + badges */}
-          <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-            <span className="company-avatar company-avatar-large">{getInitials(typedClient.name)}</span><h1 className="text-2xl font-semibold text-gray-900">{typedClient.name}</h1>
-            <ClientMetaEditor
-              client={typedClient}
-              members={members}
-              configOptions={configOptions}
-              canEdit={canEdit}
-              isAdmin={isAdmin}
-              compact
-              signedScope={!!clientScope}
-              scopeLocations={signedScope ? scopeLocationCount(signedScope.scope) : null}
-            />
-            {isAdmin && <DeleteClientButton clientId={id} clientName={typedClient.name} taskCount={typedSteps.length} hasSignedFile={signedCofStored} />}
-            <StatusBadge status={headerStatus} overdueDays={overdueDays} />
-            {typedClient.ticket_size && <TicketSizeBadge size={typedClient.ticket_size} />}
-            {typedClient.account_url && (
-              <a
-                href={typedClient.account_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-700 font-medium border border-blue-200 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded-full transition-colors max-w-[220px]"
-              >
-                <ExternalLink className="w-3 h-3 flex-shrink-0" />
-                <span className="truncate">
-                  {(() => { try { return new URL(typedClient.account_url).hostname } catch { return typedClient.account_url } })()}
-                </span>
-              </a>
-            )}
-          </div>
-          {/* Row 2: metadata + modules inline */}
-          <div className="flex items-center gap-2 text-sm text-gray-500 flex-wrap">
-            {typedClient.industry && <span>{typedClient.industry}</span>}
-            {typedClient.company_size && <><span className="text-gray-300">·</span><span>{typedClient.company_size}</span></>}
-            {typedClient.kickoff_date && <><span className="text-gray-300">·</span><span>Kickoff {formatDate(typedClient.kickoff_date)}</span></>}
-            {typedClient.country && <><span className="text-gray-300">·</span><span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{typedClient.country}</span></>}
-            {(timezoneVsIst(typedClient.country) ?? typedClient.tz_offset) && (
-              <><span className="text-gray-300">·</span><span className="flex items-center gap-1 text-indigo-600"><Globe2 className="w-3.5 h-3.5" />{timezoneVsIst(typedClient.country) ?? typedClient.tz_offset}</span></>
-            )}
+        <div className="flex-1 min-w-0 flex items-start gap-3">
+          <span className="company-avatar company-avatar-large">{getInitials(typedClient.name)}</span>
+          <div className="min-w-0 flex-1 space-y-2.5">
+            {/* Name and its actions */}
+            <div className="flex items-center gap-1 flex-wrap">
+              <h1 className="text-2xl font-semibold text-gray-900 mr-1">{typedClient.name}</h1>
+              <ClientMetaEditor
+                client={typedClient}
+                members={members}
+                configOptions={configOptions}
+                canEdit={canEdit}
+                isAdmin={isAdmin}
+                compact
+                signedScope={!!clientScope}
+                scopeLocations={signedScope ? scopeLocationCount(signedScope.scope) : null}
+              />
+              {isAdmin && <DeleteClientButton clientId={id} clientName={typedClient.name} taskCount={typedSteps.length} hasSignedFile={signedCofStored} />}
+            </div>
+            {/* Status chips, all one height */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <StatusBadge status={headerStatus} overdueDays={overdueDays} />
+              {typedClient.ticket_size && <TicketSizeBadge size={typedClient.ticket_size} className="h-7 px-2.5" />}
+              {typedClient.account_url && (
+                <a
+                  href={typedClient.account_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 h-7 px-2.5 text-xs text-blue-600 hover:text-blue-700 font-medium border border-blue-200 bg-blue-50 hover:bg-blue-100 rounded-full transition-colors max-w-[220px]"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 flex-shrink-0" />
+                  <span className="truncate">
+                    {(() => { try { return new URL(typedClient.account_url).hostname } catch { return typedClient.account_url } })()}
+                  </span>
+                </a>
+              )}
+            </div>
+            {/* Details */}
+            <div className="flex items-center gap-x-2 gap-y-1 text-sm text-gray-500 flex-wrap">
+              {[
+                typedClient.industry && <span key="industry">{typedClient.industry}</span>,
+                typedClient.company_size && <span key="size">{typedClient.company_size}</span>,
+                typedClient.kickoff_date && <span key="kickoff">Kickoff {formatDate(typedClient.kickoff_date)}</span>,
+                typedClient.country && <span key="country" className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{typedClient.country}</span>,
+                (timezoneVsIst(typedClient.country) ?? typedClient.tz_offset) && <span key="tz" className="flex items-center gap-1 text-indigo-600"><Globe2 className="w-3.5 h-3.5" />{timezoneVsIst(typedClient.country) ?? typedClient.tz_offset}</span>,
+              ].filter(Boolean).flatMap((item, i) => i ? [<span key={`dot${i}`} className="text-gray-300" aria-hidden="true">·</span>, item] : [item])}
+            </div>
+            {/* Modules in scope */}
             {typedClient.modules && typedClient.modules.length > 0 && (
-              <>
-                <span className="text-gray-300">·</span>
-                <span className="flex items-center gap-1 flex-wrap">
-                  <Boxes className="w-3.5 h-3.5 text-gray-400" />
-                  {typedClient.modules.map((m) => (
-                    <span key={m} className="text-xs px-2 py-0.5 bg-gray-100 text-gray-600 rounded-full">{m}</span>
-                  ))}
-                </span>
-              </>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <Boxes className="w-3.5 h-3.5 text-gray-400" aria-label="Modules" />
+                {typedClient.modules.map((m) => (
+                  <span key={m} className="inline-flex items-center h-6 px-2.5 text-xs bg-gray-100 text-gray-600 rounded-full">{m}</span>
+                ))}
+              </div>
+            )}
+            {typedClient.notes && (
+              <p className="text-sm text-gray-400 max-w-xl">{typedClient.notes}</p>
             )}
           </div>
-          {typedClient.notes && (
-            <p className="text-sm text-gray-400 mt-1 max-w-xl">{typedClient.notes}</p>
-          )}
         </div>
 
         {/* Export buttons */}

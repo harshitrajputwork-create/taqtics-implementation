@@ -45,10 +45,10 @@ export default function StatusBadge({
       className={cn(
         'inline-flex items-center gap-1 rounded-full border font-medium whitespace-nowrap',
         cfg.classes,
-        size === 'sm' ? 'px-2 py-0.5 text-xs' : 'px-3 py-1 text-sm'
+        size === 'sm' ? 'px-2 py-0.5 text-xs' : 'h-7 px-2.5 text-xs'
       )}
     >
-      <Icon aria-hidden="true" className={size === 'sm' ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+      <Icon aria-hidden="true" className={size === 'sm' ? 'w-3 h-3' : 'w-3.5 h-3.5 flex-shrink-0'} />
       {cfg.label}
       {showOverdue && (
         <span className="opacity-70 font-semibold">· {formatOverdue(overdueDays)}</span>
