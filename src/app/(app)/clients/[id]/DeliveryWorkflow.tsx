@@ -4,13 +4,13 @@ import Select from '@/components/ui/Select'
 import DateInput from '@/components/ui/DateInput'
 import { useState, type FormEvent } from 'react'
 import Link from 'next/link'
-import { Banknote, CheckCircle2, ClipboardList, FileCheck2, FileText, Loader2, LockKeyhole, Save, ShieldCheck } from 'lucide-react'
+import { Banknote, CheckCircle2, ClipboardList, FileCheck2, FileText, Loader2, LockKeyhole, Save, Send, ShieldCheck } from 'lucide-react'
 import type { CofScope } from '@/lib/cof-types'
-import { DELIVERY_STATUSES, dependencyState, getImplementationEnd, getScopeDeliverables, validateReportDeliveries, type ClientDependency, type DeliveryRecord, type DeliveryStatus, type GoLiveReport, type InputState } from '@/lib/cof-workflow'
+import { DELIVERY_STATUSES, dependencyState, getImplementationEnd, getScopeDeliverables, validateReportDeliveries, type ClientDependency, type DeliveryRecord, type DeliveryStatus, type GoLiveReport, type InputState, type ReportShare } from '@/lib/cof-workflow'
 import { formatDate } from '@/lib/utils'
 import { useClientMutation } from './useClientMutation'
 import { localDateInput } from './plan-dates'
-import { recordFeeAction, recordClientInputAction, publishGoLiveReportAction } from './workflow-actions'
+import { recordFeeAction, recordClientInputAction, publishGoLiveReportAction, recordReportShareAction } from './workflow-actions'
 
 const input = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50 disabled:text-gray-500'
 const label = 'mb-1.5 block text-xs font-medium text-gray-600'
@@ -24,14 +24,18 @@ const inputStates: Record<InputState, { text: string; className: string }> = {
   support: { text: 'Missing · Professional Support', className: 'bg-amber-50 text-amber-800' },
 }
 
-export default function DeliveryWorkflow({ clientId, scope, delivery, dependencies, report, openTasks, canEdit, simulation = false, actions, reportHref }: {
+export default function DeliveryWorkflow({ clientId, scope, delivery, dependencies, report, share, openTasks, taskDone = {}, canEdit, simulation = false, actions, reportHref }: {
   clientId: string
   scope: CofScope
   delivery: DeliveryRecord | null
   dependencies: ClientDependency[]
   report: GoLiveReport | null
+  /** When the saved report went to the client; undefined where sharing is not tracked (local sandbox). */
+  share?: ReportShare | null
   /** Plan tasks still open, excluding the Go-Live Report and handover. */
   openTasks: number
+  /** From scopeTaskDone(): whether each scope row's plan tasks are done. */
+  taskDone?: Record<string, boolean>
   canEdit: boolean
   simulation?: boolean
   actions?: {
@@ -43,7 +47,10 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
 }) {
   const { isPending, error, setError, start } = useClientMutation()
   const [saved, setSaved] = useState('')
-  const [deliveries, setDeliveries] = useState(() => getScopeDeliverables(scope).map((item) => ({ ...item, status: '' as DeliveryStatus | '', delivered: '', notes: '' })))
+  // Rows whose plan tasks are done start as Configured; the rest wait for a choice.
+  const [deliveries, setDeliveries] = useState(() => getScopeDeliverables(scope).map((item) => ({ ...item, status: (taskDone[item.key] ? 'configured' : '') as DeliveryStatus | '', delivered: taskDone[item.key] ? item.agreed : '', notes: '' })))
+  const planMismatch = (item: { key: string; status: DeliveryStatus | '' }) => item.status && item.key in taskDone && (item.status === 'configured') !== taskDone[item.key] ? (taskDone[item.key] ? 'Its plan task is marked done.' : 'Its plan task is still open.') : ''
+  const mismatches = deliveries.filter(planMismatch).length
   const conditions = delivery?.conditions ?? scope.conditions
   const today = localDateInput()
   const end = getImplementationEnd(delivery?.fee_received_on ?? null, scope.implementationDays)
@@ -125,7 +132,24 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
 
     <section id="go-live-report" className="scroll-mt-24 rounded-xl border border-gray-200 bg-white p-5" aria-labelledby="go-live-report-title">
       <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 id="go-live-report-title" className="flex items-center gap-2 text-sm font-semibold text-gray-900"><FileCheck2 className="h-4 w-4 text-gray-500" />Go-Live Report</h3><p className="mt-2 text-sm text-gray-600">Summarise what was configured against each in-scope row. Handover needs a saved report.</p></div>{report && <Link href={reportHref ?? `/clients/${clientId}/go-live-report`} className={button}><FileText className="h-4 w-4" />Open report</Link>}</div>
-      {report ? <p className="mt-4 flex items-center gap-2 text-sm text-green-700"><CheckCircle2 className="h-4 w-4" />Saved {formatDate(report.created_at)}. The report is final.</p> : <>
+      {report ? <>
+        <p className="mt-4 flex items-center gap-2 text-sm text-green-700"><CheckCircle2 className="h-4 w-4" />Saved {formatDate(report.created_at)}. The report is final.</p>
+        {share !== undefined && <div className="mt-4 border-t border-gray-100 pt-4">
+          {share
+            ? <p className="flex flex-wrap items-center gap-x-2 text-sm text-gray-700"><Send className="h-4 w-4 text-gray-500" aria-hidden="true" />Sent to {share.sent_to} on {formatDate(share.sent_on)}{share.acknowledged_on && <span className="text-green-700">· Acknowledged {formatDate(share.acknowledged_on)}</span>}</p>
+            : <p className="text-sm text-gray-600">Record when you send this report to the client.</p>}
+          {canEdit && !share?.acknowledged_on && <form className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end" onSubmit={(event) => submit(event, recordReportShareAction, share ? 'Acknowledgement recorded.' : 'Recorded as sent.')}>
+            {share ? <>
+              <input type="hidden" name="sent_on" value={share.sent_on} /><input type="hidden" name="sent_to" value={share.sent_to} />
+              <label className="block sm:col-span-2"><span className={label}>Client acknowledged on</span><DateInput name="acknowledged_on" required min={share.sent_on} max={today} className={input} /></label>
+            </> : <>
+              <label className="block"><span className={label}>Sent on</span><DateInput name="sent_on" required max={today} defaultValue={today} className={input} /></label>
+              <label className="block"><span className={label}>Sent to</span><input name="sent_to" required maxLength={320} placeholder="name@client.com" className={input} /></label>
+            </>}
+            <button type="submit" disabled={isPending} className={quietButton}>{isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}{share ? 'Record acknowledgement' : 'Record as sent'}</button>
+          </form>}
+        </div>}
+      </> : <>
         {!reportReady && <p className="mt-3 rounded-lg bg-gray-50 p-3 text-sm text-gray-600">{!delivery?.fee_received_on ? 'Available once the fee is received.' : `Available when all tasks are done or on ${end ? formatDate(end) : 'the last day of the period'}.`}</p>}
         {canEdit && reportReady && <form className="mt-4 space-y-4" onSubmit={(event) => submit(event, publishReport, 'Go-Live Report saved. It is ready to download.')}>
           <fieldset disabled={isPending} className="space-y-4">
@@ -135,13 +159,14 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
               <tbody className="divide-y divide-gray-100">{deliveries.map((item, index) => <tr key={item.key} className="align-top">
                 <th scope="row" className="py-2 pr-3 font-medium text-gray-800">{item.label}</th>
                 <td className="py-2 pr-3 text-gray-600">{item.agreed}</td>
-                <td className="py-2 pr-3"><Select required aria-label={`${item.label}: result`} value={item.status} onChange={(event) => updateDelivery(index, { status: event.target.value as DeliveryStatus })} className={input}><option value="">Choose</option>{DELIVERY_STATUSES.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}</Select></td>
+                <td className="py-2 pr-3"><Select required aria-label={`${item.label}: result`} value={item.status} onChange={(event) => updateDelivery(index, { status: event.target.value as DeliveryStatus })} className={input}><option value="">Choose</option>{DELIVERY_STATUSES.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}</Select>{planMismatch(item) && <p className="mt-1 text-xs text-amber-700">{planMismatch(item)}</p>}</td>
                 <td className="py-2 pr-3"><input aria-label={`${item.label}: delivered`} maxLength={200} value={item.delivered} onChange={(event) => updateDelivery(index, { delivered: event.target.value })} className={input} placeholder="e.g. 20" /></td>
                 <td className="py-2"><input aria-label={`${item.label}: note`} maxLength={2000} value={item.notes} required={Boolean(item.status) && item.status !== 'configured'} onChange={(event) => updateDelivery(index, { notes: event.target.value })} className={input} placeholder={item.status && item.status !== 'configured' ? 'What is outstanding' : 'Optional'} /></td>
               </tr>)}</tbody>
             </table></div>
             <input type="hidden" name="deliveries" value={JSON.stringify(deliveries)} />
             <label className="block"><span className={label}>Outstanding work</span><textarea name="outstanding" maxLength={5000} rows={2} required={openTasks > 0} className={input} placeholder={openTasks > 0 ? 'Open tasks and who completes them' : 'Optional'} /></label>
+            {mismatches > 0 && <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{mismatches === 1 ? "1 row doesn't match" : `${mismatches} rows don't match`} the plan. Check the result or update the task, or save if the difference is intended.</p>}
             <p className="text-xs text-gray-500">You can't edit the report after saving.</p>
             <button type="submit" className={button}>{isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileCheck2 className="h-4 w-4" />}Save Go-Live Report</button>
           </fieldset>

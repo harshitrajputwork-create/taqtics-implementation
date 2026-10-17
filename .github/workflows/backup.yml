@@ -1,0 +1,50 @@
+# Nightly encrypted backup of the Mumbai database. The Supabase Free plan has no backups,
+# so this keeps 30 days of them as private workflow artifacts at no cost.
+# Turn it on by adding two repository secrets (Settings → Secrets and variables → Actions):
+#   SUPABASE_DB_URL     Supabase → Connect → Session pooler connection string (with the database password)
+#   BACKUP_PASSPHRASE   any long passphrase; keep a copy somewhere safe, it is needed to restore
+# Restore: download the artifact, then
+#   gpg --decrypt backup.tar.gpg | tar -x   and load roles.sql, schema.sql and data.sql with psql.
+name: Database backup
+on:
+  schedule:
+    - cron: '0 21 * * *' # 02:30 IST
+  workflow_dispatch:
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check that backups are configured
+        id: check
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$DB_URL" ] || [ -z "$PASSPHRASE" ]; then
+            echo "::notice::Backups are off. Add the SUPABASE_DB_URL and BACKUP_PASSPHRASE repository secrets to turn them on."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Dump and encrypt
+        if: steps.check.outputs.ready == 'true'
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          mkdir backup
+          npx --yes supabase@2.119.0 db dump --db-url "$DB_URL" --role-only -f backup/roles.sql
+          npx --yes supabase@2.119.0 db dump --db-url "$DB_URL" -f backup/schema.sql
+          npx --yes supabase@2.119.0 db dump --db-url "$DB_URL" --data-only --use-copy -f backup/data.sql
+          tar -cf backup.tar backup
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$PASSPHRASE" --symmetric --cipher-algo AES256 -o backup.tar.gpg backup.tar
+          rm -rf backup backup.tar
+      - name: Keep the encrypted backup for 30 days
+        if: steps.check.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: database-backup-${{ github.run_id }}
+          path: backup.tar.gpg
+          retention-days: 30
+          if-no-files-found: error

@@ -88,3 +88,15 @@ export async function attachSignedCofAction(clientId: string, formData: FormData
     return {}
   } catch (error) { return actionError(error) }
 }
+
+/** Records when the saved Go-Live Report went to the client, and when they acknowledged it. */
+export async function recordReportShareAction(clientId: string, formData: FormData) {
+  const session = await sessionFor(clientId), { supabase } = session
+  const sentOn = dateOnly(formData.get('sent_on'), 'Sent on', false)
+  const sentTo = requiredText(formData.get('sent_to'), 'Sent to', 320)
+  const acknowledgedOn = dateOnly(formData.get('acknowledged_on'), 'Acknowledged on')
+  if (acknowledgedOn && sentOn && acknowledgedOn < sentOn) throw new Error('The acknowledgement date must be on or after the date it was sent.')
+  checkResult(await supabase.from('go_live_report_shares').upsert({ client_id: clientId, sent_on: sentOn, sent_to: sentTo, acknowledged_on: acknowledgedOn }))
+  await logAction(session, clientId, acknowledgedOn ? 'recorded the client acknowledging the Go-Live Report' : 'recorded sending the Go-Live Report', sentTo)
+  refresh(clientId)
+}

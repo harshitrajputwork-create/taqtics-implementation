@@ -160,7 +160,7 @@ export default function NotificationBell({ expanded }: Props) {
             {notifications.length > 0 && (
               <div>
                 {upcoming.length > 0 && (
-                  <p className="px-4 pt-2.5 pb-1 text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Mentions</p>
+                  <p className="px-4 pt-2.5 pb-1 text-[10px] font-semibold text-gray-400 uppercase tracking-wide">Notifications</p>
                 )}
                 {notifications.map((n) => {
                   const isTrialNotif = !!n.trial_account_id
@@ -173,13 +173,20 @@ export default function NotificationBell({ expanded }: Props) {
                       isTrialNotif ? 'border-l-purple-400' : 'border-l-blue-400'
                     } ${!n.is_read ? 'bg-blue-50/50' : ''}`}
                   >
-                    <AtSign className={`w-3.5 h-3.5 mt-0.5 flex-shrink-0 ${isTrialNotif ? 'text-purple-500' : 'text-blue-500'}`} />
+                    {n.type === 'reminder'
+                      ? <CalendarClock className="w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-amber-500" />
+                      : <AtSign className={`w-3.5 h-3.5 mt-0.5 flex-shrink-0 ${isTrialNotif ? 'text-purple-500' : 'text-blue-500'}`} />}
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs text-gray-700">
-                        <span className="font-semibold">{n.actor_name ?? 'Someone'}</span> mentioned you
-                        {n.client_name && <> in <span className="font-medium">{n.client_name}</span></>}
-                      </p>
-                      {n.preview && <p className="text-xs text-gray-500 truncate mt-0.5">{n.preview}</p>}
+                      {n.type === 'reminder' ? <>
+                        <p className="text-xs font-semibold text-gray-700">{n.client_name ?? 'Client'}</p>
+                        {n.preview && <p className="text-xs text-gray-600 mt-0.5">{n.preview}</p>}
+                      </> : <>
+                        <p className="text-xs text-gray-700">
+                          <span className="font-semibold">{n.actor_name ?? 'Someone'}</span> mentioned you
+                          {n.client_name && <> in <span className="font-medium">{n.client_name}</span></>}
+                        </p>
+                        {n.preview && <p className="text-xs text-gray-500 truncate mt-0.5">{n.preview}</p>}
+                      </>}
                       <p className="text-[10px] text-gray-400 mt-0.5">{formatDateTime(n.created_at)}</p>
                     </div>
                     {!n.is_read && <span className="w-1.5 h-1.5 rounded-full bg-blue-600 flex-shrink-0 mt-1.5" />}

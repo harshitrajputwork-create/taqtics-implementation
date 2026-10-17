@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowLeft, Banknote, CheckCircle2, FileCheck2, ListChecks } from 'lucide-react'
 import { getSandboxClient } from '@/lib/local-cof-sandbox'
-import { getImplementationEnd } from '@/lib/cof-workflow'
+import { getImplementationEnd, scopeTaskDone } from '@/lib/cof-workflow'
 import { formatDate } from '@/lib/utils'
 import DeliveryWorkflow from '@/app/(app)/clients/[id]/DeliveryWorkflow'
 import SandboxScope from '../SandboxScope'
@@ -27,7 +27,7 @@ export default async function SandboxClientPage({ params }: { params: Promise<{ 
     </div>
     <nav aria-label="Client sections" className="flex flex-wrap gap-2"><a href="#delivery-workflow" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm text-gray-700"><Banknote className="h-4 w-4" />Fee & client inputs</a><a href="#implementation-plan" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm text-gray-700"><ListChecks className="h-4 w-4" />Implementation plan</a><a href="#go-live-report-title" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm text-gray-700"><FileCheck2 className="h-4 w-4" />Go-Live Report</a></nav>
     <details className="rounded-xl border border-gray-200 bg-white p-4"><summary className="cursor-pointer py-1 text-sm font-medium text-blue-700">View scope extracted from the uploaded COF</summary><div className="mt-4"><SandboxScope scope={scope} source={source} /></div></details>
-    <DeliveryWorkflow clientId={id} scope={scope} delivery={delivery} dependencies={dependencies} report={report} openTasks={steps.filter(step => step.status !== 'done' && !step.scope_item_ids?.some(ref => ref === 'go-live-report' || ref === 'handover')).length} canEdit simulation actions={{ recordFee: sandboxFeeAction, saveInput: sandboxInputAction, publishReport: sandboxPublishAction }} reportHref={`/sandbox/cof/${id}/report`} />
+    <DeliveryWorkflow clientId={id} scope={scope} delivery={delivery} dependencies={dependencies} report={report} taskDone={scopeTaskDone(steps)} openTasks={steps.filter(step => step.status !== 'done' && !step.scope_item_ids?.some(ref => ref === 'go-live-report' || ref === 'handover')).length} canEdit simulation actions={{ recordFee: sandboxFeeAction, saveInput: sandboxInputAction, publishReport: sandboxPublishAction }} reportHref={`/sandbox/cof/${id}/report`} />
     <SandboxPlan clientId={id} scope={scope} delivery={delivery} report={report} steps={steps} />
     <section id="deviation-log" className="rounded-xl border border-gray-200 bg-white p-5"><h2 className="text-sm font-semibold text-gray-900">Additional scope requests</h2><p className="mt-2 text-sm text-gray-600">In the team workspace, extra templates, products or training go in the deviation log, under a separate change request or Professional Services agreement.</p></section>
   </>

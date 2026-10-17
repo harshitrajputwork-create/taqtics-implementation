@@ -13,6 +13,10 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Choosing a country shows its UTC offset and current local time. The "Timezone vs IST" field has been removed.',
       'The client page header and Next step banner are more compact, and the side column stays in view while you scroll.',
       'The Go-Live Report no longer shows the fee payment reference.',
+      'Daily reminders in Notifications: fee not recorded, client inputs outstanding, the last week of the period, a report that is due, and a report not yet sent.',
+      'The Go-Live Report form starts each row from the plan and flags rows that do not match their tasks.',
+      'Record when the Go-Live Report was sent to the client and when they acknowledged it.',
+      "The Client update shows each task's planned dates and whether it finished early, on time or late.",
     ],
   },
   {

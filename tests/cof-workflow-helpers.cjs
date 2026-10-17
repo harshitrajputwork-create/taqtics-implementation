@@ -119,6 +119,24 @@ test('client actions put the most pressing step first and track the onboarding s
   assert.deepEqual(result.actions, []); assert(result.progress.stages.every(s => s.done))
   assert.equal(clientActions({ steps, kickoff: null, isHandedOver: false, today: '2026-10-15' }).progress, null, 'clients without a signed COF have no stage tracker')
 })
+test('scope rows know whether all their plan tasks are done', () => {
+  const { scopeTaskDone } = loadTs('src/lib/cof-workflow.ts')
+  const done = scopeTaskDone([
+    { status: 'done', scope_item_ids: ['item:locations', 'item:users'] },
+    { status: 'in_progress', scope_item_ids: ['item:users'] },
+    { status: 'done', scope_item_ids: ['item:noticeboard'] },
+    { status: 'not_started', scope_item_ids: ['kickoff'] },
+  ])
+  assert.deepEqual(done, { 'item:locations': true, 'item:users': false, 'item:noticeboard': true })
+})
+test('client update shows planned dates against the actual finish', () => {
+  const { plannedVsActual } = loadTs('src/app/(app)/clients/[id]/plan-dates.ts')
+  assert.deepEqual(plannedVsActual('2026-10-08', 'D9–D29', 'done', '2026-11-04', '2026-11-10'), { planned: 'Planned 16 Oct – 5 Nov', outcome: 'Done 4 Nov · 1 day early', late: false })
+  assert.deepEqual(plannedVsActual('2026-10-08', 'D1', 'done', '2026-10-09', '2026-11-10'), { planned: 'Planned 8 Oct', outcome: 'Done 9 Oct · 1 day late', late: true })
+  assert.deepEqual(plannedVsActual('2026-10-08', 'D1-D5', 'in_progress', null, '2026-10-15'), { planned: 'Planned 8 Oct – 12 Oct', outcome: '3 days overdue', late: true })
+  assert.deepEqual(plannedVsActual('2026-10-08', 'D1-D5', 'not_started', null, '2026-10-10'), { planned: 'Planned 8 Oct – 12 Oct', outcome: null, late: false })
+  assert.equal(plannedVsActual(null, 'D1', 'done', '2026-10-09'), null)
+})
 test('every listed country is sorted, unique and has a timezone; old short names map to it', () => {
   const { COUNTRIES, canonicalCountry } = loadTs('src/lib/countries.ts')
   const { countryClock } = loadTs('src/lib/timezones.ts')

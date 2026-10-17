@@ -38,6 +38,13 @@ export interface ScopeDelivery {
   notes: string
 }
 
+export interface ReportShare {
+  client_id: string
+  sent_on: string
+  sent_to: string
+  acknowledged_on: string | null
+}
+
 export interface GoLiveReport {
   id: string
   client_id: string
@@ -77,6 +84,13 @@ export function dependencyState(dependency: Pick<ClientDependency, 'received_on'
 
 export function getScopeDeliverables(scope: CofScope): Pick<ScopeDelivery, 'key' | 'label' | 'agreed'>[] {
   return scope.items.filter(item => item.included).map(item => ({ key: `item:${item.id}`, label: item.label, agreed: itemAgreed(item) }))
+}
+
+/** Whether every plan task for each scope row is done, keyed like deliverables ("item:<id>"). Rows without a task are absent. */
+export function scopeTaskDone(steps: Pick<PlanStep, 'status' | 'scope_item_ids'>[]): Record<string, boolean> {
+  const done: Record<string, boolean> = {}
+  for (const step of steps) for (const ref of step.scope_item_ids ?? []) if (ref.startsWith('item:')) done[ref] = (done[ref] ?? true) && step.status === 'done'
+  return done
 }
 
 export function validateReportDeliveries(value: unknown, scope: CofScope): ScopeDelivery[] {

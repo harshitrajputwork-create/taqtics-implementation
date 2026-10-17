@@ -181,7 +181,7 @@ export interface ActivityEntry {
   created_at: string
 }
 
-export type NotificationType = 'mention'
+export type NotificationType = 'mention' | 'reminder'
 
 export interface AppNotification {
   id: string

@@ -8,6 +8,7 @@ import { ArrowLeft, Circle, CircleDashed, Compass } from 'lucide-react'
 import { ClientUpdateIcon, PlanIcon, NotesIcon, GrowthIcon, CompleteIcon } from '@/components/icons'
 
 import { recordTitle } from '@/lib/page-title'
+import { plannedVsActual } from '../plan-dates'
 
 export function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   return params.then(({ id }) => recordTitle('clients', id, 'Client update'))
@@ -162,6 +163,10 @@ export default async function ClientUpdatePage({
                     <p className="text-xs text-gray-500 mt-0.5">{step.notes}</p>
                   )}
                 </div>
+                {(() => {
+                  const dates = plannedVsActual(typedClient.kickoff_date, step.ideated_day_range, step.status, step.real_date_completed)
+                  return dates && <span className="hidden sm:block text-xs text-right text-gray-500 flex-shrink-0">{dates.planned}{dates.outcome && <><br /><span className={dates.late ? 'text-amber-700' : 'text-gray-600'}>{dates.outcome}</span></>}</span>
+                })()}
                 <span className={`text-xs font-semibold flex-shrink-0 ${
                   step.status === 'done' ? 'text-green-700' :
                   step.status === 'in_progress' ? 'text-blue-700' : 'text-gray-400'

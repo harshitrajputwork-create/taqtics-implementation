@@ -17,7 +17,7 @@ import ClientNotes from './ClientNotes'
 import ClientLifecycle from './ClientLifecycle'
 import ClientScope from './ClientScope'
 import DeliveryWorkflow from './DeliveryWorkflow'
-import { stepBlockedReason, type DeliveryRecord, type ClientDependency, type GoLiveReport } from '@/lib/cof-workflow'
+import { scopeTaskDone, stepBlockedReason, type DeliveryRecord, type ClientDependency, type GoLiveReport, type ReportShare } from '@/lib/cof-workflow'
 import type { ClientScopeRecord } from '@/lib/cof-types'
 import ScrollToHashHighlight from '@/components/ScrollToHashHighlight'
 import RefreshButton from '@/components/RefreshButton'
@@ -64,6 +64,7 @@ export default async function ClientDetailPage({
   let delivery: DeliveryRecord | null = null
   let dependencies: ClientDependency[] = []
   let goLiveReport: GoLiveReport | null = null
+  let reportShare: ReportShare | null = null
   let signedCofStored = false
 
   const { supabase, user } = await getSessionUser()
@@ -132,15 +133,17 @@ export default async function ClientDetailPage({
     signedCofStored = !!stored?.length
   }
   if (clientScope) {
-    const [deliveryResult, dependencyResult, reportResult] = await Promise.all([
+    const [deliveryResult, dependencyResult, reportResult, shareResult] = await Promise.all([
       supabase.from('client_delivery').select('*').eq('client_id', id).maybeSingle(),
       supabase.from('client_dependencies').select('*').eq('client_id', id).order('dependency_key'),
       supabase.from('go_live_reports').select('*').eq('client_id', id).maybeSingle(),
+      supabase.from('go_live_report_shares').select('client_id, sent_on, sent_to, acknowledged_on').eq('client_id', id).maybeSingle(),
     ])
     if ([deliveryResult.error, dependencyResult.error, reportResult.error].some(Boolean)) throw new Error('Could not load the COF workflow. Apply the latest database migration and try again.')
     delivery = deliveryResult.data as DeliveryRecord | null
     dependencies = (dependencyResult.data || []) as ClientDependency[]
     goLiveReport = reportResult.data as GoLiveReport | null
+    reportShare = shareResult.data as ReportShare | null
   }
 
   useCases = [...((ucGlobal ?? []) as UseCase[]), ...((ucIndustry ?? []) as UseCase[])]
@@ -343,7 +346,7 @@ export default async function ClientDetailPage({
         <div className="flex flex-col xl:flex-row gap-6 xl:items-start">
           {/* Left: Plan timeline — fills all remaining space */}
           <div className="flex-1 min-w-0 space-y-8">
-            {signedScope && <DeliveryWorkflow clientId={id} scope={signedScope.scope} delivery={delivery} dependencies={dependencies} report={goLiveReport} openTasks={typedSteps.filter(step => step.status !== 'done' && !step.scope_item_ids?.some(ref => ref === 'go-live-report' || ref === 'handover')).length} canEdit={canEdit} />}
+            {signedScope && <DeliveryWorkflow clientId={id} scope={signedScope.scope} delivery={delivery} dependencies={dependencies} report={goLiveReport} share={reportShare} taskDone={scopeTaskDone(typedSteps)} openTasks={typedSteps.filter(step => step.status !== 'done' && !step.scope_item_ids?.some(ref => ref === 'go-live-report' || ref === 'handover')).length} canEdit={canEdit} />}
             <div id="plan" className="scroll-mt-24">
             <PlanTimeline
               steps={typedSteps}
