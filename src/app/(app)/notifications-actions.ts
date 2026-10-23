@@ -60,7 +60,7 @@ export async function getNotificationsDataAction(): Promise<{
     label: n.content,
     clientName: n.clients?.name ?? n.trial_accounts?.name ?? null,
     deadline: n.deadline,
-    linkPath: n.trial_account_id ? `/trial/${n.trial_account_id}#note-${n.id}` : `/clients/${n.client_id}?tab=notes#note-${n.id}`,
+    linkPath: n.trial_account_id ? `/trial/${n.trial_account_id}#note-${n.id}` : `/clients/${n.client_id}#note-${n.id}`,
     overdue: n.deadline < today,
   }))
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

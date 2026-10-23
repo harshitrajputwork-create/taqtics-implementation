@@ -45,7 +45,7 @@ const CORE_STEPS: TourStep[] = [
   },
   {
     path: '/dashboard',
-    clickPath: [FIRST_CLIENT_ROW, '[data-tour="tab-notes"]'],
+    clickPath: [FIRST_CLIENT_ROW, '[data-tour="tab-plan"]'],
     selector: '[data-tour="client-notes"]',
     title: 'Notes',
     description: 'Log team or private notes. Type @ to mention a teammate, and add a due date if needed.',

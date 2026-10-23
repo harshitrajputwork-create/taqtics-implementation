@@ -24,7 +24,8 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  themeColor: '#f5f5f7',
+  // Window frame colour for the installed app; the sidebar switches it to purple in Free trials.
+  themeColor: '#2563eb',
 }
 
 export default function RootLayout({

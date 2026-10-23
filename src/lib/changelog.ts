@@ -6,6 +6,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-10-24',
+    version: 'v1.10',
+    changes: [
+      'A dark sidebar with Overview, New client and the client list at the top; Planner, Notifications, Use cases and Settings sit together at the bottom.',
+      'The installed app\'s window frame is blue in Implementation and purple in Free trials.',
+      'The Overview table shows Country, Size, Sales SPOC, Days in (red after 30 days) and whether the status is set automatically. Click anywhere on a row to open the client.',
+      'The Handed over tab shows the owner, account manager and handover date.',
+      'Notes and Activity are on the client page itself, at the bottom, and the whole page scrolls as one.',
+      'The Enterprise ticket size badge is visible again.',
+    ],
+  },
+  {
     date: '2026-10-17',
     version: 'v1.9',
     changes: [
