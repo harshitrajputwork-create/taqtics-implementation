@@ -26,7 +26,7 @@ import { ArrowLeft, MapPin, Boxes, ExternalLink, UserRound, CalendarDays, Clock3
 import { countryClock } from '@/lib/timezones'
 import { scopeLocationCount } from '@/lib/ticket-size'
 import { SIGNED_COF_BUCKET } from '@/lib/signed-cof'
-import { PlanIcon, GrowthIcon, ActivityIcon, NotesIcon, ClientUpdateIcon, HandoverIcon, CompleteIcon } from '@/components/icons'
+import { PlanIcon, GrowthIcon, ClientUpdateIcon, HandoverIcon, CompleteIcon } from '@/components/icons'
 import type { Client, PlanStep, DeviationLogEntry, RolloutConfirmation, Profile, UseCase, ClientUseCase, ActivityEntry, ConfigOption, ClientSpoc, ClientNoteEntry } from '@/lib/types'
 
 import { recordTitle } from '@/lib/page-title'
@@ -44,7 +44,8 @@ export default async function ClientDetailPage({
 }) {
   const { id }  = await params
   const { tab } = await searchParams
-  const activeTab = ['growth', 'activity', 'notes'].includes(tab ?? '') ? tab : 'plan'
+  // Notes and activity sit on the plan page; older ?tab=notes and ?tab=activity links land there too.
+  const activeTab = tab === 'growth' ? 'growth' : 'plan'
 
   let profile: Profile | null = null
   let typedClient: Client
@@ -296,14 +297,12 @@ export default async function ClientDetailPage({
         {[
           { value: 'plan', label: `${signedScope?.scope.implementationDays || Math.ceil(Math.max(30, ...typedSteps.map((step) => parsePlanDayRange(step.ideated_day_range)?.endDay ?? 1)) / 5) * 5}-day plan`, icon: PlanIcon },
           { value: 'growth', label: 'Growth', icon: GrowthIcon },
-          { value: 'activity', label: 'Activity', icon: ActivityIcon },
-          { value: 'notes', label: 'Notes', icon: NotesIcon },
         ].map(({ value, label, icon: Icon }) => (
           <Link
             key={value}
             aria-current={activeTab === value ? 'page' : undefined}
             href={value === 'plan' ? `/clients/${id}` : `/clients/${id}?tab=${value}`}
-            data-tour={value === 'notes' ? 'tab-notes' : value === 'growth' ? 'tab-growth' : value === 'plan' ? 'tab-plan' : undefined}
+            data-tour={value === 'growth' ? 'tab-growth' : 'tab-plan'}
             className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
               activeTab === value
                 ? 'border-blue-600 text-blue-600'
@@ -316,23 +315,7 @@ export default async function ClientDetailPage({
       </div>
 
       {/* Tab content */}
-      {activeTab === 'notes' ? (
-        <div className="account-notes" data-tour="client-notes">
-            <div id="notes">
-              <ClientNotes
-                clientId={id}
-                currentUserId={currentUserId}
-                teamEntries={clientNotes.filter((n) => !n.is_personal)}
-                personalEntries={clientNotes.filter((n) => n.is_personal && n.author_id === currentUserId)}
-                members={members}
-                canEdit={canEdit}
-                canWritePersonal={profile?.role === 'admin' || profile?.role === 'member'}
-              />
-            </div>
-        </div>
-      ) : activeTab === 'activity' ? (
-        <div className="account-activity"><ActivityLog entries={activityLog} /></div>
-      ) : activeTab === 'growth' ? (
+      {activeTab === 'growth' ? (
         <div data-tour="growth-tab">
           <GrowthTab
             clientId={id}
@@ -365,10 +348,11 @@ export default async function ClientDetailPage({
             />
             {/* Reference: the agreed scope and signed file sit below the work. */}
             {signedScope && <div id="cof-scope" className="scroll-mt-24"><ClientScope record={signedScope} canEdit={canEdit} fileStored={signedCofStored} /></div>}
+            <div id="activity" className="scroll-mt-24"><ActivityLog entries={activityLog} /></div>
           </div>
 
-          {/* Right: Actions — stays in view below the top bar; scrolls on its own if taller than the window. */}
-          <div className="w-full xl:w-80 flex-shrink-0 space-y-4 xl:sticky xl:top-20 xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto xl:overscroll-contain xl:-m-2 xl:p-2 sleek-scroll">
+          {/* Right: actions, contacts and notes. It scrolls with the page, so there is only one scrollbar. */}
+          <div className="w-full xl:w-80 flex-shrink-0 space-y-4">
             <ActionChecklist actions={actions} progress={progress} />
             <div id="journey" className="scroll-mt-24">
             <ClientLifecycle
@@ -390,7 +374,17 @@ export default async function ClientDetailPage({
               clientId={id}
               canEdit={canEdit}
             />
-
+            <div id="notes" className="scroll-mt-24" data-tour="client-notes">
+              <ClientNotes
+                clientId={id}
+                currentUserId={currentUserId}
+                teamEntries={clientNotes.filter((n) => !n.is_personal)}
+                personalEntries={clientNotes.filter((n) => n.is_personal && n.author_id === currentUserId)}
+                members={members}
+                canEdit={canEdit}
+                canWritePersonal={profile?.role === 'admin' || profile?.role === 'member'}
+              />
+            </div>
           </div>
         </div>
       )}

@@ -23,7 +23,8 @@ export default function ScrollToHashHighlight() {
       if (!hash) return
       const query = new URLSearchParams(window.location.search)
       const isClient = window.location.pathname.startsWith('/clients/')
-      const tab = hash.startsWith('note-') || hash === 'notes' ? 'notes' : hash.startsWith('dev-') || hash === 'deviation-log' ? 'plan' : null
+      // Notes, deviations and activity all live on the plan tab.
+      const tab = hash.startsWith('note-') || hash === 'notes' || hash.startsWith('dev-') || hash === 'deviation-log' || hash === 'activity' ? 'plan' : null
       if (isClient && tab && (query.get('tab') || 'plan') !== tab) {
         if (tab === 'plan') query.delete('tab'); else query.set('tab', tab)
         router.replace(`${window.location.pathname}${query.size ? `?${query}` : ''}#${encodeURIComponent(hash)}`)

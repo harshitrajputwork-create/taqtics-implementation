@@ -33,7 +33,8 @@ svg.lucide { stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; fle
 .workspace-popover button:disabled { opacity:.5; }
 .workspace-popover button,.workspace-popover label { min-height:36px; }
 .tracker-sidebar a,.tracker-sidebar button { min-height:36px; }
-.tracker-sidebar { background:var(--surface-subtle); }
+/* Dark navy rail, as in the original tracker; fixed colours so it reads the same on every page. */
+.tracker-sidebar { background:#0f172a; border-right-color:#1e293b; color:#94a3b8; }
 .tracker-sidebar nav { padding-top:20px; }
 .tracker-page { max-width:1680px; margin:0; }
 .tracker-page--3xl { max-width:1120px; }
@@ -87,14 +88,14 @@ svg.lucide { stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; fle
 .portfolio-view button[aria-pressed=true] { background:var(--accent-soft); color:var(--accent-text); }
 .portfolio-filters { display:flex; align-items:center; gap:7px; flex-wrap:wrap; padding:0 24px 18px; }
 .portfolio-filters > div > button { font-size:11px; min-height:30px; border-style:dashed; padding:4px 8px; }
-.portfolio-table th { padding:12px 18px; white-space:nowrap; background:var(--surface-subtle); border-top:1px solid var(--workspace-border); border-bottom:1px solid var(--workspace-border); text-transform:none; }
-.portfolio-table td { padding:20px 18px; border-bottom:1px solid var(--border-soft); }
+.portfolio-table th { padding:12px 12px; white-space:nowrap; background:var(--surface-subtle); border-top:1px solid var(--workspace-border); border-bottom:1px solid var(--workspace-border); text-transform:none; }
+.portfolio-table td { padding:18px 12px; border-bottom:1px solid var(--border-soft); }
 .portfolio-table tbody tr:last-child td { border-bottom:0; }
 .portfolio-table tbody tr:hover { background:var(--surface-hover); }
 .portfolio-table th:first-child,.portfolio-table td:first-child { padding-left:24px; }
-.portfolio-table td:first-child { min-width:230px; }
+.portfolio-table td:first-child { min-width:165px; }
 .portfolio-progress { min-width:110px; max-width:190px; color:var(--text-muted); }
-.next-step-cell { min-width:170px; max-width:220px; }
+.next-step-cell { min-width:150px; max-width:200px; }
 .card-open { display:grid; place-items:center; width:32px; height:32px; border-radius:6px; color:var(--text-muted); }
 .card-open:hover { background:var(--accent-soft); color:var(--workspace-primary); }
 .portfolio-cards { padding:20px 24px; display:grid; grid-template-columns:repeat(auto-fit,minmax(275px,1fr)); gap:16px; }
@@ -272,7 +273,6 @@ svg.lucide { stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; fle
 /* Apple-style layer: borderless white cards on a grouped grey background, a frosted top bar,
    segmented tabs, capsule buttons and sentence-case section labels. Colours come from theme.css. */
 .workspace-header { background:rgb(255 255 255 / .72); -webkit-backdrop-filter:saturate(180%) blur(20px); backdrop-filter:saturate(180%) blur(20px); border-bottom-color:rgb(0 0 0 / .08); }
-.tracker-sidebar { background:var(--surface); border-right-color:rgb(0 0 0 / .08); }
 .tracker-page .bg-white.rounded-xl:is(.border-gray-200,.border-gray-100,.border-slate-200),
 .tracker-page .bg-white.rounded-2xl:is(.border-gray-200,.border-gray-100,.border-slate-200),
 .portfolio-panel,.plan-panel,.form-section,.product-metrics { border-color:transparent !important; box-shadow:var(--card-shadow); border-radius:14px; }

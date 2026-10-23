@@ -66,8 +66,7 @@ export default function NotificationBell({ expanded }: Props) {
           setUnreadCount(count => Math.max(0, count - 1))
         }
         setOpen(false)
-        const target = n.link_path.replace(/(\/clients\/[^?#]+)#(note-|notes)/, '$1?tab=notes#$2')
-        router.push(safeReturnPath(target))
+        router.push(safeReturnPath(n.link_path))
       } catch (reason) { setError(actionErrorMessage(reason, 'Could not open this notification. Try again.')) }
     })
   }
@@ -97,7 +96,7 @@ export default function NotificationBell({ expanded }: Props) {
         onClick={toggleOpen}
         title="Notifications" aria-label="Notifications" aria-expanded={open}
         data-tour="notif-bell"
-        className={`relative flex items-center gap-3 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-50 transition-colors ${
+        className={`relative flex items-center gap-3 rounded-lg text-[#94a3b8] hover:text-white hover:bg-[#1e293b] transition-colors ${
           expanded ? 'px-3 py-2 w-full' : 'px-2 py-2 justify-center w-full'
         }`}
       >

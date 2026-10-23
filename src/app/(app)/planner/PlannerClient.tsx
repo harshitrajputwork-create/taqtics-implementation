@@ -57,7 +57,7 @@ interface Props {
 }
 
 function entityLink(clientId: string | null, trialAccountId: string | null, noteId: string): string {
-  if (clientId) return `/clients/${clientId}?tab=notes#note-${noteId}`
+  if (clientId) return `/clients/${clientId}#note-${noteId}`
   if (trialAccountId) return `/trial/${trialAccountId}#note-${noteId}`
   return '#'
 }
