@@ -43,6 +43,8 @@ export interface Client {
   modules: string[] | null
   account_url: string | null
   billing_type: string | null
+  /** Which Taqtics operations group the account is in; picks the password the store-count job signs in with. */
+  operations_group?: string | null
   owner?: Profile | null
   plan_steps?: PlanStep[]
 }
@@ -149,6 +151,15 @@ export interface ClientUseCase {
   is_using: boolean
   updated_at: string
   use_case?: UseCase
+}
+
+/** A client's store count on one snapshot date (the 1st or 15th), recorded by scripts/store-counts.cjs. */
+export interface StoreCount {
+  client_id: string
+  snapshot_date: string
+  functional: number
+  non_functional: number
+  total: number
 }
 
 export interface ClientSpoc {

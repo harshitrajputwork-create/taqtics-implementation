@@ -7,6 +7,7 @@ import { parsePlanDayRange } from './plan-dates'
 import DeviationLogSection from './DeviationLogSection'
 import HandoverSection from './HandoverSection'
 import GrowthTab from './GrowthTab'
+import StoreCountsTab from './StoreCountsTab'
 import ActivityLog from './ActivityLog'
 import ClientMetaEditor, { TicketSizeBadge } from './ClientMetaEditor'
 import DeleteClientButton from './DeleteClientButton'
@@ -22,12 +23,12 @@ import type { ClientScopeRecord } from '@/lib/cof-types'
 import ScrollToHashHighlight from '@/components/ScrollToHashHighlight'
 import RefreshButton from '@/components/RefreshButton'
 import { formatDate, effectiveStatus, getInitials, todayIso } from '@/lib/utils'
-import { ArrowLeft, MapPin, Boxes, ExternalLink, UserRound, CalendarDays, Clock3 } from 'lucide-react'
+import { ArrowLeft, MapPin, Boxes, ExternalLink, UserRound, CalendarDays, Clock3, Store } from 'lucide-react'
 import { countryClock } from '@/lib/timezones'
 import { scopeLocationCount } from '@/lib/ticket-size'
 import { SIGNED_COF_BUCKET } from '@/lib/signed-cof'
 import { PlanIcon, GrowthIcon, ClientUpdateIcon, HandoverIcon, CompleteIcon } from '@/components/icons'
-import type { Client, PlanStep, DeviationLogEntry, RolloutConfirmation, Profile, UseCase, ClientUseCase, ActivityEntry, ConfigOption, ClientSpoc, ClientNoteEntry } from '@/lib/types'
+import type { Client, PlanStep, DeviationLogEntry, RolloutConfirmation, Profile, UseCase, ClientUseCase, ActivityEntry, ConfigOption, ClientSpoc, ClientNoteEntry, StoreCount } from '@/lib/types'
 
 import { recordTitle } from '@/lib/page-title'
 
@@ -45,7 +46,7 @@ export default async function ClientDetailPage({
   const { id }  = await params
   const { tab } = await searchParams
   // Notes and activity sit on the plan page; older ?tab=notes and ?tab=activity links land there too.
-  const activeTab = tab === 'growth' ? 'growth' : 'plan'
+  const activeTab = tab === 'growth' || tab === 'stores' ? tab : 'plan'
 
   let profile: Profile | null = null
   let typedClient: Client
@@ -145,6 +146,13 @@ export default async function ClientDetailPage({
     dependencies = (dependencyResult.data || []) as ClientDependency[]
     goLiveReport = reportResult.data as GoLiveReport | null
     reportShare = shareResult.data as ReportShare | null
+  }
+
+  let storeCounts: StoreCount[] = []
+  if (activeTab === 'stores') {
+    const { data, error } = await supabase.from('store_counts').select('client_id, snapshot_date, functional, non_functional, total').eq('client_id', id).order('snapshot_date', { ascending: false })
+    if (error) throw new Error('Could not load the store counts. Try again.')
+    storeCounts = (data ?? []) as StoreCount[]
   }
 
   useCases = [...((ucGlobal ?? []) as UseCase[]), ...((ucIndustry ?? []) as UseCase[])]
@@ -297,12 +305,13 @@ export default async function ClientDetailPage({
         {[
           { value: 'plan', label: `${signedScope?.scope.implementationDays || Math.ceil(Math.max(30, ...typedSteps.map((step) => parsePlanDayRange(step.ideated_day_range)?.endDay ?? 1)) / 5) * 5}-day plan`, icon: PlanIcon },
           { value: 'growth', label: 'Growth', icon: GrowthIcon },
+          { value: 'stores', label: 'Store count', icon: Store },
         ].map(({ value, label, icon: Icon }) => (
           <Link
             key={value}
             aria-current={activeTab === value ? 'page' : undefined}
             href={value === 'plan' ? `/clients/${id}` : `/clients/${id}?tab=${value}`}
-            data-tour={value === 'growth' ? 'tab-growth' : 'tab-plan'}
+            data-tour={`tab-${value}`}
             className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
               activeTab === value
                 ? 'border-blue-600 text-blue-600'
@@ -315,7 +324,9 @@ export default async function ClientDetailPage({
       </div>
 
       {/* Tab content */}
-      {activeTab === 'growth' ? (
+      {activeTab === 'stores' ? (
+        <StoreCountsTab counts={storeCounts} accountUrl={typedClient.account_url} today={todayIso()} />
+      ) : activeTab === 'growth' ? (
         <div data-tour="growth-tab">
           <GrowthTab
             clientId={id}

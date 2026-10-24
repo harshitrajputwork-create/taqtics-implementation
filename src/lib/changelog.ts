@@ -7,6 +7,15 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-10-24',
+    version: 'v1.11',
+    changes: [
+      "Store count: each client's Functional and Non-Functional stores are recorded from its Taqtics account on the 1st and 15th of every month. The new Store count tab on the client page keeps the history.",
+      "The Overview shows each client's latest functional store count and its date.",
+      'Client details have an Operations group (1, 2 or 5), which decides how the store count signs in to the account.',
+    ],
+  },
+  {
+    date: '2026-10-24',
     version: 'v1.10',
     changes: [
       'A dark sidebar with Overview, New client and the client list at the top; Planner, Notifications, Use cases and Settings sit together at the bottom.',

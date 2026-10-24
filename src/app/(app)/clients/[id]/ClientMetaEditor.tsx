@@ -10,6 +10,7 @@ import DateInput from '@/components/ui/DateInput'
 import { INDUSTRIES } from '@/lib/industries'
 import { TICKET_SIZE_COLOR, TICKET_SIZE_RULE, locationCount, ticketSizeFor } from '@/lib/ticket-size'
 import { countryClock } from '@/lib/timezones'
+import { OPERATIONS_GROUPS } from '@/lib/store-counts'
 import { formatDate } from '@/lib/utils'
 import type { Client, Profile, ConfigOption } from '@/lib/types'
 
@@ -53,6 +54,7 @@ export default function ClientMetaEditor({ client, members, configOptions, canEd
   const [modules,    setModules]    = useState<string[]>(client.modules ?? [])
   const [accountUrl, setAccountUrl] = useState(client.account_url ?? '')
   const [billingType, setBillingType] = useState(client.billing_type ?? '')
+  const [opsGroup, setOpsGroup] = useState(client.operations_group ?? '')
 
   useEffect(() => {
     if (!open) return
@@ -73,6 +75,7 @@ export default function ClientMetaEditor({ client, members, configOptions, canEd
     setModules(client.modules ?? [])
     setAccountUrl(client.account_url ?? '')
     setBillingType(client.billing_type ?? '')
+    setOpsGroup(client.operations_group ?? '')
     setError(null)
     setOpen(true)
   }
@@ -110,6 +113,7 @@ export default function ClientMetaEditor({ client, members, configOptions, canEd
         ...(signedScope ? {} : { modules }),
         account_url: accountUrl.trim() || null,
         billing_type: billingType || null,
+        operations_group: opsGroup || null,
       })
       setOpen(false)
     })
@@ -197,6 +201,13 @@ export default function ClientMetaEditor({ client, members, configOptions, canEd
                     <option value="User-wise">User-wise</option>
                     <option value="Store-wise">Store-wise</option>
                   </Select>
+                </Field>
+                <Field label="Operations group">
+                  <Select value={opsGroup} onChange={(e) => setOpsGroup(e.target.value)} className={inputCls}>
+                    <option value="">Not set</option>
+                    {OPERATIONS_GROUPS.map((g) => <option key={g} value={g}>{g}</option>)}
+                  </Select>
+                  <p className="mt-1.5 text-xs text-gray-500">Used to read the account&apos;s store count on the 1st and 15th.</p>
                 </Field>
               </div>
 

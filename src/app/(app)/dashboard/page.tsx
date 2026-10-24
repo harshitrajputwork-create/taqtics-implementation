@@ -6,6 +6,8 @@ import { effectiveStatus } from '@/lib/utils'
 import { ArrowRight, CirclePlus } from 'lucide-react'
 import { ClientIcon, CompleteIcon, RiskIcon, BlockedIcon } from '@/components/icons'
 import DashboardTable from './DashboardTable'
+import { latestStoreCounts } from '@/lib/store-counts'
+import type { StoreCount } from '@/lib/types'
 
 export const metadata = { title: 'Overview' }
 
@@ -29,15 +31,20 @@ export default async function DashboardPage() {
   const { supabase, user } = await getSessionUser()
   if (!user) redirect('/login')
 
-  const [{ data: p, error: profileError }, { data: c, error: clientsError }] = await Promise.all([
+  const [{ data: p, error: profileError }, { data: c, error: clientsError }, { data: sc, error: storeCountsError }] = await Promise.all([
     supabase.from('profiles').select('*').eq('id', user.id).single(),
     supabase
       .from('clients')
       .select(`*, owner:profiles!owner_id(id, full_name, email, role),
                plan_steps(id, status, step_order, step_name, ideated_day_range, real_date_completed)`)
       .order('created_at', { ascending: false }),
+    // Recent snapshots only; the newest per client is shown.
+    supabase.from('store_counts').select('client_id, snapshot_date, functional, non_functional, total').gte('snapshot_date', new Date(Date.now() - 62 * 864e5).toISOString().slice(0, 10)),
   ])
   if (profileError || clientsError) throw new Error('Could not load the client portfolio.')
+  // The column stays empty rather than failing the page if store counts can't be read.
+  if (storeCountsError) console.error('store_counts', storeCountsError.message)
+  const storeCounts = latestStoreCounts((sc ?? []) as StoreCount[])
   const profile = p
   const rawClients = (c as Client[]) ?? []
 
@@ -107,6 +114,7 @@ export default async function DashboardPage() {
           isAdmin={profile?.role === 'admin'}
           isVisitor={profile?.role === 'visitor'}
           userId={profile?.id ?? null}
+          storeCounts={storeCounts}
         />
       )}
       </div>
