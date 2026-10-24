@@ -8,6 +8,7 @@ import { requiredText, dateOnly, normalizedDayRange, httpUrl } from '@/lib/valid
 import { todayIso, formatDate } from '@/lib/utils'
 import { locationCount, scopeLocationCount, ticketSizeFor } from '@/lib/ticket-size'
 import { SIGNED_COF_BUCKET } from '@/lib/signed-cof'
+import { OPERATIONS_GROUPS } from '@/lib/store-counts'
 import { contactFields, type ContactInput } from '@/lib/contacts'
 import type { ClientStatus, StepStatus, DeviationCause } from '@/lib/types'
 
@@ -96,10 +97,11 @@ export async function updateClientMetaAction(clientId: string, fields: {
   name?: string; industry?: string | null; company_size?: string | null; owner_id?: string | null;
   kickoff_date?: string | null; notes?: string | null; sales_spoc?: string | null;
   country?: string | null; modules?: string[]; account_url?: string | null; billing_type?: string | null;
+  operations_group?: string | null;
 }) {
   const session = await clientSession(clientId)
   const payload: Record<string, unknown> = {}
-  const allowed = ['name', 'industry', 'company_size', 'owner_id', 'kickoff_date', 'notes', 'sales_spoc', 'country', 'modules', 'account_url', 'billing_type'] as const
+  const allowed = ['name', 'industry', 'company_size', 'owner_id', 'kickoff_date', 'notes', 'sales_spoc', 'country', 'modules', 'account_url', 'billing_type', 'operations_group'] as const
   for (const key of allowed) if (fields[key] !== undefined) payload[key] = fields[key]
   // Timezone follows the country, and ticket size follows the location count:
   // the signed scope's Locations row, or Company size for clients without one.
@@ -115,6 +117,7 @@ export async function updateClientMetaAction(clientId: string, fields: {
   if (fields.owner_id !== undefined && session.role !== 'admin' && fields.owner_id !== session.user.id) throw new Error('Only admins can reassign a client.')
   if (fields.owner_id) await requireEligibleOwner(session, fields.owner_id)
   if (fields.billing_type && !['User-wise', 'Store-wise'].includes(fields.billing_type)) throw new Error('Choose a valid billing type.')
+  if (fields.operations_group && !OPERATIONS_GROUPS.includes(fields.operations_group)) throw new Error('Choose a valid operations group.')
   requireSaved(await session.supabase.from('clients').update(payload).eq('id', clientId).select('id').single(), 'save the client details')
   await logAction(session, clientId, 'updated client details')
   await refreshClient(session, clientId)

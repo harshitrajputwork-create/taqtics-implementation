@@ -173,6 +173,22 @@ async function main() {
     async function scalar(sql,args=[]) { return Object.values((await db.query(sql,args)).rows[0])[0] }
     // Clients are created only inside the COF workflow RPC, which turns this flag on for its transaction.
     async function created(sql,args=[]) { return db.transaction(async tx => { await tx.query("SELECT set_config('app.cof_workflow_create','on',true)"); return Object.values((await tx.query(sql,args)).rows[0])[0] }) }
+    await test('store counts are readable by the workspace and written only by the scheduled job',async()=>{
+      await db.exec('RESET ROLE'); await db.query("SELECT set_config('request.jwt.claim.sub','',false)")
+      const clientId=await created('INSERT INTO public.clients(name,owner_id,created_by,account_url,operations_group) VALUES ($1,$2,$2,$3,$4) RETURNING id',['Store count client',ids.admin,'https://storecount.taqtics.co/','Operation 5'])
+      await db.query('INSERT INTO public.store_counts(client_id,snapshot_date,functional,non_functional,total,subdomain,password_group) VALUES ($1,$2,20,11,31,$3,$4)',[clientId,'2026-10-15','storecount','Operation 5'])
+      await assert.rejects(db.query('INSERT INTO public.store_counts(client_id,snapshot_date,functional,non_functional,total,subdomain) VALUES ($1,$2,1,1,2,$3)',[clientId,'2026-10-15','storecount']), e => e.code === '23505')
+      await assert.rejects(db.query("UPDATE public.clients SET operations_group='Operation 9' WHERE id=$1",[clientId]), e => e.code === '23514')
+      for (const who of ['admin','member','visitor']) {
+        await as(who)
+        assert.equal(Number(await scalar('SELECT functional FROM public.store_counts WHERE client_id=$1',[clientId])),20)
+        await assert.rejects(db.query('INSERT INTO public.store_counts(client_id,snapshot_date,functional,non_functional,total,subdomain) VALUES ($1,$2,1,1,2,$3)',[clientId,'2026-11-01','storecount']), e => e.code === '42501')
+        await assert.rejects(db.query('UPDATE public.store_counts SET functional=0 WHERE client_id=$1',[clientId]), e => e.code === '42501')
+      }
+      await db.exec('RESET ROLE'); await db.query("SELECT set_config('request.jwt.claim.sub','',false)")
+      await db.query('DELETE FROM public.clients WHERE id=$1',[clientId])
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.store_counts WHERE client_id=$1',[clientId])),0)
+    })
     await test('auth trigger functions reject direct application-role execution',async()=>{
       for (const role of ['anon','authenticated']) {
         for (const fn of ['handle_new_user','accept_invitation_on_login','enforce_taqtics_domain']) {
