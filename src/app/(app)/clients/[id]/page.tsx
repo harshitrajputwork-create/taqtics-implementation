@@ -378,7 +378,7 @@ export default async function ClientDetailPage({
               client={typedClient}
               rollout={typedRollout}
               canEdit={canEdit}
-              showRollout={!clientScope}
+
             />
             <ClientSpocs
               spocs={clientSpocs}

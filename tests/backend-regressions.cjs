@@ -136,6 +136,7 @@ async function main() {
     const action=loadTs('src/app/(app)/clients/[id]/actions.ts', {
       '@/lib/supabase/server':{getSessionUser:async()=>({supabase:sb,user:{id:'admin'}})},
       'next/cache':{revalidatePath:()=>{}}, 'next/navigation':{redirect:()=>{}}, '@/lib/notify':{notifyMentions:()=>{}},
+      '@/lib/email':{sendEmail:async()=>true,esc:String,FINANCE_EMAIL:'finance@example.test',APP_URL:'https://app.example.test'},
     })
     await assert.rejects(action.updateStepAction('step-a','client-b','done','2026-10-10'), /unavailable/)
     assert.equal(operations.some(op=>op.table==='activity_log'),false)
