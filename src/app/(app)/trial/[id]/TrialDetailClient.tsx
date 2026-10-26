@@ -15,6 +15,7 @@ import { TrialIcon, CompleteIcon, NotesIcon, UseCasesIcon, ImplementationIcon } 
 import MentionTextarea from '@/components/MentionTextarea'
 import { updateTrialAccountAction, addTrialNoteAction, deleteTrialNoteAction, toggleTrialNoteDeadlineDoneAction, deleteTrialAccountAction } from '../actions'
 import { formatDate, daysSince, subdomainOf, downloadCsv, defaultDemoPassword } from '@/lib/utils'
+import FirstLoginGuideButton from '@/components/FirstLoginGuideButton'
 import { TICKET_SIZES, TICKET_SIZE_COLOR } from '@/lib/ticket-size'
 import type { TrialAccount, TrialStatus, ClientNoteEntry, ConfigOption, Profile, DemoCredential } from '@/lib/types'
 
@@ -473,11 +474,14 @@ export default function TrialDetailClient({
                 )}
                 <span className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2 py-0.5 rounded-full border ${STATUS_COLOR[trial.status]}`}><StatusIcon aria-hidden="true" className="w-3.5 h-3.5" />{trial.status}</span>
               </div>
-              {trial.trial_url && (
-                <a href={trial.trial_url} target="_blank" rel="noopener noreferrer" title={trial.trial_url} className="flex items-center gap-1 text-xs text-purple-600 hover:text-purple-700 font-medium border border-purple-200 bg-purple-50 hover:bg-purple-100 px-2.5 py-1 rounded-full transition-colors flex-shrink-0">
-                  <ExternalLink className="w-3 h-3" /> {subdomainOf(trial.trial_url) ?? 'Open trial'}
-                </a>
-              )}
+              <div className="flex items-center gap-2 flex-shrink-0">
+                {trial.trial_url && (
+                  <a href={trial.trial_url} target="_blank" rel="noopener noreferrer" title={trial.trial_url} className="flex items-center gap-1 text-xs text-purple-600 hover:text-purple-700 font-medium border border-purple-200 bg-purple-50 hover:bg-purple-100 px-2.5 py-1 rounded-full transition-colors flex-shrink-0">
+                    <ExternalLink className="w-3 h-3" /> {subdomainOf(trial.trial_url) ?? 'Open trial'}
+                  </a>
+                )}
+                <FirstLoginGuideButton accountUrl={trial.trial_url} className="px-3 py-1.5 text-xs" />
+              </div>
             </div>
             <div className="flex items-center gap-2 text-sm text-gray-500 flex-wrap">
               {trial.country && <span>{trial.country}</span>}
