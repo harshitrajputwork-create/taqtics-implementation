@@ -23,12 +23,10 @@ export default function HandoverSection({
   client,
   rollout,
   canEdit,
-  showRollout,
 }: {
   client: Client
   rollout: RolloutConfirmation | null
   canEdit: boolean
-  showRollout: boolean
 }) {
   const { isPending, error, start: startTransition } = useClientMutation()
 
@@ -38,6 +36,7 @@ export default function HandoverSection({
     rollout?.confirmed_date ?? localDateInput()
   )
   const [rolloutNotes, setRolloutNotes] = useState(rollout?.notes ?? '')
+  const [financeNotice, setFinanceNotice] = useState<{ ok: boolean; text: string } | null>(null)
 
   // Status
   const [status, setStatus] = useState<ClientStatus | 'auto'>(client.status_override ?? 'auto')
@@ -45,8 +44,11 @@ export default function HandoverSection({
   function saveRollout() {
     if (!rolloutDate || isPending) return
     startTransition(async () => {
-      await setRolloutDateAction(client.id, rolloutDate, rolloutNotes)
+      const { emailed } = await setRolloutDateAction(client.id, rolloutDate, rolloutNotes)
       setShowRolloutForm(false)
+      setFinanceNotice(emailed === null ? null : emailed
+        ? { ok: true, text: 'Finance has been emailed the go-live date.' }
+        : { ok: false, text: 'Saved, but the email to finance could not be sent. Let finance@taqtics.co know directly.' })
     })
   }
 
@@ -91,12 +93,12 @@ export default function HandoverSection({
         )}
       </div>
 
-      {/* Rollout confirmation: clients with a signed COF follow the fee receipt and Go-Live Report instead. */}
-      {showRollout && <div className="bg-white rounded-xl border border-gray-200 p-5">
+      {/* Go-live date (stored as the rollout confirmation). Billing starts from it, so setting or changing it emails finance. */}
+      <div className="bg-white rounded-xl border border-gray-200 p-5">
         <div className="flex items-center justify-between mb-3">
           <h3 className="font-semibold text-gray-900 text-sm flex items-center gap-2">
             <RolloutIcon className="w-4 h-4 text-blue-500" />
-            Rollout date
+            Go-live date
           </h3>
           {canEdit && !showRolloutForm && (
             <button
@@ -128,7 +130,7 @@ export default function HandoverSection({
                 Confirmed date
               </label>
               <DateInput
-                aria-label="Confirmed rollout date"
+                aria-label="Go-live date"
                 value={rolloutDate}
                 onChange={(e) => setRolloutDate(e.target.value)}
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -140,7 +142,7 @@ export default function HandoverSection({
               </label>
               <input
                 type="text"
-                aria-label="Rollout notes"
+                aria-label="Go-live notes"
                 value={rolloutNotes}
                 onChange={(e) => setRolloutNotes(e.target.value)}
                 placeholder="e.g. Confirmed via email on 14 Sep"
@@ -162,9 +164,13 @@ export default function HandoverSection({
                 Cancel
               </button>
             </div>
+            <p className="text-xs text-gray-500">Saving emails the date to finance@taqtics.co so billing can start.</p>
           </div>
         )}
-      </div>}
+        {financeNotice && !showRolloutForm && (
+          <p role="status" className={`text-xs mt-3 ${financeNotice.ok ? 'text-green-700' : 'text-amber-700'}`}>{financeNotice.text}</p>
+        )}
+      </div>
 
     </div>
   )

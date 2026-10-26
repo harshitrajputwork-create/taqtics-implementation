@@ -6,6 +6,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-10-26',
+    version: 'v1.12',
+    changes: [
+      "Rollout date is now called Go-live date and every client has it, including clients created from a signed COF. Billing starts from it.",
+      "Setting or changing a client's Go-live date emails finance@taqtics.co with the client's details and latest functional store count.",
+      "On the 1st and 15th, finance@taqtics.co receives the list of all accounts with their functional store counts for billing.",
+    ],
+  },
+  {
     date: '2026-10-24',
     version: 'v1.11',
     changes: [

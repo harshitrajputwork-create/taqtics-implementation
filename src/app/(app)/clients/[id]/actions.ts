@@ -9,6 +9,7 @@ import { todayIso, formatDate } from '@/lib/utils'
 import { locationCount, scopeLocationCount, ticketSizeFor } from '@/lib/ticket-size'
 import { SIGNED_COF_BUCKET } from '@/lib/signed-cof'
 import { OPERATIONS_GROUPS } from '@/lib/store-counts'
+import { sendEmail, esc, FINANCE_EMAIL, APP_URL } from '@/lib/email'
 import { contactFields, type ContactInput } from '@/lib/contacts'
 import type { ClientStatus, StepStatus, DeviationCause } from '@/lib/types'
 
@@ -78,11 +79,56 @@ export async function addDeviationEntryAction(clientId: string, note: string, ca
   await refreshClient(session, clientId)
 }
 
-export async function setRolloutDateAction(clientId: string, confirmedDate: string, notes?: string) {
+/**
+ * Saves the go-live date (stored in rollout_confirmations). Billing starts from it, so a new or
+ * changed date is emailed to finance. Returns whether that email went out; null when the date
+ * did not change.
+ */
+export async function setRolloutDateAction(clientId: string, confirmedDate: string, notes?: string): Promise<{ emailed: boolean | null }> {
   const session = await clientSession(clientId)
-  requireSaved(await session.supabase.from('rollout_confirmations').upsert({ client_id: clientId, confirmed_date: dateOnly(confirmedDate, 'Rollout date', false), set_by: session.user.id, notes: notes?.trim() || null }, { onConflict: 'client_id' }).select('id').single(), 'save the rollout date')
-  await logAction(session, clientId, 'set rollout date', formatDate(confirmedDate))
+  const date = dateOnly(confirmedDate, 'Go-live date', false)
+  if (!date) throw new Error('Choose the go-live date.')
+  const { data: previous } = await session.supabase.from('rollout_confirmations').select('confirmed_date').eq('client_id', clientId).maybeSingle()
+  requireSaved(await session.supabase.from('rollout_confirmations').upsert({ client_id: clientId, confirmed_date: date, set_by: session.user.id, notes: notes?.trim() || null }, { onConflict: 'client_id' }).select('id').single(), 'save the go-live date')
+  await logAction(session, clientId, 'set go-live date', formatDate(confirmedDate))
   await refreshClient(session, clientId)
+  if (previous?.confirmed_date === date) return { emailed: null }
+  return { emailed: await emailGoLive(session, clientId, date, previous?.confirmed_date ?? null, notes?.trim() || null) }
+}
+
+async function emailGoLive(session: MutationSession, clientId: string, date: string, previousDate: string | null, notes: string | null) {
+  const [{ data: client }, { data: counts }, { data: me }] = await Promise.all([
+    session.supabase.from('clients').select('name, account_url, sales_spoc, modules, ticket_size, billing_type, country, owner:profiles!owner_id(full_name, email)').eq('id', clientId).single(),
+    session.supabase.from('store_counts').select('snapshot_date, functional').eq('client_id', clientId).order('snapshot_date', { ascending: false }).limit(1),
+    session.supabase.from('profiles').select('full_name, email').eq('id', session.user.id).single(),
+  ])
+  if (!client) return false
+  const owner = client.owner as unknown as { full_name: string | null; email: string } | null
+  const stores = counts?.[0]
+  const rows: [string, string][] = [
+    ['Client', client.name],
+    ['Go-live date', formatDate(date) + (previousDate ? ` (changed from ${formatDate(previousDate)})` : '')],
+    ['Functional stores', stores ? `${stores.functional} (as of ${formatDate(stores.snapshot_date)})` : 'Not recorded yet'],
+    ['Billing type', client.billing_type || '—'],
+    ['Ticket size', client.ticket_size || '—'],
+    ['Modules', (client.modules ?? []).join(', ') || '—'],
+    ['Country', client.country || '—'],
+    ['Account', client.account_url || '—'],
+    ['Sales SPOC', client.sales_spoc || '—'],
+    ['Implementation owner', owner?.full_name || owner?.email || '—'],
+    ['Notes', notes || '—'],
+    ['Set by', me?.full_name || me?.email || '—'],
+  ]
+  const subject = `${previousDate ? 'Go-live date changed' : 'Go-live'}: ${client.name} on ${formatDate(date)}`
+  const link = `${APP_URL}/clients/${clientId}`
+  return sendEmail({
+    to: FINANCE_EMAIL,
+    subject,
+    text: [`${client.name} ${previousDate ? 'has a new go-live date' : 'has gone live'}. Billing can start from the go-live date.`, '', ...rows.map(([k, v]) => `${k}: ${v}`), '', link].join('\n'),
+    html: `<p>${esc(client.name)} ${previousDate ? 'has a new go-live date' : 'has gone live'}. Billing can start from the go-live date.</p>`
+      + `<table cellpadding="6" style="border-collapse:collapse;font-family:sans-serif;font-size:14px">${rows.map(([k, v]) => `<tr><td style="color:#555;border-bottom:1px solid #eee">${esc(k)}</td><td style="border-bottom:1px solid #eee"><b>${esc(v)}</b></td></tr>`).join('')}</table>`
+      + `<p><a href="${esc(link)}">Open ${esc(client.name)} in Taqtics Implementation</a></p>`,
+  })
 }
 
 export async function markHandedOverAction(clientId: string, kamName: string, handoverDate: string) {

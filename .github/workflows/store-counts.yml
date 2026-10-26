@@ -1,16 +1,23 @@
 # Store counts for billing: records every client's Functional / Non-Functional store count on the
-# 1st and 15th, from each client's Taqtics account. The second run each day only retries failures.
+# 1st and 15th, from each client's Taqtics account. The second run each day only retries failures,
+# then emails finance@taqtics.co the list of accounts with their functional store counts.
 # Turn it on by adding repository secrets (Settings → Secrets and variables → Actions):
 #   SUPABASE_DB_URL                 already used by the backup
 #   TAQTICS_PASSWORD_OPERATION_1    master password of operations group 1
 #   TAQTICS_PASSWORD_OPERATION_2    master password of operations group 2
 #   TAQTICS_PASSWORD_OPERATION_5    master password of operations group 5
+#   SMTP_USER, SMTP_PASSWORD        onboarding.gpt@taqtics.co and its Google app password, for the finance email
 name: Store counts
 on:
   schedule:
     - cron: '30 0 1,15 * *' # 06:00 IST
-    - cron: '30 6 1,15 * *' # 12:00 IST, retries failures
+    - cron: '30 6 1,15 * *' # 12:00 IST, retries failures and emails finance
   workflow_dispatch:
+    inputs:
+      send_finance_email:
+        description: Email finance@taqtics.co the list after recording
+        type: boolean
+        default: false
 jobs:
   store-counts:
     runs-on: ubuntu-latest
@@ -41,6 +48,9 @@ jobs:
           TAQTICS_PASSWORD_OPERATION_1: ${{ secrets.TAQTICS_PASSWORD_OPERATION_1 }}
           TAQTICS_PASSWORD_OPERATION_2: ${{ secrets.TAQTICS_PASSWORD_OPERATION_2 }}
           TAQTICS_PASSWORD_OPERATION_5: ${{ secrets.TAQTICS_PASSWORD_OPERATION_5 }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          SEND_FINANCE_EMAIL: ${{ github.event.schedule == '30 6 1,15 * *' || inputs.send_finance_email }}
         run: |
           npm install --no-save --no-audit --no-fund pg@8.13.1
           node scripts/store-counts.cjs
