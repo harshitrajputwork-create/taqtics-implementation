@@ -33,7 +33,12 @@ export function scopeWarnings(scope: CofScope): string[] {
 
 // Rows that come switched on with nothing to configure. They get no task of their own; kickoff covers them.
 const NO_SETUP_ITEMS = new Set(['noticeboard', 'soc2-compliant-environment', 'auto-action-point-assignment'])
-export const needsNoSetup = (item: Pick<ScopeItem, 'label'>) => NO_SETUP_ITEMS.has(scopeItemId(item.label))
+// Extra storage is just switched on, whatever its size ("Add-on Data Storage (100 GB /mo)").
+const NO_SETUP_PREFIXES = ['add-on-data-storage', 'data-storage']
+export const needsNoSetup = (item: Pick<ScopeItem, 'label'>) => {
+  const id = scopeItemId(item.label)
+  return NO_SETUP_ITEMS.has(id) || NO_SETUP_PREFIXES.some(prefix => id.startsWith(prefix))
+}
 
 const isSetupItem = (item: ScopeItem) => item.group === 'general' && /^locations?$|user ids?$/i.test(item.label.trim())
 

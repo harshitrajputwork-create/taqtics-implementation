@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { ArrowRight, Check, CircleAlert, CircleCheck, ListTodo } from 'lucide-react'
+import { ArrowRight, Check, ListTodo } from 'lucide-react'
 import type { ClientAction, ClientProgress } from '@/lib/client-actions'
 import { formatDate } from '@/lib/utils'
 
@@ -15,38 +15,6 @@ function PeriodMeter({ progress }: { progress: ClientProgress }) {
         <div className={`h-full rounded-full ${over ? 'bg-red-500' : 'bg-blue-600'}`} style={{ width: `${(shown / progress.totalDays) * 100}%` }} />
       </div>
     </div>
-  )
-}
-
-/** The single most pressing action, shown under the client header on every tab. */
-export function NextStepBanner({ clientId, actions, progress, onPlanTab }: { clientId: string; actions: ClientAction[]; progress: ClientProgress | null; onPlanTab: boolean }) {
-  const [next] = actions
-  // Anchors live on the plan tab; from other tabs, go there first.
-  const to = (href: string) => onPlanTab ? href : `/clients/${clientId}${href}`
-  if (!next) {
-    return (
-      <section aria-label="Next step" className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4">
-        <p className="flex items-center gap-2 text-sm font-medium text-emerald-800"><CircleCheck className="h-5 w-5" aria-hidden="true" />Nothing to do on this client.</p>
-        {progress && <PeriodMeter progress={progress} />}
-      </section>
-    )
-  }
-  return (
-    <section aria-labelledby="next-step-title" className={`mb-5 flex flex-col gap-3 rounded-xl border bg-white px-5 py-3 sm:flex-row sm:items-center ${next.urgent ? 'border-amber-300 shadow-[inset_4px_0_0_#f59e0b]' : 'border-blue-200 shadow-[inset_4px_0_0_#2563eb]'}`}>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-baseline gap-x-2">
-          <p className={`flex items-center gap-1.5 text-xs font-semibold ${next.urgent ? 'text-amber-700' : 'text-blue-700'}`}>
-            {next.urgent ? <CircleAlert className="h-3.5 w-3.5" aria-hidden="true" /> : <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}Next step
-          </p>
-          <h2 id="next-step-title" className="text-base font-semibold text-gray-900">{next.label}</h2>
-        </div>
-        <p className="mt-0.5 text-sm text-gray-600">{next.detail}{actions.length > 1 && <> · <Link href={to('#todo')} className="font-medium text-blue-700 hover:underline">{actions.length - 1} more to do</Link></>}</p>
-      </div>
-      {progress && <PeriodMeter progress={progress} />}
-      <Link href={to(next.href)} className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold text-white transition-colors ${next.urgent ? 'bg-amber-600 hover:bg-amber-700' : 'bg-blue-600 hover:bg-blue-700'}`}>
-        {next.key === 'next' || next.key === 'overdue' ? 'Open plan' : 'Open'}<ArrowRight className="h-4 w-4" aria-hidden="true" />
-      </Link>
-    </section>
   )
 }
 
@@ -66,6 +34,7 @@ export function ActionChecklist({ actions, progress }: { actions: ClientAction[]
               </li>
             ))}
           </ol>
+          <div className="mt-3"><PeriodMeter progress={progress} /></div>
         </div>
       )}
       {actions.length === 0

@@ -6,6 +6,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-10-27',
+    version: 'v1.14',
+    changes: [
+      "The client page opens on the plan: the Gantt chart is right under the header, with fee receipt and client inputs below it.",
+      "The Go-Live Report sits in the Go-live card in the side column, with the go-live date. Its form opens in a window.",
+      "The separate Next step banner is gone; the To do card shows the next step and the onboarding period.",
+      "Not included moved to the bottom of the page.",
+      "Add-on Data Storage needs no setup: new plans cover it in the kickoff task, like SOC2 Compliant Environment and Noticeboard.",
+    ],
+  },
+  {
     date: '2026-10-26',
     version: 'v1.13',
     changes: [
