@@ -11,7 +11,7 @@ import StoreCountsTab from './StoreCountsTab'
 import ActivityLog from './ActivityLog'
 import ClientMetaEditor, { TicketSizeBadge } from './ClientMetaEditor'
 import DeleteClientButton from './DeleteClientButton'
-import { ActionChecklist, NextStepBanner } from './NextActions'
+import { ActionChecklist } from './NextActions'
 import { clientActions } from '@/lib/client-actions'
 import ClientSpocs from './ClientSpocs'
 import ClientNotes from './ClientNotes'
@@ -286,7 +286,6 @@ export default async function ClientDetailPage({
         <div><span className="flex items-center gap-1.5"><CalendarDays className="w-3.5 h-3.5" />Kickoff</span><strong>{clientScope && !delivery?.fee_received_on ? 'Awaiting fee receipt' : formatDate(typedClient.kickoff_date)}</strong></div>
         <div><span className="flex items-center gap-1.5"><CompleteIcon className="w-3.5 h-3.5" />Plan completion</span><strong>{typedSteps.filter(s => s.status === 'done').length} / {typedSteps.length} tasks</strong></div>
       </div>
-      <NextStepBanner clientId={id} actions={actions} progress={progress} onPlanTab={activeTab === 'plan'} />
       {/* Handover banner */}
       {typedClient.is_handed_over && (
         <div className="bg-violet-50 border border-violet-200 rounded-xl px-5 py-4 mb-6 flex items-center gap-3">
@@ -342,7 +341,6 @@ export default async function ClientDetailPage({
         <div className="flex flex-col xl:flex-row gap-6 xl:items-start">
           {/* Left: Plan timeline — fills all remaining space */}
           <div className="flex-1 min-w-0 space-y-8">
-            {signedScope && <DeliveryWorkflow clientId={id} scope={signedScope.scope} delivery={delivery} dependencies={dependencies} report={goLiveReport} share={reportShare} taskDone={scopeTaskDone(typedSteps)} openTasks={typedSteps.filter(step => step.status !== 'done' && !step.scope_item_ids?.some(ref => ref === 'go-live-report' || ref === 'handover')).length} canEdit={canEdit} />}
             <div id="plan" className="scroll-mt-24">
             <PlanTimeline
               steps={typedSteps}
@@ -353,6 +351,7 @@ export default async function ClientDetailPage({
               blockedSteps={signedScope ? Object.fromEntries(typedSteps.map(step => [step.id, stepBlockedReason(step, delivery, goLiveReport)])) : undefined}
             />
             </div>
+            {signedScope && <DeliveryWorkflow clientId={id} scope={signedScope.scope} delivery={delivery} dependencies={dependencies} report={goLiveReport} share={reportShare} taskDone={scopeTaskDone(typedSteps)} openTasks={typedSteps.filter(step => step.status !== 'done' && !step.scope_item_ids?.some(ref => ref === 'go-live-report' || ref === 'handover')).length} canEdit={canEdit} parts={['setup']} />}
             <DeviationLogSection
               entries={typedLog}
               clientId={id}
@@ -361,6 +360,7 @@ export default async function ClientDetailPage({
             />
             {/* Reference: the agreed scope and signed file sit below the work. */}
             {signedScope && <div id="cof-scope" className="scroll-mt-24"><ClientScope record={signedScope} canEdit={canEdit} fileStored={signedCofStored} /></div>}
+            {signedScope && <DeliveryWorkflow clientId={id} scope={signedScope.scope} delivery={delivery} dependencies={dependencies} report={goLiveReport} share={reportShare} taskDone={scopeTaskDone(typedSteps)} openTasks={typedSteps.filter(step => step.status !== 'done' && !step.scope_item_ids?.some(ref => ref === 'go-live-report' || ref === 'handover')).length} canEdit={canEdit} parts={['exclusions']} />}
             <div id="activity" className="scroll-mt-24"><ActivityLog entries={activityLog} /></div>
           </div>
 
@@ -380,6 +380,7 @@ export default async function ClientDetailPage({
               client={typedClient}
               rollout={typedRollout}
               canEdit={canEdit}
+              goLiveExtra={signedScope ? <DeliveryWorkflow clientId={id} scope={signedScope.scope} delivery={delivery} dependencies={dependencies} report={goLiveReport} share={reportShare} taskDone={scopeTaskDone(typedSteps)} openTasks={typedSteps.filter(step => step.status !== 'done' && !step.scope_item_ids?.some(ref => ref === 'go-live-report' || ref === 'handover')).length} canEdit={canEdit} parts={['report']} compact /> : undefined}
 
             />
             <ClientSpocs

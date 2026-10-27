@@ -2,9 +2,9 @@
 
 import Select from '@/components/ui/Select'
 import DateInput from '@/components/ui/DateInput'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import Link from 'next/link'
-import { Banknote, CheckCircle2, ClipboardList, FileCheck2, FileText, Loader2, LockKeyhole, Save, Send, ShieldCheck } from 'lucide-react'
+import { Banknote, CheckCircle2, ClipboardList, FileCheck2, FileText, Loader2, LockKeyhole, Save, Send, ShieldCheck, X } from 'lucide-react'
 import type { CofScope } from '@/lib/cof-types'
 import { DELIVERY_STATUSES, dependencyState, getImplementationEnd, getScopeDeliverables, validateReportDeliveries, type ClientDependency, type DeliveryRecord, type DeliveryStatus, type GoLiveReport, type InputState, type ReportShare } from '@/lib/cof-workflow'
 import { needsNoSetup } from '@/lib/cof-plan'
@@ -25,7 +25,10 @@ const inputStates: Record<InputState, { text: string; className: string }> = {
   support: { text: 'Missing · Professional Support', className: 'bg-amber-50 text-amber-800' },
 }
 
-export default function DeliveryWorkflow({ clientId, scope, delivery, dependencies, report, share, openTasks, taskDone = {}, canEdit, simulation = false, actions, reportHref }: {
+/** The client page places these apart: setup under the plan, the report in the side column, exclusions at the bottom. */
+export type WorkflowPart = 'setup' | 'exclusions' | 'report'
+
+export default function DeliveryWorkflow({ clientId, scope, delivery, dependencies, report, share, openTasks, taskDone = {}, canEdit, simulation = false, actions, reportHref, parts = ['setup', 'exclusions', 'report'], compact = false }: {
   clientId: string
   scope: CofScope
   delivery: DeliveryRecord | null
@@ -45,6 +48,10 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
     publishReport: (id: string, data: FormData) => Promise<void>
   }
   reportHref?: string
+  /** Which parts to show; all of them by default. */
+  parts?: WorkflowPart[]
+  /** Side-column layout: no card border, and the report form opens in a dialog. */
+  compact?: boolean
 }) {
   const { isPending, error, setError, start } = useClientMutation()
   const [saved, setSaved] = useState('')
@@ -75,16 +82,28 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
   }
 
   const updateDelivery = (index: number, patch: Partial<typeof deliveries[number]>) => setDeliveries((items) => items.map((entry, i) => i === index ? { ...entry, ...patch } : entry))
+  const show = (part: WorkflowPart) => parts.includes(part)
+  const card = compact ? '' : 'rounded-xl border border-gray-200 bg-white p-5'
+  // In the side column the report form is too wide, so it opens in a dialog.
+  const [reportOpen, setReportOpen] = useState(false)
+  const reportDialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    if (!reportOpen) return
+    const dialog = reportDialog.current
+    dialog?.showModal()
+    return () => dialog?.close()
+  }, [reportOpen])
+  useEffect(() => { if (report) setReportOpen(false) }, [report])
 
-  return <section id="delivery-workflow" className="space-y-4" aria-labelledby="delivery-workflow-title">
-    <div className="flex flex-wrap items-start justify-between gap-3">
+  return <section id={show('setup') ? 'delivery-workflow' : undefined} className="space-y-4" aria-label={show('setup') ? undefined : 'Onboarding'} aria-labelledby={show('setup') ? 'delivery-workflow-title' : undefined}>
+    {show('setup') && <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h2 id="delivery-workflow-title" className="flex items-center gap-2 text-lg font-semibold text-gray-900"><ShieldCheck className="h-5 w-5 text-gray-500" />Onboarding</h2><p className="mt-1 text-sm text-gray-600">COF {scope.reference}</p></div>
       <span className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-600"><LockKeyhole className="h-3.5 w-3.5" />{simulation ? 'COF terms · simulation' : 'Signed terms'}</span>
-    </div>
+    </div>}
     {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
     {saved && <p role="status" className="flex items-center gap-2 text-sm text-green-700"><CheckCircle2 className="h-4 w-4" />{saved}</p>}
 
-    <section id="fee-receipt" className="scroll-mt-24 rounded-xl border border-gray-200 bg-white p-5" aria-labelledby="fee-title">
+    {show('setup') && <section id="fee-receipt" className="scroll-mt-24 rounded-xl border border-gray-200 bg-white p-5" aria-labelledby="fee-title">
       <h3 id="fee-title" className="flex items-center gap-2 text-sm font-semibold text-gray-900"><Banknote className="h-4 w-4 text-gray-500" />Fee receipt and onboarding period</h3>
       <dl className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
         <div className="rounded-lg bg-gray-50 p-3"><dt className="text-xs text-gray-500">Onboarding period</dt><dd className="mt-1 font-semibold text-gray-900">{scope.implementationDays} days</dd></div>
@@ -102,9 +121,9 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
           </fieldset>
         </form>}
       </>}
-    </section>
+    </section>}
 
-    <section id="client-inputs" className="scroll-mt-24 rounded-xl border border-gray-200 bg-white p-5" aria-labelledby="inputs-title">
+    {show('setup') && <section id="client-inputs" className="scroll-mt-24 rounded-xl border border-gray-200 bg-white p-5" aria-labelledby="inputs-title">
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 id="inputs-title" className="flex items-center gap-2 text-sm font-semibold text-gray-900"><ClipboardList className="h-4 w-4 text-gray-500" />Client inputs</h3><span className="text-xs text-gray-500">{received} of {dependencies.length} received</span></div>
       <p className="mt-2 text-sm text-gray-600">Enter the date each input arrives. Anything missing at the end of the period is done later under monthly Professional Support hours.</p>
       <ul className="mt-4 divide-y divide-gray-100">
@@ -123,23 +142,23 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
           </li>
         })}
       </ul>
-    </section>
+    </section>}
 
-    <section className="rounded-xl border border-gray-200 bg-white p-5" aria-labelledby="exclusions-title">
+    {show('exclusions') && <section className="rounded-xl border border-gray-200 bg-white p-5" aria-labelledby="exclusions-title">
       <h3 id="exclusions-title" className="flex items-center gap-2 text-sm font-semibold text-gray-900"><LockKeyhole className="h-4 w-4 text-gray-500" />Not included</h3>
       <ul className="mt-3 grid list-inside list-disc grid-cols-1 gap-2 text-sm text-gray-700 sm:grid-cols-2">{conditions.exclusions.map((item) => <li key={item}>{item}</li>)}</ul>
       <p className="mt-4 border-t border-gray-100 pt-3 text-sm text-gray-600">Extra items or quantities need a Change Request (CRF) or Professional Services. <a href="#deviation-log" className="font-medium text-blue-600 underline underline-offset-2">Log an extra request</a>.</p>
-    </section>
+    </section>}
 
-    <section id="go-live-report" className="scroll-mt-24 rounded-xl border border-gray-200 bg-white p-5" aria-labelledby="go-live-report-title">
-      <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 id="go-live-report-title" className="flex items-center gap-2 text-sm font-semibold text-gray-900"><FileCheck2 className="h-4 w-4 text-gray-500" />Go-Live Report</h3><p className="mt-2 text-sm text-gray-600">Summarise what was configured against each in-scope row. Handover needs a saved report.</p></div>{report && <Link href={reportHref ?? `/clients/${clientId}/go-live-report`} className={button}><FileText className="h-4 w-4" />Open report</Link>}</div>
+    {show('report') && <section id="go-live-report" className={`scroll-mt-24 ${card}`} aria-labelledby="go-live-report-title">
+      <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 id="go-live-report-title" className="flex items-center gap-2 text-sm font-semibold text-gray-900"><FileCheck2 className="h-4 w-4 text-gray-500" />Go-Live Report</h3><p className={`mt-2 text-gray-600 ${compact ? 'text-xs' : 'text-sm'}`}>Summarise what was configured against each in-scope row. Handover needs a saved report.</p></div>{report && <Link href={reportHref ?? `/clients/${clientId}/go-live-report`} className={button}><FileText className="h-4 w-4" />Open report</Link>}</div>
       {report ? <>
         <p className="mt-4 flex items-center gap-2 text-sm text-green-700"><CheckCircle2 className="h-4 w-4" />Saved {formatDate(report.created_at)}. The report is final.</p>
         {share !== undefined && <div className="mt-4 border-t border-gray-100 pt-4">
           {share
             ? <p className="flex flex-wrap items-center gap-x-2 text-sm text-gray-700"><Send className="h-4 w-4 text-gray-500" aria-hidden="true" />Sent to {share.sent_to} on {formatDate(share.sent_on)}{share.acknowledged_on && <span className="text-green-700">· Acknowledged {formatDate(share.acknowledged_on)}</span>}</p>
             : <p className="text-sm text-gray-600">Record when you send this report to the client.</p>}
-          {canEdit && !share?.acknowledged_on && <form className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end" onSubmit={(event) => submit(event, recordReportShareAction, share ? 'Acknowledgement recorded.' : 'Recorded as sent.')}>
+          {canEdit && !share?.acknowledged_on && <form className={`mt-3 grid grid-cols-1 gap-3 ${compact ? '' : 'sm:grid-cols-[1fr_1fr_auto] sm:items-end'}`} onSubmit={(event) => submit(event, recordReportShareAction, share ? 'Acknowledgement recorded.' : 'Recorded as sent.')}>
             {share ? <>
               <input type="hidden" name="sent_on" value={share.sent_on} /><input type="hidden" name="sent_to" value={share.sent_to} />
               <label className="block sm:col-span-2"><span className={label}>Client acknowledged on</span><DateInput name="acknowledged_on" required min={share.sent_on} max={today} className={input} /></label>
@@ -152,7 +171,10 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
         </div>}
       </> : <>
         {!reportReady && <p className="mt-3 rounded-lg bg-gray-50 p-3 text-sm text-gray-600">{!delivery?.fee_received_on ? 'Available once the fee is received.' : `Available when all tasks are done or on ${end ? formatDate(end) : 'the last day of the period'}.`}</p>}
-        {canEdit && reportReady && <form className="mt-4 space-y-4" onSubmit={(event) => submit(event, publishReport, 'Go-Live Report saved. It is ready to download.')}>
+        {canEdit && reportReady && compact && <button type="button" onClick={() => setReportOpen(true)} className={`${button} mt-3 w-full`}><FileCheck2 className="h-4 w-4" />Write Go-Live Report</button>}
+        {canEdit && reportReady && (!compact || reportOpen) && <ReportFrame dialog={compact ? reportDialog : null} onClose={() => setReportOpen(false)} busy={isPending}>
+        {compact && error && <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+        <form className="mt-4 space-y-4" onSubmit={(event) => submit(event, publishReport, 'Go-Live Report saved. It is ready to download.')}>
           <fieldset disabled={isPending} className="space-y-4">
             <label className="block"><span className={label}>Summary</span><textarea name="summary" required maxLength={5000} rows={3} className={input} placeholder="What was configured and checked." /></label>
             <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left text-sm">
@@ -171,8 +193,21 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
             <p className="text-xs text-gray-500">You can't edit the report after saving.</p>
             <button type="submit" className={button}>{isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileCheck2 className="h-4 w-4" />}Save Go-Live Report</button>
           </fieldset>
-        </form>}
+        </form>
+        </ReportFrame>}
       </>}
-    </section>
+    </section>}
   </section>
+}
+
+/** The report form in place, or in a modal dialog when the workflow sits in the side column. */
+function ReportFrame({ dialog, onClose, busy, children }: { dialog: React.RefObject<HTMLDialogElement | null> | null; onClose: () => void; busy: boolean; children: React.ReactNode }) {
+  if (!dialog) return <>{children}</>
+  return <dialog ref={dialog} aria-labelledby="report-dialog-title" onCancel={(event) => { event.preventDefault(); if (!busy) onClose() }} style={{ width: 'calc(100% - 2rem)' }} className="max-h-[90vh] max-w-4xl rounded-2xl bg-white p-0 shadow-2xl backdrop:bg-black/30 backdrop:backdrop-blur-sm">
+    <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
+      <h2 id="report-dialog-title" className="flex items-center gap-2 font-semibold text-gray-900"><FileCheck2 className="h-4 w-4 text-gray-500" />Go-Live Report</h2>
+      <button type="button" disabled={busy} aria-label="Close Go-Live Report" onClick={onClose} className="rounded-lg p-1.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700"><X className="h-4 w-4" /></button>
+    </div>
+    <div className="px-6 pb-6 pt-2">{children}</div>
+  </dialog>
 }

@@ -23,10 +23,13 @@ export default function HandoverSection({
   client,
   rollout,
   canEdit,
+  goLiveExtra,
 }: {
   client: Client
   rollout: RolloutConfirmation | null
   canEdit: boolean
+  /** Shown in the Go-live card under the date: the Go-Live Report for signed-COF clients. */
+  goLiveExtra?: React.ReactNode
 }) {
   const { isPending, error, start: startTransition } = useClientMutation()
 
@@ -170,6 +173,7 @@ export default function HandoverSection({
         {financeNotice && !showRolloutForm && (
           <p role="status" className={`text-xs mt-3 ${financeNotice.ok ? 'text-green-700' : 'text-amber-700'}`}>{financeNotice.text}</p>
         )}
+        {goLiveExtra && <div className="mt-4 border-t border-gray-100 pt-4">{goLiveExtra}</div>}
       </div>
 
     </div>
