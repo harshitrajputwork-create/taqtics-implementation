@@ -7,6 +7,13 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-10-26',
+    version: 'v1.13',
+    changes: [
+      "First login guide: download the client's first-login PDF from the client or free trial page. It fills in the workspace and temporary password from the account URL.",
+    ],
+  },
+  {
+    date: '2026-10-26',
     version: 'v1.12',
     changes: [
       "Rollout date is now called Go-live date and every client has it, including clients created from a signed COF. Billing starts from it.",

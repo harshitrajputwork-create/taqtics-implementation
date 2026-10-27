@@ -22,6 +22,7 @@ import { scopeTaskDone, stepBlockedReason, type DeliveryRecord, type ClientDepen
 import type { ClientScopeRecord } from '@/lib/cof-types'
 import ScrollToHashHighlight from '@/components/ScrollToHashHighlight'
 import RefreshButton from '@/components/RefreshButton'
+import FirstLoginGuideButton from '@/components/FirstLoginGuideButton'
 import { formatDate, effectiveStatus, getInitials, todayIso } from '@/lib/utils'
 import { ArrowLeft, MapPin, Boxes, ExternalLink, UserRound, CalendarDays, Clock3, Store } from 'lucide-react'
 import { countryClock } from '@/lib/timezones'
@@ -269,6 +270,7 @@ export default async function ClientDetailPage({
         {/* Export buttons */}
         <div className="tracker-account-actions flex items-center flex-wrap gap-2 w-full md:w-auto">
           <RefreshButton />
+          <FirstLoginGuideButton accountUrl={typedClient.account_url} className="flex-1 md:flex-none" />
           <Link
             href={`/clients/${id}/client-update`}
             className="flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium flex-1 md:flex-none"
