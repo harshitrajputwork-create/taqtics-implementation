@@ -12,6 +12,7 @@ import { Search, SearchX, X, ExternalLink, PanelsTopLeft, Table2, ArrowRight, Cl
 import { RiskIcon, HandoverIcon, ClientIcon } from '@/components/icons'
 import { TicketSizeBadge } from '../clients/[id]/ClientMetaEditor'
 import MultiFilter, { unique } from '@/components/MultiFilter'
+import { countryList } from '@/lib/countries'
 import QuickMarkDone from './QuickMarkDone'
 
 interface EnrichedClient extends Client { _effectiveStatus: ClientStatus; _isAuto: boolean; _overdueDays: number }
@@ -56,7 +57,7 @@ export default function DashboardTable({ clients, handedOverClients = [], isAdmi
     if (!text.includes(query.trim().toLowerCase())) return false
     if (ownerF.length && !ownerF.includes(ownerName(c))) return false
     if (tab === 'handed_over') return !kamF.length || kamF.includes(c.handed_over_to_kam || 'Unassigned')
-    return (!attention || c._effectiveStatus !== 'on_track') && (!statusF.length || statusF.includes(STATUS_LABELS[c._effectiveStatus] ?? c._effectiveStatus)) && (!countryF.length || countryF.includes(c.country ?? '')) && (!sizeF.length || sizeF.includes(c.ticket_size ?? '')) && (!spocF.length || spocF.includes(c.sales_spoc ?? ''))
+    return (!attention || c._effectiveStatus !== 'on_track') && (!statusF.length || statusF.includes(STATUS_LABELS[c._effectiveStatus] ?? c._effectiveStatus)) && (!countryF.length || countryList(c.country).some(country => countryF.includes(country))) && (!sizeF.length || sizeF.includes(c.ticket_size ?? '')) && (!spocF.length || spocF.includes(c.sales_spoc ?? ''))
   }).sort((a, b) => {
     if (sort === 'name') return a.name.localeCompare(b.name)
     if (sort === 'progress') return progress(b).percent - progress(a).percent
@@ -84,7 +85,7 @@ export default function DashboardTable({ clients, handedOverClients = [], isAdmi
     <div className="portfolio-toolbar"><label className="portfolio-search"><Search className="w-4 h-4 text-slate-400" /><input aria-label="Search portfolio" placeholder="Search clients, owners or modules…" value={query} onChange={e => setQuery(e.target.value)} />{query && <button aria-label="Clear search" onClick={() => setQuery('')}><X className="w-3.5 h-3.5" /></button>}</label><div className="flex items-center gap-2"><Select aria-label="Sort clients" value={sort} onChange={e => setSort(e.target.value)}><option value="recent">Recent activity</option><option value="name">Name A–Z</option><option value="progress">Most complete</option><option value="kickoff">Earliest kickoff</option></Select><div className="portfolio-view"><button aria-label="Table view" aria-pressed={view === 'table'} onClick={() => setView('table')}><Table2 className="w-4 h-4" /></button><button aria-label="Card view" aria-pressed={view === 'cards'} onClick={() => setView('cards')}><PanelsTopLeft className="w-4 h-4" /></button></div></div></div>
     <div className="portfolio-filters">
       {tab === 'handed_over' && Object.entries(kamCounts).map(([name, count]) => <span className="portfolio-tag" key={name}>{name} · {count}</span>)}
-      {tab === 'active' ? <><MultiFilter label="Status" options={unique(clients.map(c => STATUS_LABELS[c._effectiveStatus]))} selected={statusF} onChange={setStatusF} /><MultiFilter label="Country" options={unique(clients.map(c => c.country))} selected={countryF} onChange={setCountryF} /><MultiFilter label="Ticket size" options={unique(clients.map(c => c.ticket_size))} selected={sizeF} onChange={setSizeF} /><MultiFilter label="Sales SPOC" options={unique(clients.map(c => c.sales_spoc))} selected={spocF} onChange={setSpocF} /></> : <MultiFilter label="Account manager" options={unique(handedOverClients.map(c => c.handed_over_to_kam || 'Unassigned'))} selected={kamF} onChange={setKamF} />}
+      {tab === 'active' ? <><MultiFilter label="Status" options={unique(clients.map(c => STATUS_LABELS[c._effectiveStatus]))} selected={statusF} onChange={setStatusF} /><MultiFilter label="Country" options={unique(clients.flatMap(c => countryList(c.country)))} selected={countryF} onChange={setCountryF} /><MultiFilter label="Ticket size" options={unique(clients.map(c => c.ticket_size))} selected={sizeF} onChange={setSizeF} /><MultiFilter label="Sales SPOC" options={unique(clients.map(c => c.sales_spoc))} selected={spocF} onChange={setSpocF} /></> : <MultiFilter label="Account manager" options={unique(handedOverClients.map(c => c.handed_over_to_kam || 'Unassigned'))} selected={kamF} onChange={setKamF} />}
       <MultiFilter label="Owner" options={unique(source.map(ownerName))} selected={ownerF} onChange={setOwnerF} />
       {hasFilters && <button onClick={clear} className="text-xs text-blue-600 flex items-center gap-1"><X className="w-3 h-3" />Reset</button>}<span className="ml-auto text-xs text-slate-500">{filtered.length} of {source.length}</span>
     </div>

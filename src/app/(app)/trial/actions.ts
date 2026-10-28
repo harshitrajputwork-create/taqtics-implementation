@@ -6,6 +6,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { notifyMentions } from '@/lib/notify'
 import type { TrialStatus, DemoCredential } from '@/lib/types'
+import { TRIAL_STATUSES } from '@/lib/trials'
 
 export async function addTrialAccountAction(fields: {
   name: string
@@ -13,6 +14,7 @@ export async function addTrialAccountAction(fields: {
   salesSpoc?: string
   country?: string
   companySize?: string
+  industry?: string
   trialStartDate?: string
 }): Promise<{ error?: string; id?: string }> {
   try {
@@ -27,6 +29,7 @@ export async function addTrialAccountAction(fields: {
       sales_spoc: fields.salesSpoc || null,
       country: fields.country || null,
       company_size: fields.companySize?.trim() || null,
+      industry: fields.industry ? requiredText(fields.industry, 'Sector', 120) : null,
       trial_start_date: dateOnly(fields.trialStartDate, 'Trial start date'),
       owner_id: user.id,
       created_by: user.id,
@@ -48,6 +51,8 @@ export async function updateTrialAccountAction(
     salesSpoc?: string | null
     country?: string | null
     companySize?: string | null
+    industry?: string | null
+    salesRemark?: string | null
     modules?: string[]
     useCaseNotes?: string | null
     demoCredentials?: DemoCredential[]
@@ -68,6 +73,8 @@ export async function updateTrialAccountAction(
   if (fields.salesSpoc !== undefined) payload.sales_spoc = fields.salesSpoc || null
   if (fields.country !== undefined) payload.country = fields.country || null
   if (fields.companySize !== undefined) payload.company_size = fields.companySize?.trim() || null
+  if (fields.industry !== undefined) payload.industry = fields.industry ? requiredText(fields.industry, 'Sector', 120) : null
+  if (fields.salesRemark !== undefined) payload.sales_remark = fields.salesRemark?.trim() ? requiredText(fields.salesRemark, 'Sales remark', 2000) : null
   if (fields.modules !== undefined) payload.modules = fields.modules
   if (fields.useCaseNotes !== undefined) payload.use_case_notes = fields.useCaseNotes?.trim() || null
   const credentials = fields.demoCredentials === undefined ? undefined : demoCredentials(fields.demoCredentials)
@@ -77,7 +84,9 @@ export async function updateTrialAccountAction(
     payload.demo_credential_columns = columns
   }
   if (fields.status !== undefined) {
-    if (!['Active', 'Stalled', 'Converted', 'Lost'].includes(fields.status)) throw new Error('Choose a valid trial status.')
+    if (!TRIAL_STATUSES.includes(fields.status)) throw new Error('Choose a valid trial status.')
+    // A completed trial records when it ended; that date stops its day count.
+    if (fields.status === 'Completed' && !fields.trialEndDate) throw new Error('Choose the date the trial was completed.')
     if (fields.status === 'Converted') throw new Error('Use Convert to implementation to link this trial to a client.')
     payload.status = fields.status
   }

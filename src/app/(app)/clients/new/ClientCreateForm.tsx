@@ -13,7 +13,7 @@ import type { ConfigOption, Profile } from '@/lib/types'
 import { dayRange as parsePlanDayRange } from '@/lib/validation'
 import ClientDetailsFields, { type ClientDetails } from './ClientDetailsFields'
 import { scopeLocationCount } from '@/lib/ticket-size'
-import { canonicalCountry } from '@/lib/countries'
+import { canonicalCountry, countryList, joinCountries } from '@/lib/countries'
 import CofImportPanel, { type CofImportOrigin } from './CofImportPanel'
 import CofScopeEditor from './CofScopeEditor'
 import CofPlanReview from './CofPlanReview'
@@ -22,9 +22,9 @@ import SignedCofConfirmation from './SignedCofConfirmation'
 
 export const ClientCreatePending = createContext(false)
 
-// A COF or trial may say "UAE"; the selector lists "United Arab Emirates".
+// A COF or trial may say "UAE"; the selector lists "United Arab Emirates". Each of several countries is matched.
 function listedCountry(value: string) {
-  return canonicalCountry(value) ?? value
+  return joinCountries(countryList(value).map(country => canonicalCountry(country) ?? country)) ?? ''
 }
 
 function locationsQuantity(scope: CofScope) {
@@ -62,7 +62,7 @@ export default function ClientCreateForm({ userId, isAdmin, members, configOptio
   const [signedConfirmed, setSignedConfirmed] = useState(false)
   const [importBusy, setImportBusy] = useState(false)
   const [validationError, setValidationError] = useState('')
-  const [details, setDetails] = useState<ClientDetails>({ name: prefill?.name ?? '', country: listedCountry(prefill?.country ?? ''), salesSpoc: prefill?.salesSpoc ?? '', companySize: prefill?.companySize ?? '', modules: prefill?.modules ?? [], accountUrl: '' })
+  const [details, setDetails] = useState<ClientDetails>({ name: prefill?.name ?? '', country: listedCountry(prefill?.country ?? ''), industry: prefill?.industry ?? '', salesSpoc: prefill?.salesSpoc ?? '', companySize: prefill?.companySize ?? '', modules: prefill?.modules ?? [], accountUrl: '' })
   const headingRef = useRef<HTMLHeadingElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
   const errorRef = useRef<HTMLParagraphElement>(null)

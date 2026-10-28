@@ -49,7 +49,7 @@ export interface Client {
   plan_steps?: PlanStep[]
 }
 
-export type TrialStatus = 'Active' | 'Stalled' | 'Converted' | 'Lost'
+export type TrialStatus = 'Active' | 'Completed' | 'Stalled' | 'Converted' | 'Lost'
 
 export interface DemoCredential {
   id: string
@@ -66,8 +66,12 @@ export interface TrialAccount {
   sales_spoc: string | null
   country: string | null
   company_size: string | null
+  /** Sector, from the same list as clients' industry. */
+  industry?: string | null
   modules: string[] | null
   use_case_notes: string | null
+  /** The sales team's remark, mainly once the trial is Completed and the client is deciding. */
+  sales_remark?: string | null
   demo_credential_columns: string[] | null
   status: TrialStatus
   trial_start_date: string | null

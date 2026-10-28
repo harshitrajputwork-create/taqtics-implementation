@@ -1,6 +1,6 @@
 'use client'
 
-import { COUNTRIES } from '@/lib/countries'
+import CountryMultiSelect from '@/components/ui/CountryMultiSelect'
 import { useState, useEffect, useRef, useId, isValidElement, cloneElement } from 'react'
 import { useClientMutation } from './useClientMutation'
 import { SquarePen, Save, X, ExternalLink, Loader2, Clock3 } from 'lucide-react'
@@ -182,12 +182,8 @@ export default function ClientMetaEditor({ client, members, configOptions, canEd
                     {spocOptions.map((o) => <option key={o.id} value={o.label}>{o.label}</option>)}
                   </Select>
                 </Field>
-                <Field label="Country">
-                  <Select value={country} onChange={(e) => setCountry(e.target.value)} className={inputCls}>
-                    <option value="">None</option>
-                    {country && !COUNTRIES.includes(country) && <option value={country}>{country}</option>}
-                    {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
-                  </Select>
+                <Field label="Countries">
+                  <CountryMultiSelect value={country} onChange={setCountry} className={inputCls} />
                   {localTime && <p className="mt-1.5 flex items-center gap-1.5 text-xs text-gray-500"><Clock3 aria-hidden="true" className="w-3.5 h-3.5" />{localTime}</p>}
                 </Field>
               </div>

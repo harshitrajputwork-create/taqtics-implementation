@@ -1,24 +1,28 @@
 'use client'
 
-import { COUNTRIES } from '@/lib/countries'
+import { countryList } from '@/lib/countries'
 import Select from '@/components/ui/Select'
+import CountryMultiSelect from '@/components/ui/CountryMultiSelect'
+import { INDUSTRIES } from '@/lib/industries'
+import { TRIAL_STATUSES, trialDays } from '@/lib/trials'
 import { actionErrorMessage } from '@/lib/action-error'
 
 import { useState, useTransition, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { Plus, ExternalLink, X, Search, CirclePause, CircleX, Layers } from 'lucide-react'
+import { Plus, ExternalLink, X, Search, CirclePause, CircleX, Layers, Flag } from 'lucide-react'
 import { TrialIcon, CompleteIcon } from '@/components/icons'
 import { addTrialAccountAction } from './actions'
-import { daysSince, subdomainOf } from '@/lib/utils'
+import { subdomainOf } from '@/lib/utils'
 import { TICKET_SIZES, TICKET_SIZE_COLOR } from '@/lib/ticket-size'
 import MultiFilter, { unique } from '@/components/MultiFilter'
 import type { TrialAccount, TrialStatus, ConfigOption, Profile } from '@/lib/types'
 
-const STATUSES: TrialStatus[] = ['Active', 'Stalled', 'Converted', 'Lost']
-const STATUS_ICON = { Active: TrialIcon, Stalled: CirclePause, Converted: CompleteIcon, Lost: CircleX }
+const STATUSES = TRIAL_STATUSES
+const STATUS_ICON = { Active: TrialIcon, Completed: Flag, Stalled: CirclePause, Converted: CompleteIcon, Lost: CircleX }
 const STATUS_COLOR: Record<TrialStatus, string> = {
   Active:    'bg-purple-100 text-purple-700 border-purple-200',
+  Completed: 'bg-blue-100 text-blue-700 border-blue-200',
   Stalled:   'bg-amber-100 text-amber-700 border-amber-200',
   Converted: 'bg-green-100 text-green-700 border-green-200',
   Lost:      'bg-gray-100 text-gray-500 border-gray-200',
@@ -46,6 +50,7 @@ export default function TrialDashboardClient({ initialTrials, configOptions, isV
   const [salesSpoc, setSalesSpoc] = useState('')
   const [country, setCountry] = useState('')
   const [companySize, setCompanySize] = useState('')
+  const [industry, setIndustry] = useState('')
 
   const [countryF, setCountryF] = useState<string[]>([])
   const [spocF, setSpocF]       = useState<string[]>([])
@@ -53,16 +58,16 @@ export default function TrialDashboardClient({ initialTrials, configOptions, isV
 
   const spocOptions    = configOptions.filter((o) => o.config_key === 'sales_spoc')
   
-  const countryOpts = unique(trials.map((t) => t.country))
+  const countryOpts = unique(trials.flatMap((t) => countryList(t.country)))
   const spocOpts     = unique(trials.map((t) => t.sales_spoc))
   const sizeOpts      = unique(trials.map((t) => t.company_size))
   const anyFilter = countryF.length || spocF.length || sizeF.length
 
   const filtered = useMemo(
     () => trials.filter((t) => {
-      if (![t.name, t.country, t.sales_spoc, t.owner?.full_name, ...(t.modules ?? [])].join(' ').toLowerCase().includes(search.trim().toLowerCase())) return false
+      if (![t.name, t.country, t.industry, t.sales_spoc, t.owner?.full_name, ...(t.modules ?? [])].join(' ').toLowerCase().includes(search.trim().toLowerCase())) return false
       if (statusFilter !== 'All' && t.status !== statusFilter) return false
-      if (countryF.length && !countryF.includes(t.country ?? '')) return false
+      if (countryF.length && !countryList(t.country).some(c => countryF.includes(c))) return false
       if (spocF.length && !spocF.includes(t.sales_spoc ?? '')) return false
       if (sizeF.length && !sizeF.includes(t.company_size ?? '')) return false
       return true
@@ -80,7 +85,7 @@ export default function TrialDashboardClient({ initialTrials, configOptions, isV
     setError(null)
     start(async () => {
       try {
-        const result = await addTrialAccountAction({ name, trialUrl, salesSpoc, country, companySize })
+        const result = await addTrialAccountAction({ name, trialUrl, salesSpoc, country, companySize, industry })
         if (result.error) { setError(result.error); return }
         if (result.id) router.push(`/trial/${result.id}`)
       } catch (error) { setError(actionErrorMessage(error, 'Could not add the trial. Try again.')) }
@@ -103,16 +108,17 @@ export default function TrialDashboardClient({ initialTrials, configOptions, isV
       {!isVisitor && (
         <fieldset disabled={isPending} className="bg-white border border-gray-200 rounded-xl p-4 mb-6 min-w-0">
           <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3 flex items-center gap-2"><TrialIcon aria-hidden="true" className="w-4 h-4" />Add a trial</p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3 mb-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-6 gap-3 mb-3 items-start">
             <label className="tracker-field"><span>Account name</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Acme Retail" className={inputCls} /></label>
             <label className="tracker-field"><span>Trial URL</span><input value={trialUrl} onChange={(e) => setTrialUrl(e.target.value)} placeholder="https://acme.taqtics.co/" className={inputCls} /></label>
             <label className="tracker-field"><span>Sales SPOC</span><Select value={salesSpoc} onChange={(e) => setSalesSpoc(e.target.value)} className={inputCls}>
               <option value="">Select…</option>
               {spocOptions.map((o) => <option key={o.id} value={o.label}>{o.label}</option>)}
             </Select></label>
-            <label className="tracker-field"><span>Country</span><Select value={country} onChange={(e) => setCountry(e.target.value)} className={inputCls}>
+            <div className="tracker-field"><span id="new-trial-countries">Countries</span><CountryMultiSelect value={country} onChange={setCountry} aria-labelledby="new-trial-countries" className={inputCls} /></div>
+            <label className="tracker-field"><span>Sector</span><Select value={industry} onChange={(e) => setIndustry(e.target.value)} className={inputCls}>
               <option value="">Select…</option>
-              {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              {INDUSTRIES.map((i) => <option key={i} value={i}>{i}</option>)}
             </Select></label>
             <label className="tracker-field"><span>Ticket size</span><Select value={companySize} onChange={(e) => setCompanySize(e.target.value)} className={inputCls}>
               <option value="">Select…</option>
@@ -187,7 +193,9 @@ export default function TrialDashboardClient({ initialTrials, configOptions, isV
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {filtered.map((t) => {
-                  const days = daysSince(t.trial_start_date)
+                  const days = trialDays(t)
+                  // Trials usually run a week; an active one past that is due to be marked Completed.
+                  const overdue = t.status === 'Active' && days != null && days > 7
                   const owner = t.owner as Profile | null
                   const sub = subdomainOf(t.trial_url)
                   const StatusIcon = STATUS_ICON[t.status]
@@ -199,7 +207,7 @@ export default function TrialDashboardClient({ initialTrials, configOptions, isV
                     >
                       <td className="px-6 py-4">
                         <Link href={`/trial/${t.id}`} className="font-semibold text-gray-900 group-hover:text-purple-700 transition-colors">{t.name}</Link>
-                        <p className="text-xs text-gray-400">{owner?.full_name ?? owner?.email ?? ''}</p>
+                        <p className="text-xs text-gray-400">{[t.industry, owner?.full_name ?? owner?.email].filter(Boolean).join(' · ')}</p>
                       </td>
                       <td className="px-4 py-4 text-sm text-gray-600">{t.country ?? '—'}</td>
                       <td className="px-4 py-4 text-sm text-gray-600">{t.sales_spoc ?? '—'}</td>
@@ -210,7 +218,7 @@ export default function TrialDashboardClient({ initialTrials, configOptions, isV
                           </span>
                         ) : <span className="text-sm text-gray-400">—</span>}
                       </td>
-                      <td className="px-4 py-4 text-sm text-gray-600">{days != null ? `${days}d` : '—'}</td>
+                      <td className="px-4 py-4 text-sm text-gray-600"><span className={overdue ? 'font-semibold text-amber-700' : undefined} title={overdue ? 'Past the usual 7 days: mark it Completed once the trial is over.' : undefined}>{days != null ? `${days}d` : '—'}</span></td>
                       <td className="px-4 py-4">
                         <span className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2 py-0.5 rounded-full border ${STATUS_COLOR[t.status]}`}><StatusIcon aria-hidden="true" className="w-3.5 h-3.5" />{t.status}</span>
                       </td>

@@ -229,7 +229,25 @@ export function canonicalCountry(value: string | null | undefined): string | nul
 }
 
 export function countryZones(value: string | null | undefined): string[] | null {
+  // Several countries: every zone they cover, so the clock shows the full range.
+  if (value?.includes(',')) {
+    const zones = value.split(',').flatMap(part => countryZones(part) ?? [])
+    return zones.length ? [...new Set(zones)] : null
+  }
   const name = canonicalCountry(value)
   if (name) return COUNTRY_ZONES[name]
   return REGION_ZONES[value?.trim().toLowerCase() ?? ''] ?? null
+}
+
+// A client or trial can operate in several countries. They are kept in the one country field as
+// "India, United Arab Emirates"; no listed country name contains a comma.
+/** The countries in a saved country value. */
+export function countryList(value: string | null | undefined): string[] {
+  return (value ?? '').split(',').map(part => part.trim()).filter(Boolean)
+}
+
+/** One country value from a list of countries, or null when the list is empty. */
+export function joinCountries(list: string[]): string | null {
+  const unique = [...new Set(list.map(item => item.trim()).filter(Boolean))]
+  return unique.length ? unique.join(', ') : null
 }
