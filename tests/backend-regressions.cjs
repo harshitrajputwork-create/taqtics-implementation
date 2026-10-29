@@ -290,6 +290,11 @@ async function main() {
       const shared=await scalar("INSERT INTO public.trial_accounts(name,owner_id,created_by) VALUES ('Shared trial',$1,$1) RETURNING id",[ids.member])
       await as('other')
       await db.query("UPDATE public.trial_accounts SET sales_spoc='Shared edit' WHERE id=$1",[shared])
+      // Completed trials keep their end date, sector and the sales team's remark; unknown statuses are refused.
+      await db.query("UPDATE public.trial_accounts SET status='Completed', trial_end_date='2026-10-20', sales_remark='Reviewing pricing', industry='Retail' WHERE id=$1",[shared])
+      assert.equal(await scalar('SELECT status FROM public.trial_accounts WHERE id=$1',[shared]),'Completed')
+      await assert.rejects(db.query("UPDATE public.trial_accounts SET status='Paused' WHERE id=$1",[shared]), e => e.code === '23514')
+      await assert.rejects(db.query('UPDATE public.trial_accounts SET sales_remark=$1 WHERE id=$2',['x'.repeat(2001),shared]), e => e.code === '23514')
       await assert.rejects(db.query('UPDATE public.trial_accounts SET owner_id=$1 WHERE id=$2',[ids.other,shared]),/trial owner or an admin/)
       await assert.rejects(db.query('UPDATE public.trial_accounts SET created_by=$1 WHERE id=$2',[ids.other,shared]),/creator cannot be changed/)
       await assert.rejects(db.query("UPDATE public.trial_accounts SET status='Converted' WHERE id=$1",[shared]),/Convert to implementation/)

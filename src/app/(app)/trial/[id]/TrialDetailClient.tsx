@@ -1,7 +1,9 @@
 'use client'
 
-import { COUNTRIES } from '@/lib/countries'
 import Select from '@/components/ui/Select'
+import CountryMultiSelect from '@/components/ui/CountryMultiSelect'
+import { INDUSTRIES } from '@/lib/industries'
+import { TRIAL_STATUSES, trialDays } from '@/lib/trials'
 import DateInput from '@/components/ui/DateInput'
 import { actionErrorMessage } from '@/lib/action-error'
 
@@ -9,20 +11,21 @@ import { useState, useTransition, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
-  ExternalLink, CalendarClock, Trash2, Send, ArrowRight, SquarePen, Save, X, Download, Plus, KeyRound, CirclePause, CircleX, Columns3, CircleDot,
+  ExternalLink, CalendarClock, Trash2, Send, ArrowRight, SquarePen, Save, X, Download, Plus, KeyRound, CirclePause, CircleX, Columns3, CircleDot, Flag, MessageSquareText,
 } from 'lucide-react'
 import { TrialIcon, CompleteIcon, NotesIcon, UseCasesIcon, ImplementationIcon } from '@/components/icons'
 import MentionTextarea from '@/components/MentionTextarea'
 import { updateTrialAccountAction, addTrialNoteAction, deleteTrialNoteAction, toggleTrialNoteDeadlineDoneAction, deleteTrialAccountAction } from '../actions'
-import { formatDate, daysSince, subdomainOf, downloadCsv, defaultDemoPassword } from '@/lib/utils'
+import { formatDate, subdomainOf, downloadCsv, defaultDemoPassword, todayIso } from '@/lib/utils'
 import FirstLoginGuideButton from '@/components/FirstLoginGuideButton'
 import { TICKET_SIZES, TICKET_SIZE_COLOR } from '@/lib/ticket-size'
 import type { TrialAccount, TrialStatus, ClientNoteEntry, ConfigOption, Profile, DemoCredential } from '@/lib/types'
 
-const STATUSES: TrialStatus[] = ['Active', 'Stalled', 'Converted', 'Lost']
-const STATUS_ICON = { Active: TrialIcon, Stalled: CirclePause, Converted: CompleteIcon, Lost: CircleX }
+const STATUSES = TRIAL_STATUSES
+const STATUS_ICON = { Active: TrialIcon, Completed: Flag, Stalled: CirclePause, Converted: CompleteIcon, Lost: CircleX }
 const STATUS_COLOR: Record<TrialStatus, string> = {
   Active:    'bg-purple-100 text-purple-700 border-purple-200',
+  Completed: 'bg-blue-100 text-blue-700 border-blue-200',
   Stalled:   'bg-amber-100 text-amber-700 border-amber-200',
   Converted: 'bg-green-100 text-green-700 border-green-200',
   Lost:      'bg-gray-100 text-gray-500 border-gray-200',
@@ -120,6 +123,12 @@ export default function TrialDetailClient({
   const [salesSpoc, setSalesSpoc] = useState(trial.sales_spoc ?? '')
   const [country, setCountry] = useState(trial.country ?? '')
   const [companySize, setCompanySize] = useState(trial.company_size ?? '')
+  const [industry, setIndustry] = useState(trial.industry ?? '')
+  // Marking a trial Completed asks for the date it ended and the sales team's remark.
+  const [completing, setCompleting] = useState(false)
+  const [completedOn, setCompletedOn] = useState(trial.trial_end_date ?? todayIso())
+  const [editingRemark, setEditingRemark] = useState(false)
+  const [remark, setRemark] = useState(trial.sales_remark ?? '')
   const [modules, setModules] = useState<string[]>(trial.modules ?? [])
   const [startDate, setStartDate] = useState(trial.trial_start_date ?? '')
   const [endDate, setEndDate] = useState(trial.trial_end_date ?? '')
@@ -144,7 +153,7 @@ export default function TrialDetailClient({
   const spocOptions    = configOptions.filter((o) => o.config_key === 'sales_spoc')
     const moduleOptions  = configOptions.filter((o) => o.config_key === 'module')
   const moduleLabels = [...new Set([...moduleOptions.map((option) => option.label), ...modules])]
-  const days = daysSince(trial.trial_start_date)
+  const days = trialDays(trial)
   const suggestedPassword = defaultDemoPassword(trial.trial_url)
   const StatusIcon = STATUS_ICON[trial.status]
 
@@ -159,7 +168,7 @@ export default function TrialDetailClient({
     start(async () => {
       try {
         const result = await updateTrialAccountAction(trial.id, {
-          name, trialUrl, salesSpoc, country, companySize, modules,
+          name, trialUrl, salesSpoc, country, companySize, industry, modules,
           trialStartDate: startDate || null, trialEndDate: endDate || null,
         })
         if (result.error) throw new Error(result.error)
@@ -184,7 +193,36 @@ export default function TrialDetailClient({
     })
   }
 
+  function completeTrial() {
+    if (isPending || !completedOn) return
+    setErrorSection('status')
+    setSaveError(null)
+    start(async () => {
+      try {
+        const result = await updateTrialAccountAction(trial.id, { status: 'Completed', trialEndDate: completedOn, salesRemark: remark })
+        if (result.error) throw new Error(result.error)
+        setCompleting(false)
+        router.refresh()
+      } catch (error) { setSaveError(actionErrorMessage(error, 'Could not mark the trial completed.')) }
+    })
+  }
+
+  function saveRemark() {
+    if (isPending) return
+    setErrorSection('status')
+    setSaveError(null)
+    start(async () => {
+      try {
+        const result = await updateTrialAccountAction(trial.id, { salesRemark: remark })
+        if (result.error) throw new Error(result.error)
+        setEditingRemark(false)
+        router.refresh()
+      } catch (error) { setSaveError(actionErrorMessage(error, 'Could not save the remark.')) }
+    })
+  }
+
   function changeStatus(status: TrialStatus) {
+    if (status === 'Completed') { setCompleting(true); return }
     setErrorSection('status')
     setSaveError(null)
     start(async () => {
@@ -349,11 +387,15 @@ export default function TrialDetailClient({
                 </Select>
               </div>
               <div>
-                <label htmlFor="trial-country" className="text-xs text-gray-400 block mb-1">Country</label>
-                <Select id="trial-country" value={country} onChange={(e) => setCountry(e.target.value)} className={`${inputCls} w-full`}>
-                  <option value="">Select country</option>
-                  {country && !COUNTRIES.includes(country) && <option value={country}>{country}</option>}
-                  {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                <span id="trial-countries" className="text-xs text-gray-400 block mb-1">Countries</span>
+                <CountryMultiSelect value={country} onChange={setCountry} aria-labelledby="trial-countries" className={`${inputCls} w-full`} />
+              </div>
+              <div>
+                <label htmlFor="trial-sector" className="text-xs text-gray-400 block mb-1">Sector</label>
+                <Select id="trial-sector" value={industry} onChange={(e) => setIndustry(e.target.value)} className={`${inputCls} w-full`}>
+                  <option value="">Select sector</option>
+                  {industry && !INDUSTRIES.includes(industry) && <option value={industry}>{industry}</option>}
+                  {INDUSTRIES.map((i) => <option key={i} value={i}>{i}</option>)}
                 </Select>
               </div>
               <div>
@@ -361,7 +403,7 @@ export default function TrialDetailClient({
                 <DateInput value={startDate} onChange={(e) => setStartDate(e.target.value)} className={`${inputCls} w-full`} />
               </div>
               <div>
-                <label className="text-xs text-gray-400 block mb-1">Target end date</label>
+                <label className="text-xs text-gray-400 block mb-1">{trial.status === 'Completed' ? 'Completed on' : 'Target end date'}</label>
                 <DateInput value={endDate} onChange={(e) => setEndDate(e.target.value)} className={`${inputCls} w-full`} />
               </div>
             </div>
@@ -410,7 +452,7 @@ export default function TrialDetailClient({
                 <Save aria-hidden="true" className="w-3.5 h-3.5" /> {isPending ? 'Saving…' : 'Save'}
               </button>
               <button disabled={isPending} onClick={() => {
-                setName(trial.name); setTrialUrl(trial.trial_url ?? ''); setSalesSpoc(trial.sales_spoc ?? ''); setCountry(trial.country ?? ''); setCompanySize(trial.company_size ?? ''); setModules(trial.modules ?? []); setStartDate(trial.trial_start_date ?? ''); setEndDate(trial.trial_end_date ?? ''); setSaveError(null); setEditing(false)
+                setName(trial.name); setTrialUrl(trial.trial_url ?? ''); setSalesSpoc(trial.sales_spoc ?? ''); setCountry(trial.country ?? ''); setCompanySize(trial.company_size ?? ''); setIndustry(trial.industry ?? ''); setModules(trial.modules ?? []); setStartDate(trial.trial_start_date ?? ''); setEndDate(trial.trial_end_date ?? ''); setSaveError(null); setEditing(false)
               }} className="px-3 py-1.5 text-xs text-gray-500 hover:bg-gray-100 rounded-lg">Cancel</button>
             </div>
 
@@ -484,7 +526,7 @@ export default function TrialDetailClient({
               </div>
             </div>
             <div className="flex items-center gap-2 text-sm text-gray-500 flex-wrap">
-              {trial.country && <span>{trial.country}</span>}
+              {[trial.industry, trial.country].filter(Boolean).map((part, i) => <span key={part}>{i > 0 && <span className="text-gray-300 mr-2">·</span>}{part}</span>)}
               {trial.sales_spoc && <><span className="text-gray-300">·</span><span>Sales: {trial.sales_spoc}</span></>}
               {trial.company_size && (
                 <>
@@ -494,8 +536,8 @@ export default function TrialDetailClient({
                   </span>
                 </>
               )}
-              {days != null && <><span className="text-gray-300">·</span><span>{days}d in trial</span></>}
-              {trial.trial_end_date && <><span className="text-gray-300">·</span><span>Target: {formatDate(trial.trial_end_date)}</span></>}
+              {days != null && <><span className="text-gray-300">·</span><span>{['Completed', 'Converted', 'Lost'].includes(trial.status) ? `${days}d trial` : `${days}d in trial`}</span></>}
+              {trial.trial_end_date && <><span className="text-gray-300">·</span><span>{trial.status === 'Completed' ? 'Completed' : 'Target'}: {formatDate(trial.trial_end_date)}</span></>}
             </div>
             {trial.modules && trial.modules.length > 0 && (
               <div className="flex items-center gap-1.5 flex-wrap mt-2.5">
@@ -529,6 +571,37 @@ export default function TrialDetailClient({
             </button>
           )})}
         </div>
+        {completing && !isVisitor && (
+          <div className="mb-4 rounded-lg border border-blue-200 bg-blue-50/50 p-4 space-y-3">
+            <p className="text-sm font-medium text-gray-900">Mark the trial completed</p>
+            <p className="text-xs text-gray-500">The trial period is over and the client is deciding. The day count stops on this date.</p>
+            <div className="grid grid-cols-1 gap-3">
+              <label className="block"><span className="text-xs text-gray-500 block mb-1">Completed on</span><DateInput value={completedOn} onChange={(e) => setCompletedOn(e.target.value)} className={`${inputCls} w-full`} /></label>
+              <label className="block"><span className="text-xs text-gray-500 block mb-1">Sales remark</span><textarea value={remark} onChange={(e) => setRemark(e.target.value)} maxLength={2000} rows={2} placeholder="Where the client stands, e.g. reviewing pricing with their CFO" className={`${inputCls} w-full resize-none`} /></label>
+            </div>
+            <div className="flex gap-2">
+              <button type="button" onClick={completeTrial} disabled={isPending || !completedOn} className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-50"><Flag aria-hidden="true" className="w-3.5 h-3.5" />{isPending ? 'Saving…' : 'Mark completed'}</button>
+              <button type="button" onClick={() => setCompleting(false)} className="px-3 py-1.5 text-xs text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50">Cancel</button>
+            </div>
+          </div>
+        )}
+        {!completing && (trial.sales_remark || !isVisitor) && (
+          <div className="mb-4 rounded-lg bg-gray-50 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-medium text-gray-500 flex items-center gap-1.5"><MessageSquareText aria-hidden="true" className="w-3.5 h-3.5" />Sales remark</p>
+              {!isVisitor && !editingRemark && <button type="button" onClick={() => { setRemark(trial.sales_remark ?? ''); setEditingRemark(true) }} className="text-xs text-purple-600 hover:text-purple-700 font-medium">{trial.sales_remark ? 'Edit' : 'Add'}</button>}
+            </div>
+            {editingRemark ? (
+              <div className="mt-2 space-y-2">
+                <textarea value={remark} onChange={(e) => setRemark(e.target.value)} maxLength={2000} rows={2} aria-label="Sales remark" className={`${inputCls} w-full resize-none`} />
+                <div className="flex gap-2">
+                  <button type="button" onClick={saveRemark} disabled={isPending} className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-purple-600 text-white text-xs font-semibold rounded-lg hover:bg-purple-700 disabled:opacity-50"><Save aria-hidden="true" className="w-3.5 h-3.5" />Save</button>
+                  <button type="button" onClick={() => setEditingRemark(false)} className="px-3 py-1.5 text-xs text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50">Cancel</button>
+                </div>
+              </div>
+            ) : <p className="mt-1 text-sm text-gray-700 whitespace-pre-line">{trial.sales_remark || <span className="text-gray-400">No remark yet.</span>}</p>}
+          </div>
+        )}
         {trial.status === 'Converted' && trial.converted_client_id ? (
           <Link href={`/clients/${trial.converted_client_id}`} className="flex items-center gap-1.5 text-sm text-green-700 font-medium hover:underline w-fit">
             <ImplementationIcon aria-hidden="true" className="w-4 h-4" />View implementation client <ArrowRight aria-hidden="true" className="w-3.5 h-3.5" />

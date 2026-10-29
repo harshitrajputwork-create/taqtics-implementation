@@ -66,6 +66,21 @@ test('rows with no setup get no task of their own; kickoff covers them',()=>{
   assert.ok(plan.some(step=>step.step_name==='Configure Tasks & Checklists (Up to 2)'))
   assert.equal(planScopeProblem(plan,data),null)
 })
+test('trial days stop at the end date once a trial is completed, converted or lost',()=>{
+  const { trialDays } = loadTs('src/lib/trials.ts')
+  const today = new Date('2026-10-28T12:00:00')
+  assert.equal(trialDays({ status:'Active', trial_start_date:'2026-10-05', trial_end_date:'2026-10-12' }, today), 23)
+  assert.equal(trialDays({ status:'Completed', trial_start_date:'2026-10-05', trial_end_date:'2026-10-12' }, today), 7)
+  assert.equal(trialDays({ status:'Lost', trial_start_date:'2026-10-05', trial_end_date:null }, today), null)
+  assert.equal(trialDays({ status:'Active', trial_start_date:null, trial_end_date:null }, today), null)
+})
+test('several countries are kept in one country value and each is matched for time zones',()=>{
+  const { countryList, joinCountries, countryZones } = loadTs('src/lib/countries.ts')
+  assert.deepEqual(countryList('India, United Arab Emirates'), ['India','United Arab Emirates'])
+  assert.equal(joinCountries(['India',' India ','Bahrain']), 'India, Bahrain')
+  assert.equal(joinCountries([]), null)
+  assert.deepEqual(countryZones('India, United Arab Emirates'), ['Asia/Kolkata','Asia/Dubai'])
+})
 test('plans may add tasks and drop optional ones, but keep every required task and its scope links',()=>{
   const { planScopeProblem, isRemovableStep } = loadTs('src/lib/cof-plan.ts')
   const data=scope(), plan=buildScopePlan(data)

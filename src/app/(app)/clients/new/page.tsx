@@ -14,7 +14,7 @@ export default async function NewClientPage({
   searchParams: Promise<{ fromTrial?: string }>
 }) {
   const { fromTrial } = await searchParams
-  let prefill: { name: string; salesSpoc: string; country: string; companySize: string; modules: string[] } | null = null
+  let prefill: { name: string; salesSpoc: string; country: string; companySize: string; modules: string[]; industry: string } | null = null
 
   const { supabase, user } = await getSessionUser()
   if (!user) redirect('/login')
@@ -25,7 +25,7 @@ export default async function NewClientPage({
     supabase.from('profiles').select('id, full_name, email, role').in('role', ['admin', 'member']).order('full_name'),
     supabase.from('config_options').select('*').order('sort_order'),
     fromTrial
-      ? supabase.from('trial_accounts').select('name, sales_spoc, country, company_size, modules').eq('id', fromTrial).maybeSingle()
+      ? supabase.from('trial_accounts').select('name, sales_spoc, country, company_size, modules, industry').eq('id', fromTrial).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
   ])
 
@@ -44,6 +44,7 @@ export default async function NewClientPage({
       country: trialRes.data.country ?? '',
       companySize: trialRes.data.company_size ?? '',
       modules: trialRes.data.modules ?? [],
+      industry: trialRes.data.industry ?? '',
     }
   }
 

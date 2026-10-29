@@ -6,6 +6,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-10-28',
+    version: 'v1.15',
+    changes: [
+      "Free trials have a Completed status for when the trial is over and the client is deciding. Marking it asks for the completion date and a sales remark.",
+      "The In trial day count stops at the end date once a trial is Completed, Converted or Lost; an active trial past 7 days shows in amber.",
+      "Free trials and clients can have several countries; the local time covers all of them.",
+      "Free trials have a sector, like clients, and it carries over when a trial is converted.",
+    ],
+  },
+  {
     date: '2026-10-27',
     version: 'v1.14',
     changes: [

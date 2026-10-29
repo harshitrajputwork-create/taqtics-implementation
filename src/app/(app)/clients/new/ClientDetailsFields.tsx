@@ -1,6 +1,6 @@
 'use client'
 
-import { COUNTRIES } from '@/lib/countries'
+import CountryMultiSelect from '@/components/ui/CountryMultiSelect'
 import KickoffDateInput from './KickoffDateInput'
 import { ExternalLink, CalendarDays, Clock3 } from 'lucide-react'
 import { ClientIcon } from '@/components/icons'
@@ -18,6 +18,8 @@ export interface ClientDetails {
   salesSpoc: string
   companySize: string
   modules: string[]
+  /** Sector carried over from a free trial. */
+  industry?: string
 }
 
 export default function ClientDetailsFields({ details, onDetailsChange, onModuleChange, userId, isAdmin, members, configOptions, cofBased = false, locations, contact }: {
@@ -87,7 +89,7 @@ export default function ClientDetailsFields({ details, onDetailsChange, onModule
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label htmlFor="client-industry" className={labelCls}>Industry</label>
-                <Select id="client-industry" name="industry" className={inputCls}>
+                <Select id="client-industry" name="industry" defaultValue={details.industry ?? ''} className={inputCls}>
                   <option value="">Select…</option>
                   {INDUSTRIES.map((ind) => <option key={ind} value={ind}>{ind}</option>)}
                 </Select>
@@ -130,12 +132,9 @@ export default function ClientDetailsFields({ details, onDetailsChange, onModule
                 </Select>
               </div>
               <div>
-                <label htmlFor="client-country" className={labelCls}>Country</label>
-                <Select id="client-country" name="country" value={details.country} onChange={(e) => onDetailsChange({ country: e.target.value })} className={inputCls}>
-                  <option value="">None</option>
-                  {prefill?.country && !COUNTRIES.includes(prefill.country) && <option value={prefill.country}>{prefill.country}</option>}
-                  {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
-                </Select>
+                <span id="client-countries" className={labelCls}>Countries</span>
+                <input type="hidden" name="country" value={details.country} />
+                <CountryMultiSelect value={details.country} onChange={(country) => onDetailsChange({ country })} aria-labelledby="client-countries" className={inputCls} />
                 {localTime && <p className="mt-1.5 flex items-center gap-1.5 text-xs text-gray-500"><Clock3 aria-hidden="true" className="w-3.5 h-3.5" />{localTime}</p>}
               </div>
             </div>
