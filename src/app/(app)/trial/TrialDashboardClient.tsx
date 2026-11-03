@@ -14,7 +14,7 @@ import { Plus, ExternalLink, X, Search, CirclePause, CircleX, Layers, Flag } fro
 import { TrialIcon, CompleteIcon } from '@/components/icons'
 import { addTrialAccountAction } from './actions'
 import { subdomainOf } from '@/lib/utils'
-import { TICKET_SIZES, TICKET_SIZE_COLOR } from '@/lib/ticket-size'
+import { TICKET_SIZES, TICKET_SIZE_COLOR, TRIAL_TICKET_BANDS } from '@/lib/ticket-size'
 import MultiFilter, { unique } from '@/components/MultiFilter'
 import type { TrialAccount, TrialStatus, ConfigOption, Profile } from '@/lib/types'
 
@@ -120,9 +120,9 @@ export default function TrialDashboardClient({ initialTrials, configOptions, isV
               <option value="">Select…</option>
               {INDUSTRIES.map((i) => <option key={i} value={i}>{i}</option>)}
             </Select></label>
-            <label className="tracker-field"><span>Ticket size</span><Select value={companySize} onChange={(e) => setCompanySize(e.target.value)} className={inputCls}>
+            <label className="tracker-field"><span>Ticket size (monthly value)</span><Select value={companySize} onChange={(e) => setCompanySize(e.target.value)} className={inputCls}>
               <option value="">Select…</option>
-              {TICKET_SIZES.map((s) => <option key={s} value={s}>{s}</option>)}
+              {TICKET_SIZES.map((s) => <option key={s} value={s}>{s} · {TRIAL_TICKET_BANDS[s]}</option>)}
             </Select></label>
           </div>
           <p className="text-[11px] text-gray-400 mb-2">Set the start date on the account page when the trial begins.</p>
@@ -213,9 +213,12 @@ export default function TrialDashboardClient({ initialTrials, configOptions, isV
                       <td className="px-4 py-4 text-sm text-gray-600">{t.sales_spoc ?? '—'}</td>
                       <td className="px-4 py-4">
                         {t.company_size ? (
-                          <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${TICKET_SIZE_COLOR[t.company_size] ?? ''}`}>
-                            {t.company_size}
-                          </span>
+                          <>
+                            <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${TICKET_SIZE_COLOR[t.company_size] ?? ''}`}>
+                              {t.company_size}
+                            </span>
+                            {TRIAL_TICKET_BANDS[t.company_size] && <span className="block mt-1 text-[11px] text-gray-500 whitespace-nowrap">{TRIAL_TICKET_BANDS[t.company_size]}</span>}
+                          </>
                         ) : <span className="text-sm text-gray-400">—</span>}
                       </td>
                       <td className="px-4 py-4 text-sm text-gray-600"><span className={overdue ? 'font-semibold text-amber-700' : undefined} title={overdue ? 'Past the usual 7 days: mark it Completed once the trial is over.' : undefined}>{days != null ? `${days}d` : '—'}</span></td>

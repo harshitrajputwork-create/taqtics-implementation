@@ -10,6 +10,9 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: 'v1.16',
     changes: [
       'The sidebar is light again. Choose Dark sidebar at the bottom of the sidebar to switch to the dark navy one; each person picks their own.',
+      'Free trial ticket sizes show the expected monthly value: Small under USD 300, Medium under USD 750, Large under USD 1,500 and Enterprise above USD 1,500.',
+      'A free trial page opens with its next step and a progress bar (Day 4 of 7), with a button for the next action: set the start date, mark it completed or convert it.',
+      'The trial link and First login guide sit under the trial name, and the use case box is shorter so Notes is higher on the page.',
     ],
   },
   {

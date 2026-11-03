@@ -74,6 +74,17 @@ test('trial days stop at the end date once a trial is completed, converted or lo
   assert.equal(trialDays({ status:'Lost', trial_start_date:'2026-10-05', trial_end_date:null }, today), null)
   assert.equal(trialDays({ status:'Active', trial_start_date:null, trial_end_date:null }, today), null)
 })
+test('the trial page names the next step from the status and the planned length',()=>{
+  const { trialNextStep, trialLength } = loadTs('src/lib/trials.ts')
+  const today = new Date('2026-10-28T12:00:00')
+  assert.equal(trialLength({ trial_start_date:'2026-10-20', trial_end_date:null }), 7)
+  assert.equal(trialLength({ trial_start_date:'2026-10-20', trial_end_date:'2026-11-03' }), 14)
+  assert.equal(trialNextStep({ status:'Active', trial_start_date:null, trial_end_date:null }, today).action, 'start')
+  assert.equal(trialNextStep({ status:'Active', trial_start_date:'2026-10-24', trial_end_date:null }, today).action, undefined)
+  assert.equal(trialNextStep({ status:'Active', trial_start_date:'2026-10-20', trial_end_date:null }, today).action, 'complete')
+  assert.equal(trialNextStep({ status:'Active', trial_start_date:'2026-10-20', trial_end_date:'2026-11-03' }, today).action, undefined)
+  assert.equal(trialNextStep({ status:'Completed', trial_start_date:'2026-10-05', trial_end_date:'2026-10-12' }, today).action, 'convert')
+})
 test('several countries are kept in one country value and each is matched for time zones',()=>{
   const { countryList, joinCountries, countryZones } = loadTs('src/lib/countries.ts')
   assert.deepEqual(countryList('India, United Arab Emirates'), ['India','United Arab Emirates'])

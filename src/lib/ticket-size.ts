@@ -32,3 +32,11 @@ export function scopeLocationCount(scope: { items: { label: string; included: bo
   const row = scope?.items.find(item => item.included && /^locations?$/i.test(item.label.trim()))
   return row ? locationCount(row.quantity) : null
 }
+
+/** Free trials size the expected deal by monthly value; clients size by locations (above). */
+export const TRIAL_TICKET_BANDS: Record<string, string> = {
+  Small: '< USD 300/mo',
+  Medium: '< USD 750/mo',
+  Large: '< USD 1,500/mo',
+  Enterprise: '> USD 1,500/mo',
+}
