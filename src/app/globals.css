@@ -33,8 +33,9 @@ svg.lucide { stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; fle
 .workspace-popover button:disabled { opacity:.5; }
 .workspace-popover button,.workspace-popover label { min-height:36px; }
 .tracker-sidebar a,.tracker-sidebar button { min-height:36px; }
-/* Dark navy rail, as in the original tracker; fixed colours so it reads the same on every page. */
-.tracker-sidebar { background:#0f172a; border-right-color:#1e293b; color:#94a3b8; }
+/* Light sidebar by default; each person can switch to the original tracker's dark navy rail. */
+.tracker-sidebar { background:var(--surface); border-right-color:rgb(0 0 0 / .08); }
+.tracker-sidebar.rail-dark { background:#0f172a; border-right-color:#1e293b; color:#94a3b8; }
 .tracker-sidebar nav { padding-top:20px; }
 .tracker-page { max-width:1680px; margin:0; }
 .tracker-page--3xl { max-width:1120px; }
@@ -296,4 +297,5 @@ svg.lucide { stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; fle
 /* Thin overlay-style scrollbar, as on macOS: no arrow buttons, thumb appears on hover. */
 .sleek-scroll { scrollbar-width:thin; scrollbar-color:transparent transparent; transition:scrollbar-color .2s; }
 .sleek-scroll:hover,.sleek-scroll:focus-within { scrollbar-color:rgb(0 0 0 / .22) transparent; }
+.rail-dark .sleek-scroll:hover,.rail-dark .sleek-scroll:focus-within { scrollbar-color:rgb(255 255 255 / .25) transparent; }
 

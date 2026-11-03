@@ -9,14 +9,17 @@ import type { Profile } from '@/lib/types'
 import { cn, getInitials } from '@/lib/utils'
 import { CHANGELOG } from '@/lib/changelog'
 import NotificationBell from './NotificationBell'
-import { CirclePlus, LogOut, ChevronDown, PanelLeftClose, PanelLeftOpen, ChevronRight, Menu, Search, X } from 'lucide-react'
+import { CirclePlus, LogOut, ChevronDown, PanelLeftClose, PanelLeftOpen, ChevronRight, Menu, Moon, Search, Sun, X } from 'lucide-react'
 import { OverviewIcon, ImplementationIcon, UseCasesIcon, ChangelogIcon, SettingsIcon, PlannerIcon, TrialIcon, TourIcon, ClientIcon } from '@/components/icons'
 
 interface SidebarClient { id: string; name: string; status: string }
 interface SidebarProps {
   user: Profile
   clients: SidebarClient[]
+  rail: Rail
 }
+
+export type Rail = 'light' | 'dark'
 
 const STATUS_DOT: Record<string, string> = {
   on_track:  'bg-green-400',
@@ -27,8 +30,12 @@ const STATUS_DOT: Record<string, string> = {
   completed: 'bg-blue-400',
 }
 
-// Fixed colours (not theme ramps) so the rail keeps the original tracker's dark navy look.
-const ITEM = 'text-[#94a3b8] hover:text-white hover:bg-[#1e293b]'
+// Each person picks a light or dark sidebar. The dark one uses fixed colours (not theme ramps) for the
+// original tracker's navy look. The choice is the `rail` cookie, which the layout reads so pages load in it.
+const RAIL = {
+  light: { bar: 'bg-white border-slate-200', line: 'border-slate-200', item: 'text-slate-600 hover:text-slate-900 hover:bg-slate-100', pill: 'text-slate-500 hover:text-slate-900', strong: 'text-slate-900', muted: 'text-slate-500', hover: 'hover:bg-slate-50', track: 'bg-slate-50', current: 'bg-blue-50', news: 'hover:text-amber-600', error: 'text-red-700' },
+  dark: { bar: 'bg-[#0f172a] border-[#1e293b]', line: 'border-[#1e293b]', item: 'text-[#94a3b8] hover:text-white hover:bg-[#1e293b]', pill: 'text-[#94a3b8] hover:text-white', strong: 'text-white', muted: 'text-[#94a3b8]', hover: 'hover:bg-[#1e293b]', track: 'bg-[#1e293b]', current: 'bg-[#334155]', news: 'hover:text-[#fcd34d]', error: 'text-[#fca5a5]' },
+}
 const MODE_COLOR = { impl: '#2563eb', trial: '#9333ea' }
 
 const recentCount = CHANGELOG.filter((e) => {
@@ -36,7 +43,7 @@ const recentCount = CHANGELOG.filter((e) => {
   return (Date.now() - d.getTime()) < 7 * 24 * 60 * 60 * 1000
 }).length
 
-export default function Sidebar({ user, clients }: SidebarProps) {
+export default function Sidebar({ user, clients, rail: initialRail }: SidebarProps) {
   const pathname = usePathname()
   const router   = useRouter()
   const supabase = createClient()
@@ -48,6 +55,8 @@ export default function Sidebar({ user, clients }: SidebarProps) {
   const [tourExpanded, setTourExpanded] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState('')
+  const [rail, setRail] = useState(initialRail)
+  const R = RAIL[rail]
   const sidebar = useRef<HTMLDivElement>(null)
   const menuButton = useRef<HTMLButtonElement>(null)
 
@@ -121,8 +130,15 @@ export default function Sidebar({ user, clients }: SidebarProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname])
 
-  const accentBg = isTrial ? 'bg-[#9333ea]' : 'bg-[#2563eb]'
-  const activeItem = accentBg + ' text-white'
+  const accentBg = rail === 'dark' ? (isTrial ? 'bg-[#9333ea]' : 'bg-[#2563eb]') : (isTrial ? 'bg-purple-600' : 'bg-blue-600')
+  const activeItem = rail === 'dark' ? accentBg + ' text-white' : (isTrial ? 'bg-purple-50 text-purple-700' : 'bg-blue-50 text-blue-700')
+  const ITEM = R.item
+
+  function toggleRail() {
+    const next: Rail = rail === 'dark' ? 'light' : 'dark'
+    setRail(next)
+    document.cookie = `rail=${next}; path=/; max-age=31536000; samesite=lax`
+  }
 
   // The installed app's window frame takes the mode colour: blue for Implementation, purple for Free trials.
   useEffect(() => {
@@ -188,21 +204,21 @@ export default function Sidebar({ user, clients }: SidebarProps) {
   return (
     <>
       {/* Mobile top bar — replaces the docked sidebar below md; zero effect at md and up */}
-      <div className="no-print md:hidden fixed top-0 left-0 right-0 z-30 h-14 bg-[#0f172a] border-b border-[#1e293b] flex items-center gap-3 px-4">
+      <div className={cn('no-print md:hidden fixed top-0 left-0 right-0 z-30 h-14 border-b flex items-center gap-3 px-4', R.bar)}>
         <button
           ref={menuButton}
           aria-label="Open navigation"
           aria-expanded={mobileOpen}
           onClick={() => setMobileOpen(true)}
-          className="text-[#cbd5e1] hover:text-white p-1.5 -ml-1.5 rounded-lg hover:bg-[#1e293b] transition-colors"
+          className={cn('p-1.5 -ml-1.5 rounded-lg transition-colors', R.item)}
         >
           <Menu className="w-5 h-5" />
         </button>
         <div className={cn('w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0', accentBg)}>
           {isTrial ? <TrialIcon className="w-3.5 h-3.5 text-white" /> : <ImplementationIcon className="w-3.5 h-3.5 text-white" />}
         </div>
-        <p className="text-white font-semibold text-sm">{isTrial ? 'Free trials' : 'Implementation'}</p>
-        <button type="button" aria-label="Search workspace" onClick={() => window.dispatchEvent(new Event('workspace:search'))} className="ml-auto p-2 text-[#cbd5e1]"><Search className="w-5 h-5" /></button>
+        <p className={cn('font-semibold text-sm', R.strong)}>{isTrial ? 'Free trials' : 'Implementation'}</p>
+        <button type="button" aria-label="Search workspace" onClick={() => window.dispatchEvent(new Event('workspace:search'))} className={cn('ml-auto p-2', R.muted)}><Search className="w-5 h-5" /></button>
       </div>
 
       {/* Backdrop — mobile only, tap to close */}
@@ -221,6 +237,7 @@ export default function Sidebar({ user, clients }: SidebarProps) {
         className={cn(
           'fixed inset-y-0 left-0 z-50 md:static md:z-auto',
           'tracker-sidebar flex-shrink-0 flex flex-col h-full border-r transition-all duration-200 overflow-hidden',
+          rail === 'dark' && 'rail-dark',
           expanded ? 'w-64' : 'w-[52px]',
           mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0',
         )}
@@ -228,22 +245,22 @@ export default function Sidebar({ user, clients }: SidebarProps) {
         onMouseLeave={() => setHovered(false)}
       >
       {/* Brand */}
-      <div className={cn('py-5 border-b border-[#1e293b] flex-shrink-0', expanded ? 'px-5' : 'px-[10px]')}>
+      <div className={cn('py-5 border-b flex-shrink-0', R.line, expanded ? 'px-5' : 'px-[10px]')}>
         <div className="flex items-center gap-3">
           <div className={cn('w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0', accentBg)}>
             {isTrial ? <TrialIcon className="w-4 h-4 text-white" /> : <ImplementationIcon className="w-4 h-4 text-white" />}
           </div>
           {expanded && (
             <div className="min-w-0 overflow-hidden flex-1">
-              <p className="text-white font-semibold text-sm leading-tight whitespace-nowrap">{isTrial ? 'Free trials' : 'Implementation'}</p>
-              <p className="text-[#94a3b8] text-[11px] tracking-wide">Taqtics</p>
+              <p className={cn('font-semibold text-sm leading-tight whitespace-nowrap', R.strong)}>{isTrial ? 'Free trials' : 'Implementation'}</p>
+              <p className={cn('text-[11px] tracking-wide', R.muted)}>Taqtics</p>
             </div>
           )}
           {mobileOpen && (
             <button
               aria-label="Close navigation"
               onClick={() => { setMobileOpen(false); menuButton.current?.focus() }}
-              className="md:hidden text-[#94a3b8] hover:text-white p-1 rounded-lg hover:bg-[#1e293b] transition-colors flex-shrink-0"
+              className={cn('md:hidden p-1 rounded-lg transition-colors flex-shrink-0', R.item)}
             >
               <X className="w-4 h-4" />
             </button>
@@ -252,13 +269,13 @@ export default function Sidebar({ user, clients }: SidebarProps) {
 
         {/* Implementation / Trial toggle */}
         {expanded ? (
-          <div data-tour="mode-toggle" role="group" aria-label="Workspace" className="grid grid-cols-2 gap-1 bg-[#1e293b] rounded-lg p-0.5 mt-3">
+          <div data-tour="mode-toggle" role="group" aria-label="Workspace" className={cn('grid grid-cols-2 gap-1 rounded-lg p-0.5 mt-3', R.track)}>
             <Link
               href="/trial"
               aria-current={isTrial ? 'true' : undefined}
               className={cn(
                 'flex min-w-0 items-center justify-center text-center text-xs font-medium leading-4 whitespace-nowrap px-1.5 py-2 rounded-md transition-colors',
-                isTrial ? 'bg-[#9333ea] text-white' : 'text-[#94a3b8] hover:text-white',
+                isTrial ? accentBg + ' text-white' : R.pill,
               )}
             >
               Trial
@@ -268,7 +285,7 @@ export default function Sidebar({ user, clients }: SidebarProps) {
               aria-current={!isTrial ? 'true' : undefined}
               className={cn(
                 'flex min-w-0 items-center justify-center text-center text-xs font-medium leading-4 whitespace-nowrap px-1.5 py-2 rounded-md transition-colors',
-                !isTrial ? 'bg-[#2563eb] text-white' : 'text-[#94a3b8] hover:text-white',
+                !isTrial ? accentBg + ' text-white' : R.pill,
               )}
             >
               Implementation
@@ -310,11 +327,11 @@ export default function Sidebar({ user, clients }: SidebarProps) {
                 <button
                   aria-expanded={clientsOpen}
                   onClick={() => setClientsOpen((v) => !v)}
-                  className="flex items-center gap-1.5 px-1 py-1 text-xs font-semibold text-[#64748b] uppercase tracking-wider hover:text-[#cbd5e1] transition-colors w-full mb-1"
+                  className={cn('flex items-center gap-1.5 px-1 py-1 text-xs font-semibold uppercase tracking-wider transition-colors w-full mb-1', R.pill)}
                 >
                   {clientsOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
                   <ClientIcon className="w-3.5 h-3.5" aria-hidden="true" /> Clients
-                  <span className="ml-auto text-[#64748b] font-normal normal-case tracking-normal">
+                  <span className={cn('ml-auto font-normal normal-case tracking-normal', R.muted)}>
                     {clients.length}
                   </span>
                 </button>
@@ -331,7 +348,7 @@ export default function Sidebar({ user, clients }: SidebarProps) {
                             isActive ? activeItem : ITEM,
                           )}
                         >
-                          <span className={cn('w-1.5 h-1.5 rounded-full flex-shrink-0', STATUS_DOT[c.status] ?? 'bg-[#64748b]')} />
+                          <span className={cn('w-1.5 h-1.5 rounded-full flex-shrink-0', STATUS_DOT[c.status] ?? 'bg-slate-500')} />
                           <span className="truncate">{c.name}</span>
                         </Link>
                       )
@@ -348,15 +365,15 @@ export default function Sidebar({ user, clients }: SidebarProps) {
                     href={`/clients/${c.id}`}
                     title={c.name}
                     className={cn(
-                      'w-8 h-8 rounded-lg flex items-center justify-center transition-colors hover:bg-[#1e293b]',
-                      pathname.startsWith(`/clients/${c.id}`) ? 'bg-[#334155]' : '',
+                      'w-8 h-8 rounded-lg flex items-center justify-center transition-colors', R.hover,
+                      pathname.startsWith(`/clients/${c.id}`) ? R.current : '',
                     )}
                   >
-                    <span className={cn('w-2 h-2 rounded-full', STATUS_DOT[c.status] ?? 'bg-[#64748b]')} />
+                    <span className={cn('w-2 h-2 rounded-full', STATUS_DOT[c.status] ?? 'bg-slate-500')} />
                   </Link>
                 ))}
                 {clients.length > 5 && (
-                  <span className="text-[10px] text-[#64748b]">+{clients.length - 5}</span>
+                  <span className={cn('text-[10px]', R.muted)}>+{clients.length - 5}</span>
                 )}
               </div>
             )}
@@ -366,9 +383,9 @@ export default function Sidebar({ user, clients }: SidebarProps) {
 
       {/* Tools — Planner, Notifications and (admin) Use cases and Settings sit together at the bottom,
           so the client list above keeps the space. */}
-      <div className={cn('border-t border-[#1e293b] py-1.5 flex-shrink-0 space-y-0.5', expanded ? 'px-3' : 'px-2')}>
+      <div className={cn('border-t py-1.5 flex-shrink-0 space-y-0.5', R.line, expanded ? 'px-3' : 'px-2')}>
         <NavLink href="/planner" label="Planner" icon={PlannerIcon} />
-        <NotificationBell expanded={expanded} />
+        <NotificationBell expanded={expanded} itemClass={R.item} />
         {isAdmin && <div data-tour="admin-links" className="space-y-0.5">{adminLinks.map(({ href, label, icon: Icon }) => {
           const isActive = pathname.startsWith(href)
           return (
@@ -392,12 +409,12 @@ export default function Sidebar({ user, clients }: SidebarProps) {
       </div>
 
       {/* Pin toggle */}
-      <div className={cn('border-t border-[#1e293b] pt-1 pb-1 flex-shrink-0', expanded ? 'px-3' : 'px-2')}>
+      <div className={cn('border-t pt-1 pb-1 flex-shrink-0', R.line, expanded ? 'px-3' : 'px-2')}>
         <button
           onClick={togglePin}
           title={pinned ? 'Collapse sidebar' : 'Keep sidebar open'}
           className={cn(
-            'flex items-center gap-2 rounded-lg text-[#64748b] hover:text-[#e2e8f0] hover:bg-[#1e293b] transition-colors py-1.5',
+            'flex items-center gap-2 rounded-lg transition-colors py-1.5', R.item,
             expanded ? 'px-3 w-full' : 'px-2 justify-center w-full',
           )}
         >
@@ -411,8 +428,8 @@ export default function Sidebar({ user, clients }: SidebarProps) {
       </div>
 
       {/* User + sign out */}
-      <div className={cn('border-t border-[#1e293b] py-2 flex-shrink-0', expanded ? 'px-3' : 'px-2')}>
-        {signOutError && <p role="alert" className="text-xs text-[#fca5a5] p-2">{signOutError}</p>}
+      <div className={cn('border-t py-2 flex-shrink-0', R.line, expanded ? 'px-3' : 'px-2')}>
+        {signOutError && <p role="alert" className={cn('text-xs p-2', R.error)}>{signOutError}</p>}
         {expanded ? (
           <>
             <div className="flex items-center gap-3 px-3 py-2 mb-1">
@@ -420,15 +437,15 @@ export default function Sidebar({ user, clients }: SidebarProps) {
                 {getInitials(user.full_name ?? user.email)}
               </div>
               <div className="min-w-0 overflow-hidden flex-1">
-                <p className="text-white text-sm font-medium truncate">
+                <p className={cn('text-sm font-medium truncate', R.strong)}>
                   {user.full_name ?? user.email.split('@')[0]}
                 </p>
-                <p className="text-[#64748b] text-xs capitalize">{user.role}</p>
+                <p className={cn('text-xs capitalize', R.muted)}>{user.role}</p>
               </div>
               <Link
                 href="/changelog"
                 title="What's new"
-                className="relative p-1.5 text-[#64748b] hover:text-[#fcd34d] hover:bg-[#1e293b] rounded-lg transition-colors flex-shrink-0"
+                className={cn('relative p-1.5 rounded-lg transition-colors flex-shrink-0', R.muted, R.news, R.hover)}
               >
                 <ChangelogIcon className="w-3.5 h-3.5" />
                 {recentCount > 0 && (
@@ -436,6 +453,14 @@ export default function Sidebar({ user, clients }: SidebarProps) {
                 )}
               </Link>
             </div>
+            <button
+              onClick={toggleRail}
+              aria-pressed={rail === 'dark'}
+              className={cn('flex items-center gap-3 text-sm w-full px-3 py-2 rounded-lg transition-colors', ITEM)}
+            >
+              {rail === 'dark' ? <Moon className="w-4 h-4 flex-shrink-0" /> : <Sun className="w-4 h-4 flex-shrink-0" />}
+              Dark sidebar
+            </button>
             <button
               onClick={() => window.dispatchEvent(new Event('onboarding:start'))}
               className={cn('flex items-center gap-3 text-sm w-full px-3 py-2 rounded-lg transition-colors', ITEM)}
@@ -463,13 +488,22 @@ export default function Sidebar({ user, clients }: SidebarProps) {
             <Link
               href="/changelog"
               title="What's new"
-              className="relative flex items-center justify-center py-1 w-full rounded-lg text-[#64748b] hover:text-[#fcd34d] hover:bg-[#1e293b] transition-colors"
+              className={cn('relative flex items-center justify-center py-1 w-full rounded-lg transition-colors', R.muted, R.news, R.hover)}
             >
               <ChangelogIcon className="w-3.5 h-3.5" />
               {recentCount > 0 && (
                 <span className="absolute top-0.5 right-2.5 w-1.5 h-1.5 bg-amber-400 rounded-full" />
               )}
             </Link>
+            <button
+              onClick={toggleRail}
+              aria-pressed={rail === 'dark'}
+              aria-label="Dark sidebar"
+              title="Dark sidebar"
+              className={cn('flex items-center justify-center py-1.5 w-full rounded-lg transition-colors', ITEM)}
+            >
+              {rail === 'dark' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+            </button>
             <button
               onClick={signOut}
               disabled={signingOut}

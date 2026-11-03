@@ -15,11 +15,13 @@ import type { AppNotification, UpcomingReminder } from '@/lib/types'
 
 interface Props {
   expanded: boolean
+  /** Text and hover colours for the sidebar's light or dark theme. */
+  itemClass: string
 }
 
 const POLL_MS = 60_000
 
-export default function NotificationBell({ expanded }: Props) {
+export default function NotificationBell({ expanded, itemClass }: Props) {
   const [notifications, setNotifications] = useState<AppNotification[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
   const [upcoming, setUpcoming] = useState<UpcomingReminder[]>([])
@@ -96,7 +98,7 @@ export default function NotificationBell({ expanded }: Props) {
         onClick={toggleOpen}
         title="Notifications" aria-label="Notifications" aria-expanded={open}
         data-tour="notif-bell"
-        className={`relative flex items-center gap-3 rounded-lg text-[#94a3b8] hover:text-white hover:bg-[#1e293b] transition-colors ${
+        className={`relative flex items-center gap-3 rounded-lg transition-colors ${itemClass} ${
           expanded ? 'px-3 py-2 w-full' : 'px-2 py-2 justify-center w-full'
         }`}
       >

@@ -6,6 +6,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-11-03',
+    version: 'v1.16',
+    changes: [
+      'The sidebar is light again. Choose Dark sidebar at the bottom of the sidebar to switch to the dark navy one; each person picks their own.',
+    ],
+  },
+  {
     date: '2026-10-28',
     version: 'v1.15',
     changes: [
