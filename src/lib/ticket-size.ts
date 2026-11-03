@@ -35,8 +35,8 @@ export function scopeLocationCount(scope: { items: { label: string; included: bo
 
 /** Free trials size the expected deal by monthly value; clients size by locations (above). */
 export const TRIAL_TICKET_BANDS: Record<string, string> = {
-  Small: '< USD 300/mo',
-  Medium: '< USD 750/mo',
-  Large: '< USD 1,500/mo',
-  Enterprise: '> USD 1,500/mo',
+  Small: 'Under USD 300/month',
+  Medium: 'USD 300–750/month',
+  Large: 'USD 750–1,500/month',
+  Enterprise: 'Over USD 1,500/month',
 }
