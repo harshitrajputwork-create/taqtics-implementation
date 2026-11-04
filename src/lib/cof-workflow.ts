@@ -76,8 +76,9 @@ export function getImplementationEnd(receipt: string | null, days: number | null
 
 export type InputState = 'received' | 'late' | 'missing' | 'support'
 
-/** Inputs received or still missing after the period ends move to Professional Support. */
-export function dependencyState(dependency: Pick<ClientDependency, 'received_on'>, cutoff: string | null, today = new Date().toISOString().slice(0, 10)): InputState {
+/** Inputs received or still missing after the period ends move to Professional Support, when the COF has that rule. */
+export function dependencyState(dependency: Pick<ClientDependency, 'received_on'>, cutoff: string | null, today = new Date().toISOString().slice(0, 10), professionalSupport = true): InputState {
+  if (!professionalSupport) return dependency.received_on ? 'received' : 'missing'
   if (dependency.received_on) return cutoff && dependency.received_on > cutoff ? 'late' : 'received'
   return cutoff && today > cutoff ? 'support' : 'missing'
 }

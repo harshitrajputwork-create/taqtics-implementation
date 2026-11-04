@@ -62,6 +62,7 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
   const conditions = delivery?.conditions ?? scope.conditions
   const today = localDateInput()
   const end = getImplementationEnd(delivery?.fee_received_on ?? null, scope.implementationDays)
+  const professionalSupport = scope.conditions.lateSubmissionPolicy !== 'not_in_cof'
   const editable = canEdit
   const reportReady = Boolean(editable && !report && delivery?.fee_received_on && end && (today >= end || openTasks === 0))
   const received = dependencies.filter((item) => Boolean(item.received_on)).length
@@ -125,10 +126,10 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
 
     {show('setup') && <section id="client-inputs" className="scroll-mt-24 rounded-xl border border-gray-200 bg-white p-5" aria-labelledby="inputs-title">
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 id="inputs-title" className="flex items-center gap-2 text-sm font-semibold text-gray-900"><ClipboardList className="h-4 w-4 text-gray-500" />Client inputs</h3><span className="text-xs text-gray-500">{received} of {dependencies.length} received</span></div>
-      <p className="mt-2 text-sm text-gray-600">Enter the date each input arrives. Anything missing at the end of the period is done later under monthly Professional Support hours.</p>
+      <p className="mt-2 text-sm text-gray-600">Enter the date each input arrives.{professionalSupport && ' Anything missing at the end of the period is done later under monthly Professional Support hours.'}</p>
       <ul className="mt-4 divide-y divide-gray-100">
         {dependencies.map((item) => {
-          const state = inputStates[dependencyState(item, end, today)]
+          const state = inputStates[dependencyState(item, end, today, professionalSupport)]
           return <li key={`${item.id}:${item.received_on}`} className="py-3 first:pt-0 last:pb-0">
             <form onSubmit={(event) => submit(event, saveInput, `${item.label} saved.`)} className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_160px_minmax(0,1fr)_auto] lg:items-end">
               <input type="hidden" name="input_key" value={item.dependency_key} />

@@ -3,7 +3,8 @@ export interface CofConditions {
   feeBeforeKickoff: boolean
   startOnFeeReceipt: boolean
   dependencies: { id: string; label: string }[]
-  lateSubmissionPolicy: 'professional_support_no_extension' | 'review_required'
+  /** 'not_in_cof': the COF (November 2026 template) has no late-inputs rule, so nothing moves to Professional Support. */
+  lateSubmissionPolicy: 'professional_support_no_extension' | 'not_in_cof' | 'review_required'
   exclusions: string[]
   goLiveReportRequired: boolean
   clauses: {

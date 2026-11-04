@@ -62,10 +62,10 @@ export default function CofScopeEditor({ scope, onChange, warnings, importWarnin
           {[
             ['Starts on fee receipt', conditions.feeBeforeKickoff && conditions.startOnFeeReceipt, conditions.clauses.fee],
             ['Client inputs', conditions.dependencies.length > 0, conditions.clauses.dependencies],
-            ['Late inputs', conditions.lateSubmissionPolicy === 'professional_support_no_extension', conditions.clauses.lateSubmissions],
+            ['Late inputs', conditions.lateSubmissionPolicy !== 'review_required', conditions.lateSubmissionPolicy === 'not_in_cof' ? 'Not in this COF. Missing inputs are followed up during onboarding; nothing moves to Professional Support.' : conditions.clauses.lateSubmissions],
             ['Not included', conditions.exclusions.length > 0, conditions.clauses.exclusions],
-            ['Go-Live Report', conditions.goLiveReportRequired, conditions.clauses.goLiveReport],
-            ['Changes to scope', Boolean(conditions.clauses.changeControl), conditions.clauses.changeControl],
+            [conditions.lateSubmissionPolicy === 'not_in_cof' ? 'Configuration validation (Go-Live Report)' : 'Go-Live Report', conditions.goLiveReportRequired, conditions.clauses.goLiveReport],
+            [conditions.lateSubmissionPolicy === 'not_in_cof' ? 'Configuration activities' : 'Changes to scope', Boolean(conditions.clauses.changeControl), conditions.clauses.changeControl],
           ].map(([title, recognized, clause]) => <div key={String(title)} className="rounded-lg border border-gray-200 p-3">
             <p className="flex items-center gap-2 text-sm font-medium text-gray-800">{recognized ? <CheckCircle2 className="w-4 h-4 shrink-0 text-green-600" /> : <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />}{title}</p>
             <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-gray-600">{clause || 'Clause not found. Check the signed COF before continuing.'}</p>

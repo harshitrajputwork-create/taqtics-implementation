@@ -56,7 +56,7 @@ export function buildScopePlan(scope: CofScope): CofPlanStep[] {
   const noSetup = included.filter(needsNoSetup)
 
   add('Kickoff and fee receipt', [`Review COF ${scope.reference || '(reference to confirm)'} with the team.`, 'Record the onboarding fee receipt. Day 1 is the receipt date.', scope.contacts.clientSpoc ? `Client SPOC: ${scope.contacts.clientSpoc}.` : '', scope.contacts.projectManager ? `Taqtics project manager: ${scope.contacts.projectManager}.` : '', noSetup.length ? `Included with no setup: ${noSetup.map(named).join(', ')}.` : ''].filter(Boolean).join('\n'), 1, 1, ['kickoff', ...noSetup.map(item => `item:${item.id}`)])
-  add('Collect client inputs', [inputs.length ? `Ask the client for: ${inputs.join('; ')}.` : 'Ask the client for the inputs listed in the COF.', `Anything not supplied by Day ${total} is completed later under monthly Professional Support hours.`].join('\n'), 1, day(.15), ['client-inputs'])
+  add('Collect client inputs', [inputs.length ? `Ask the client for: ${inputs.join('; ')}.` : 'Ask the client for the inputs listed in the COF.', scope.conditions.lateSubmissionPolicy === 'not_in_cof' ? 'Follow up on anything still missing during the onboarding period.' : `Anything not supplied by Day ${total} is completed later under monthly Professional Support hours.`].join('\n'), 1, day(.15), ['client-inputs'])
 
   const setup = included.filter(isSetupItem)
   if (setup.length) add('Set up locations and users', setup.map(named).join('\n'), day(.1), day(.3), setup.map(item => `item:${item.id}`))
@@ -71,7 +71,7 @@ export function buildScopePlan(scope: CofScope): CofPlanStep[] {
   add('Train users', 'Train the users nominated by the client on the configured scope.', day(.7), day(.85), ['training'])
   add('Validate configuration against the COF', ['Check every in-scope row against what was configured. Note any gaps for the Go-Live Report.', 'Extra items or quantities need a Change Request (CRF) or Professional Services.'].join('\n'), day(.8), day(.9), ['validation'])
   add('Go-live', 'Confirm the go-live date and check the first completed activities.', day(.88), day(.95), ['rollout'])
-  add('Prepare the Go-Live Report', 'Record what was configured against each in-scope row and any work moved to Professional Support.', total, total, ['go-live-report'])
+  add('Prepare the Go-Live Report', scope.conditions.lateSubmissionPolicy === 'not_in_cof' ? 'Record what was configured against each in-scope row for the client to review and validate.' : 'Record what was configured against each in-scope row and any work moved to Professional Support.', total, total, ['go-live-report'])
   add('Hand over', 'Hand the account to the account manager once the Go-Live Report is saved.', total, total, ['handover'])
   return steps
 }

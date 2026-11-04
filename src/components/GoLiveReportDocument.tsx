@@ -13,6 +13,7 @@ export default function GoLiveReportDocument({ savedReport, backHref, simulation
   const scope = report.scope
   const clientName = scope.client.name
   const recordedOn = savedReport.created_at.slice(0, 10)
+  const professionalSupport = savedReport.report.conditions.lateSubmissionPolicy !== 'not_in_cof'
   const agreement = report.source.agreement
 
   return <div className="report-page min-h-screen bg-white">
@@ -43,8 +44,8 @@ export default function GoLiveReportDocument({ savedReport, backHref, simulation
 
       <section className="mb-8"><h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-gray-900"><ClipboardList className="h-5 w-5 text-gray-500" />Client inputs</h2><div className="overflow-x-auto rounded-xl border border-gray-200"><table className="w-full text-left text-sm">
         <thead className="border-b border-gray-200 bg-gray-50 text-xs text-gray-600"><tr><th className="px-4 py-3 font-semibold">Input</th><th className="px-4 py-3 font-semibold">Status</th><th className="px-4 py-3 font-semibold">Received</th><th className="px-4 py-3 font-semibold">Note</th></tr></thead>
-        <tbody className="divide-y divide-gray-100">{report.dependencies.map((item) => <tr key={item.dependency_key}><th className="px-4 py-3 align-top font-medium text-gray-800">{item.label}</th><td className="px-4 py-3 align-top text-gray-600">{inputLabels[dependencyState(item, report.period_end, recordedOn)]}</td><td className="px-4 py-3 align-top text-gray-600">{item.received_on ? formatDate(item.received_on) : '—'}</td><td className="whitespace-pre-wrap px-4 py-3 align-top text-gray-600">{item.notes || '—'}</td></tr>)}</tbody>
-      </table></div><p className="mt-3 text-sm leading-relaxed text-gray-600">Inputs missing at the end of the period, or received after it, are completed under monthly Professional Support hours.</p></section>
+        <tbody className="divide-y divide-gray-100">{report.dependencies.map((item) => <tr key={item.dependency_key}><th className="px-4 py-3 align-top font-medium text-gray-800">{item.label}</th><td className="px-4 py-3 align-top text-gray-600">{inputLabels[dependencyState(item, report.period_end, recordedOn, professionalSupport)]}</td><td className="px-4 py-3 align-top text-gray-600">{item.received_on ? formatDate(item.received_on) : '—'}</td><td className="whitespace-pre-wrap px-4 py-3 align-top text-gray-600">{item.notes || '—'}</td></tr>)}</tbody>
+      </table></div>{professionalSupport && <p className="mt-3 text-sm leading-relaxed text-gray-600">Inputs missing at the end of the period, or received after it, are completed under monthly Professional Support hours.</p>}</section>
 
       <section className="mb-8"><h2 className="mb-3 text-lg font-semibold text-gray-900">Outstanding work and follow-up</h2><p className="whitespace-pre-wrap text-sm leading-relaxed text-gray-700">{report.outstanding}</p></section>
 

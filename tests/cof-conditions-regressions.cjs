@@ -139,4 +139,26 @@ test('30, 45, 60 and 90 day plans start on fee receipt, list the client inputs a
     assert.equal(plan.at(-1).ideated_day_range, `D${days}`)
   }
 })
+test('the November 2026 template reads Sections 4-7, six inputs and no late-inputs rule; older COFs are unchanged', () => {
+  const sections = [...fs.readFileSync(path.join(root, 'src/lib/cof-conditions.ts'), 'utf8').matchAll(/\['(changeControl|exclusions|dependencies|goLiveReport)', '([^']+)', '([^']+)'\]/g)]
+  // PDF lines wrap mid-sentence; the reader joins them.
+  const wrap = text => text.replace(/(.{90}\S*) /g, '$1\n')
+  const v2 = ['Start\tWorks begin on the day the onboarding fee is received', ...sections.flatMap((s, i) => [`${i + 4}. ${s[2]}`, wrap(s[3])]), 'No signature by the Client is required for acceptance of this Scope Sheet.'].join('\n')
+  const conditions = parseCofConditions(v2)
+  assert.equal(conditions.lateSubmissionPolicy, 'not_in_cof')
+  assert.equal(conditions.dependencies.length, 6)
+  assert.equal(conditions.exclusions.length, 10)
+  assert.equal(conditions.goLiveReportRequired, true)
+  assert.deepEqual(cofConditionWarnings(conditions), [])
+  assert.doesNotThrow(() => validateCofConditions(conditions))
+  // An edited clause is not the template: it needs review.
+  const edited = v2.replace(/on-site\s+visits\s+or\s+travel/, 'on-site visits')
+  assert.notEqual(edited, v2)
+  assert.notEqual(parseCofConditions(edited).lateSubmissionPolicy, 'not_in_cof')
+  assert.equal(parseCofConditions(excerpt).lateSubmissionPolicy, 'professional_support_no_extension')
+  const { dependencyState } = loadTs('src/lib/cof-workflow.ts')
+  assert.equal(dependencyState({ received_on: null }, '2026-10-01', '2026-11-01'), 'support')
+  assert.equal(dependencyState({ received_on: null }, '2026-10-01', '2026-11-01', false), 'missing')
+  assert.equal(dependencyState({ received_on: '2026-10-20' }, '2026-10-01', '2026-11-01', false), 'received')
+})
 console.log(`\n${passed} COF condition checks passed.`)
