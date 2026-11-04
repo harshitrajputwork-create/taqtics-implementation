@@ -65,6 +65,8 @@ test('rows with no setup get no task of their own; kickoff covers them',()=>{
   assert.ok(!plan.some(step=>/Noticeboard|SOC2|Data Storage/.test(step.step_name)))
   assert.ok(plan.some(step=>step.step_name==='Configure Tasks & Checklists (Up to 2)'))
   assert.equal(planScopeProblem(plan,data),null)
+  const { needsNoSetup } = loadTs('src/lib/cof-plan.ts')
+  assert.ok(needsNoSetup({ label:'Enterprise Security & Data Protection' }))
 })
 test('trial days stop at the end date once a trial is completed, converted or lost',()=>{
   const { trialDays } = loadTs('src/lib/trials.ts')

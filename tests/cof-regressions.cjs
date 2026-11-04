@@ -118,6 +118,11 @@ async function main() {
     assert.deepEqual(result.scope.items.map(row => row.quantity), parsed.scope.items.map(row => row.quantity))
     assert(result.warnings.some(w => /phased roll-out/.test(w)))
   })
+  await test('a blank Customer Platform URL (underscores to fill in) stays empty', () => {
+    const lines = fixture.map(r => r.join('	'))
+    assert.equal(parser.parseScopeLines([...lines, 'Customer Platform URL	https://_______________.taqtics.co/']).scope.client.accountUrl, '')
+    assert.equal(parser.parseScopeLines([...lines, 'Customer Platform URL	https://fnfarena.taqtics.co/']).scope.client.accountUrl, 'https://fnfarena.taqtics.co/')
+  })
   await test('e-signature page footers and the audit certificate are not read as COF text', () => {
     const footer = 'Sign Swiftly · Record SS-8A5C-8947-2FD1 · Page 8 of 9'
     const lines = fixture.map(r => r.join('\t')).map(l => l.replace('6\tIssue Tracking\tYes', `6\tIssue Tracking ${footer}\tYes`))

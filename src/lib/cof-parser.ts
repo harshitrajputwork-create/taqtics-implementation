@@ -273,7 +273,8 @@ export function parseScopeLines(rawLines: string[]): { scope: CofScope; annexure
   const clientArea = section(lines, /^Part A\b/i, /^Part B\b/i)
   const address = rowValue(clientArea, 'Registered Address')
   const country = ['India', 'United Arab Emirates', 'Saudi Arabia', 'United States', 'United Kingdom', 'Singapore', 'Malaysia', 'Indonesia', 'Philippines', 'Thailand', 'Vietnam', 'Australia', 'Canada', 'South Africa', 'Qatar', 'Kuwait', 'Bahrain', 'Oman'].find(c => new RegExp(`\\b${c}\\b`, 'i').test(address)) || ''
-  const url = rowValue(lines, 'Customer Platform URL')
+  // A COF sent before the workspace exists shows a blank to fill in (https://____.taqtics.co/); keep it empty.
+  const url = rowValue(lines, 'Customer Platform URL').replace(/^.*_{3,}.*$/, '')
   const scope = validateScope({ version: 2,
     reference: rowValue(scopeLines, 'COF Reference') || rowValue(scopeLines, 'Document Reference'),
     client: { name: rowValue(scopeLines, 'Client') || rowValue(clientArea, 'Registered Company Name'), country, accountUrl: url && /^[\w.-]+\.\w+(?:\/.*)?$/.test(url) ? `https://${url}` : /^https?:\/\//i.test(url) ? url : '', salesSpoc: rowValue(lines, 'Sales Executive') },
