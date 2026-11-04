@@ -139,14 +139,14 @@ test('30, 45, 60 and 90 day plans start on fee receipt, list the client inputs a
     assert.equal(plan.at(-1).ideated_day_range, `D${days}`)
   }
 })
-test('the November 2026 template reads Sections 4-7, six inputs and no late-inputs rule; older COFs are unchanged', () => {
+test('the November 2026 template reads Sections 4-7, five inputs (no Device access) and no late-inputs rule; older COFs are unchanged', () => {
   const sections = [...fs.readFileSync(path.join(root, 'src/lib/cof-conditions.ts'), 'utf8').matchAll(/\['(changeControl|exclusions|dependencies|goLiveReport)', '([^']+)', '([^']+)'\]/g)]
   // PDF lines wrap mid-sentence; the reader joins them.
   const wrap = text => text.replace(/(.{90}\S*) /g, '$1\n')
   const v2 = ['Start\tWorks begin on the day the onboarding fee is received', ...sections.flatMap((s, i) => [`${i + 4}. ${s[2]}`, wrap(s[3])]), 'No signature by the Client is required for acceptance of this Scope Sheet.'].join('\n')
   const conditions = parseCofConditions(v2)
   assert.equal(conditions.lateSubmissionPolicy, 'not_in_cof')
-  assert.equal(conditions.dependencies.length, 6)
+  assert.deepEqual(conditions.dependencies.map(row => row.id), ['configuration-data', 'client-spoc', 'source-material', 'user-details', 'trainer-nominations'])
   assert.equal(conditions.exclusions.length, 10)
   assert.equal(conditions.goLiveReportRequired, true)
   assert.deepEqual(cofConditionWarnings(conditions), [])

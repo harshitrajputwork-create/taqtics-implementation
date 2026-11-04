@@ -66,7 +66,7 @@ async function main(){
       assert.equal(Number(await scalar('SELECT count(*) FROM public.client_dependencies WHERE client_id=$1',[client])),5)
       assert.equal(Number(await scalar('SELECT count(*) FROM public.plan_steps WHERE client_id=$1',[client])),first.scoped_steps.length)
     })
-    await test('a COF on the November 2026 template creates a client with six inputs; an edited one is refused',async()=>{
+    await test('a COF on the November 2026 template creates a client with five inputs; an edited one is refused',async()=>{
       const {parseCofConditions}=loadTs('src/lib/cof-conditions.ts')
       const sections=[...fs.readFileSync(path.join(root,'src/lib/cof-conditions.ts'),'utf8').matchAll(/\['(changeControl|exclusions|dependencies|goLiveReport)', '([^']+)', '([^']+)'\]/g)]
       const v2Excerpt=['Start\tWorks begin on the day the onboarding fee is received',...sections.flatMap((s,i)=>[`${i+4}. ${s[2]}`,s[3]]),'No signature by the Client is required for acceptance of this Scope Sheet.'].join('\n')
@@ -74,7 +74,7 @@ async function main(){
       const good=v2(v2Excerpt)
       assert.equal(good.cof_scope.scope.conditions.lateSubmissionPolicy,'not_in_cof')
       const id=await create(good)
-      assert.equal(Number(await scalar('SELECT count(*) FROM public.client_dependencies WHERE client_id=$1',[id])),6)
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.client_dependencies WHERE client_id=$1',[id])),5)
       // The app reads an edited clause as the older template (review required); the database refuses it either way.
       const edited=v2(v2Excerpt)
       edited.cof_scope.source.excerpt=v2Excerpt.replace('(a) on-site visits or travel;','(a) on-site visits;')

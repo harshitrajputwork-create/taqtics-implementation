@@ -13,7 +13,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       'Free trial ticket sizes show the expected monthly value: Small is under USD 300, Medium USD 300–750, Large USD 750–1,500 and Enterprise over USD 1,500.',
       'A free trial page opens with its next step and a progress bar (Day 4 of 7), with a button for the next action: set the start date, mark it completed or convert it.',
       'The trial link and First login guide sit under the trial name, and the use case box is shorter so Notes is higher on the page.',
-      'Clients can be created from the new COF template (November 2026). Its six client inputs, out-of-scope items and Configuration Validation are read from the COF; the Go-Live Report is the record of that validation.',
+      'Clients can be created from the new COF template (November 2026). Its five client inputs (Device access is not tracked), out-of-scope items and Configuration Validation are read from the COF; the Go-Live Report is the record of that validation.',
       'The new COF has no late-inputs rule, so for these clients missing inputs are not moved to Professional Support. Older COFs keep their terms.',
     ],
   },

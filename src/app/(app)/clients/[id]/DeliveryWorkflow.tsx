@@ -133,7 +133,7 @@ export default function DeliveryWorkflow({ clientId, scope, delivery, dependenci
           return <li key={`${item.id}:${item.received_on}`} className="py-3 first:pt-0 last:pb-0">
             <form onSubmit={(event) => submit(event, saveInput, `${item.label} saved.`)} className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_160px_minmax(0,1fr)_auto] lg:items-end">
               <input type="hidden" name="input_key" value={item.dependency_key} />
-              <div><p className="text-sm font-medium text-gray-800">{item.label}</p><span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-xs ${state.className}`}>{state.text}</span></div>
+              <div><p className="text-sm font-medium text-gray-800">{item.label}</p>{item.dependency_key === 'configuration-data' && <p className="text-xs text-gray-500">The requirements sheet Taqtics sends the client to fill in</p>}<span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-xs ${state.className}`}>{state.text}</span></div>
               <fieldset disabled={!editable || isPending} className="contents">
                 <label className="block"><span className={label}>Received on</span><DateInput name="received_on" max={today} defaultValue={item.received_on ?? ''} className={input} /></label>
                 <label className="block"><span className={label}>Notes</span><input name="notes" maxLength={4000} defaultValue={item.notes ?? ''} placeholder="What was shared or is missing" className={input} /></label>

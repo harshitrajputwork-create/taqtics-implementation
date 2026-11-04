@@ -28,9 +28,10 @@ const TEMPLATE = {
 
 // The November 2026 scope sheet replaced "How Onboarding Works" with Sections 4-7. It has no late-inputs
 // rule; the Go-Live Report remains the record of Section 7 (Configuration Validation).
+// Device access (clause f) is not tracked as an input for these clients.
 const DEPENDENCIES_V2 = [
   { id: 'configuration-data', label: 'Configuration and data requirements' },
-  ...DEPENDENCIES,
+  ...DEPENDENCIES.filter(item => item.id !== 'device-access'),
 ] as const
 
 const EXCLUSIONS_V2 = [
