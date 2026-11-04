@@ -223,8 +223,21 @@ function section(lines: string[], from: RegExp, to: RegExp): string[] {
   return lines.slice(start + 1, end < 0 ? undefined : end)
 }
 
+// E-signature services (Sign Swiftly) stamp every page with a footer and append an audit certificate;
+// neither is part of the COF, and a footer can land inside a scope row.
+const SIGNATURE_FOOTER = /Sign Swiftly *[·•|] *Record +[\w-]+ *[·•|] *Page +\d+ +of +\d+/gi
+export function withoutSignatureStamps(lines: string[]): string[] {
+  const certificate = lines.findIndex((line, i) => /^CERTIFICATE OF COMPLETION$/i.test(line.trim()) && /electronic signature audit record/i.test(lines[i + 1] ?? ''))
+  return (certificate < 0 ? lines : lines.slice(0, certificate)).flatMap(line => {
+    if (!/Sign Swiftly/i.test(line)) return [line]
+    const cleaned = line.replace(SIGNATURE_FOOTER, '').replace(/ +(?=\t)|(?<=\t) +/g, '').trim()
+    return cleaned ? [cleaned] : []
+  })
+}
+
 /** Reads the scope sheet by content, regardless of its annexure number. */
-export function parseScopeLines(lines: string[]): { scope: CofScope; annexure: string; excerpt: string; warnings: string[] } {
+export function parseScopeLines(rawLines: string[]): { scope: CofScope; annexure: string; excerpt: string; warnings: string[] } {
+  const lines = withoutSignatureStamps(rawLines)
   const start = lines.findIndex(l => /^(?:platform\s+)?configuration(?:\s*(?:&|and))?\s*(?:onboarding\s+)?scope(?:\s+sheet)?\s*$/i.test(l))
   if (start < 0) throw new Error('The configuration scope sheet was not found. Upload the complete COF with its scope annexure, not only the subscription pages.')
   const next = lines.findIndex((l, i) => i > start && /^ANNEXURE\s+[IVX\d]+\s*$/i.test(l))
