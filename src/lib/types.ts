@@ -45,11 +45,19 @@ export interface Client {
   billing_type: string | null
   /** Which Taqtics operations group the account is in; picks the password the store-count job signs in with. */
   operations_group?: string | null
+  /** A red flag raised for the morning scrum, with the blocker in a short comment. Anyone in the workspace can set or clear it. */
+  flagged?: boolean
+  flag_note?: string | null
+  flagged_at?: string | null
+  flagged_by?: string | null
+  flagger?: { full_name: string | null; email: string } | null
   owner?: Profile | null
   plan_steps?: PlanStep[]
 }
 
 export type TrialStatus = 'Active' | 'Completed' | 'Stalled' | 'Converted' | 'Lost'
+
+export type TrialSentiment = 'happy' | 'neutral' | 'unhappy'
 
 export interface DemoCredential {
   id: string
@@ -72,6 +80,16 @@ export interface TrialAccount {
   use_case_notes: string | null
   /** The sales team's remark, mainly once the trial is Completed and the client is deciding. */
   sales_remark?: string | null
+  /** Why the trial was lost, written when it is marked Lost. */
+  lost_reason?: string | null
+  /** How the client felt about the trial, picked when it is marked Completed. */
+  client_sentiment?: TrialSentiment | null
+  /** A red flag raised for the morning scrum, with the blocker in a short comment. Anyone in the workspace can set or clear it. */
+  flagged?: boolean
+  flag_note?: string | null
+  flagged_at?: string | null
+  flagged_by?: string | null
+  flagger?: { full_name: string | null; email: string } | null
   demo_credential_columns: string[] | null
   status: TrialStatus
   trial_start_date: string | null

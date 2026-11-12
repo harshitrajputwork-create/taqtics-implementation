@@ -3,6 +3,7 @@
 import { useId, useRef, useState } from 'react'
 import type { Profile } from '@/lib/types'
 import { getInitials } from '@/lib/utils'
+import FormatToolbar, { formatTextarea, handleFormatKey } from './FormatToolbar'
 
 interface Props {
   value: string
@@ -78,6 +79,7 @@ export default function MentionTextarea({
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (handleFormatKey(e, ref, value, onChange)) return
     if (query === null || matches.length === 0) return
     if (e.key === 'ArrowDown') { e.preventDefault(); setActiveIdx((i) => (i + 1) % matches.length) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActiveIdx((i) => (i - 1 + matches.length) % matches.length) }
@@ -87,6 +89,7 @@ export default function MentionTextarea({
 
   return (
     <div className="relative">
+      <FormatToolbar onFormat={format => formatTextarea(ref, value, onChange, format)} />
       <textarea
         aria-label="Note content"
         aria-autocomplete="list"

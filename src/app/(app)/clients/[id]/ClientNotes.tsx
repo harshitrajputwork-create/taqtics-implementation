@@ -6,20 +6,12 @@ import { useState } from 'react'
 import { LockKeyhole, CalendarClock, Trash2, FilePlus2, X, Loader2 } from 'lucide-react'
 import { NotesIcon, TeamIcon, CompleteIcon } from '@/components/icons'
 import MentionTextarea from '@/components/MentionTextarea'
+import RichText from '@/components/RichText'
 import { addClientNoteAction, deleteClientNoteAction, toggleNoteDeadlineDoneAction } from './actions'
 import { formatDate } from '@/lib/utils'
 import type { ClientNoteEntry, Profile } from '@/lib/types'
 
 type Mode = 'team' | 'personal'
-
-function highlightMentions(text: string) {
-  const parts = text.split(/(@[A-Za-z][\w' -]*)/g)
-  return parts.map((part, i) =>
-    part.startsWith('@')
-      ? <span key={i} className="text-blue-600 font-medium">{part}</span>
-      : <span key={i}>{part}</span>,
-  )
-}
 
 function NoteRow({ note, clientId, currentUserId }: { note: ClientNoteEntry; clientId: string; currentUserId: string | null }) {
   const { isPending, error, start } = useClientMutation()
@@ -56,7 +48,7 @@ function NoteRow({ note, clientId, currentUserId }: { note: ClientNoteEntry; cli
           </button>
         )}
       </div>
-      <p className="text-sm text-gray-700 mt-1 whitespace-pre-wrap leading-relaxed">{highlightMentions(note.content)}</p>
+      <RichText text={note.content} className="text-sm text-gray-700 mt-1 leading-relaxed" />
       {note.deadline && (
         <button
           onClick={isOwn ? toggleDone : undefined}
@@ -164,7 +156,7 @@ export default function ClientNotes({
       {/* Composer */}
       {canPost && (
         <fieldset disabled={isPending} className="p-3 border-t border-gray-100 space-y-2 min-w-0">
-          <label className="block text-xs font-medium text-gray-600">{mode === 'team' ? 'Team note' : 'Personal note'}
+          <div className="block text-xs font-medium text-gray-600">{mode === 'team' ? 'Team note' : 'Personal note'}
           <MentionTextarea
             value={content}
             onChange={setContent}
@@ -176,7 +168,7 @@ export default function ClientNotes({
             className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-blue-500 resize-none placeholder-gray-400 bg-white"
           />
 
-          </label>
+          </div>
           {showDeadline ? (
             <div className="flex items-center gap-2">
               <DateInput

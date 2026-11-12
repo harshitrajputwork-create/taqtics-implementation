@@ -4,13 +4,15 @@ import { countryList } from '@/lib/countries'
 import Select from '@/components/ui/Select'
 import CountryMultiSelect from '@/components/ui/CountryMultiSelect'
 import { INDUSTRIES } from '@/lib/industries'
-import { TRIAL_STATUSES, trialDays } from '@/lib/trials'
+import { TRIAL_STATUSES, trialDays, isRunning, sentimentOf } from '@/lib/trials'
 import { actionErrorMessage } from '@/lib/action-error'
 
-import { useState, useTransition, useMemo } from 'react'
+import { Fragment, useState, useTransition, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { Plus, ExternalLink, X, Search, CirclePause, CircleX, Layers, Flag } from 'lucide-react'
+import { Plus, ExternalLink, X, Search, CirclePause, CircleX, Layers, Flag, BadgeCheck, Play } from 'lucide-react'
+import AccountFlag, { FlagComment } from '@/components/AccountFlag'
+import NotePreview, { type NoteSummary } from '@/components/NotePreview'
 import { TrialIcon, CompleteIcon } from '@/components/icons'
 import { addTrialAccountAction } from './actions'
 import { subdomainOf } from '@/lib/utils'
@@ -19,7 +21,7 @@ import MultiFilter, { unique } from '@/components/MultiFilter'
 import type { TrialAccount, TrialStatus, ConfigOption, Profile } from '@/lib/types'
 
 const STATUSES = TRIAL_STATUSES
-const STATUS_ICON = { Active: TrialIcon, Completed: Flag, Stalled: CirclePause, Converted: CompleteIcon, Lost: CircleX }
+const STATUS_ICON = { Active: TrialIcon, Completed: BadgeCheck, Stalled: CirclePause, Converted: CompleteIcon, Lost: CircleX }
 const STATUS_COLOR: Record<TrialStatus, string> = {
   Active:    'bg-purple-100 text-purple-700 border-purple-200',
   Completed: 'bg-blue-100 text-blue-700 border-blue-200',
@@ -32,15 +34,19 @@ const inputCls = 'text-sm border border-gray-200 rounded-lg px-2.5 py-1.5 focus:
 
 interface Props {
   initialTrials: TrialAccount[]
+  /** The newest team note on each trial, by trial id. */
+  latestNotes?: Record<string, NoteSummary>
   configOptions: ConfigOption[]
   members: Profile[]
   isVisitor: boolean
 }
 
-export default function TrialDashboardClient({ initialTrials, configOptions, isVisitor }: Props) {
+export default function TrialDashboardClient({ initialTrials, latestNotes = {}, configOptions, isVisitor }: Props) {
   const router = useRouter()
   const trials = initialTrials
-  const [statusFilter, setStatusFilter] = useState<TrialStatus | 'All'>('Active')
+  // Running is the Active trials whose Day 1 is set, so the client is using the account now.
+  const [statusFilter, setStatusFilter] = useState<TrialStatus | 'All' | 'Running'>('Active')
+  const [flaggedOnly, setFlaggedOnly] = useState(false)
   const [search, setSearch] = useState('')
   const [isPending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
@@ -66,19 +72,30 @@ export default function TrialDashboardClient({ initialTrials, configOptions, isV
   const filtered = useMemo(
     () => trials.filter((t) => {
       if (![t.name, t.country, t.industry, t.sales_spoc, t.owner?.full_name, ...(t.modules ?? [])].join(' ').toLowerCase().includes(search.trim().toLowerCase())) return false
-      if (statusFilter !== 'All' && t.status !== statusFilter) return false
+      if (statusFilter === 'Running' ? !isRunning(t) : statusFilter !== 'All' && t.status !== statusFilter) return false
+      if (flaggedOnly && !t.flagged) return false
       if (countryF.length && !countryList(t.country).some(c => countryF.includes(c))) return false
       if (spocF.length && !spocF.includes(t.sales_spoc ?? '')) return false
       if (sizeF.length && !sizeF.includes(t.company_size ?? '')) return false
       return true
     }),
-    [trials, statusFilter, countryF, spocF, sizeF, search],
+    [trials, statusFilter, flaggedOnly, countryF, spocF, sizeF, search],
   )
 
   const counts = STATUSES.reduce<Record<string, number>>((acc, s) => {
     acc[s] = trials.filter((t) => t.status === s).length
     return acc
   }, {})
+  const runningCount = trials.filter(isRunning).length
+  const flaggedCount = trials.filter(t => t.flagged).length
+  const showFeedback = statusFilter === 'Completed'
+
+  /** The note behind the pencil: the sales remark on a Completed trial, the lost remark on a Lost one, otherwise the newest team note. */
+  function noteFor(t: TrialAccount): { heading: string; note: NoteSummary | null } {
+    if (t.status === 'Completed' && t.sales_remark) return { heading: 'Sales remark', note: { text: t.sales_remark } }
+    if (t.status === 'Lost' && t.lost_reason) return { heading: 'Lost remark', note: { text: t.lost_reason } }
+    return { heading: 'Latest note', note: latestNotes[t.id] ?? null }
+  }
 
   function addTrial() {
     if (!name.trim() || isPending) return
@@ -150,15 +167,34 @@ export default function TrialDashboardClient({ initialTrials, configOptions, isV
           <Layers aria-hidden="true" className="w-3.5 h-3.5" />All ({trials.length})
         </button>
         {STATUSES.map((s) => { const StatusIcon = STATUS_ICON[s]; return (
+          <Fragment key={s}>
           <button
-            key={s}
             onClick={() => setStatusFilter(s)}
             aria-pressed={statusFilter === s}
             className={`inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full border transition-colors ${statusFilter === s ? STATUS_COLOR[s] + ' ring-1 ring-offset-1 ring-purple-400' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300'}`}
           >
             <StatusIcon aria-hidden="true" className="w-3.5 h-3.5" />{s} ({counts[s] ?? 0})
           </button>
+          {s === 'Active' && (
+            <button
+              onClick={() => setStatusFilter('Running')}
+              aria-pressed={statusFilter === 'Running'}
+              title="Active trials whose Day 1 is set"
+              className={`inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full border transition-colors ${statusFilter === 'Running' ? 'bg-emerald-100 text-emerald-700 border-emerald-200 ring-1 ring-offset-1 ring-purple-400' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300'}`}
+            >
+              <Play aria-hidden="true" className="w-3.5 h-3.5" />Running ({runningCount})
+            </button>
+          )}
+          </Fragment>
         )})}
+        <button
+          onClick={() => setFlaggedOnly(!flaggedOnly)}
+          aria-pressed={flaggedOnly}
+          title="Accounts flagged with a blocker for the scrum"
+          className={`inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full border transition-colors ${flaggedOnly ? 'bg-red-50 text-red-700 border-red-200 ring-1 ring-offset-1 ring-red-300' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300'}`}
+        >
+          <Flag aria-hidden="true" className="w-3.5 h-3.5 text-red-600" fill={flaggedOnly ? 'currentColor' : 'none'} />Flagged ({flaggedCount})
+        </button>
         <span className="w-px h-5 bg-gray-200 mx-1" />
         {countryOpts.length > 0 && <MultiFilter label="Country" options={countryOpts} selected={countryF} onChange={setCountryF} accentColor="purple" />}
         {spocOpts.length > 0 && <MultiFilter label="Sales SPOC" options={spocOpts} selected={spocF} onChange={setSpocF} accentColor="purple" />}
@@ -188,6 +224,8 @@ export default function TrialDashboardClient({ initialTrials, configOptions, isV
                   <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Ticket size</th>
                   <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">In trial</th>
                   <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Status</th>
+                  {showFeedback && <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Feedback</th>}
+                  <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Notes</th>
                   <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Subdomain</th>
                 </tr>
               </thead>
@@ -199,15 +237,22 @@ export default function TrialDashboardClient({ initialTrials, configOptions, isV
                   const owner = t.owner as Profile | null
                   const sub = subdomainOf(t.trial_url)
                   const StatusIcon = STATUS_ICON[t.status]
+                  const sentiment = sentimentOf(t.client_sentiment)
+                  const note = noteFor(t)
                   return (
                     <tr
                       key={t.id}
-                      onClick={() => router.push(`/trial/${t.id}`)}
+                      // Links, buttons and pop-ups inside the row keep their own action.
+                      onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button,[role=dialog],[role=tooltip]')) router.push(`/trial/${t.id}`) }}
                       className="hover:bg-purple-50/40 transition-colors cursor-pointer group"
                     >
                       <td className="px-6 py-4">
-                        <Link href={`/trial/${t.id}`} className="font-semibold text-gray-900 group-hover:text-purple-700 transition-colors">{t.name}</Link>
+                        <div className="flex items-center gap-1">
+                          <Link href={`/trial/${t.id}`} className="font-semibold text-gray-900 group-hover:text-purple-700 transition-colors">{t.name}</Link>
+                          <AccountFlag kind="trial" id={t.id} name={t.name} state={t} canEdit={!isVisitor} />
+                        </div>
                         <p className="text-xs text-gray-400">{[t.industry, owner?.full_name ?? owner?.email].filter(Boolean).join(' · ')}</p>
+                        <FlagComment state={t} className="mt-0.5" />
                       </td>
                       <td className="px-4 py-4 text-sm text-gray-600">{t.country ?? '—'}</td>
                       <td className="px-4 py-4 text-sm text-gray-600">{t.sales_spoc ?? '—'}</td>
@@ -224,7 +269,14 @@ export default function TrialDashboardClient({ initialTrials, configOptions, isV
                       <td className="px-4 py-4 text-sm text-gray-600"><span className={overdue ? 'font-semibold text-amber-700' : undefined} title={overdue ? 'Past the usual 7 days: mark it Completed once the trial is over.' : undefined}>{days != null ? `${days}d` : '—'}</span></td>
                       <td className="px-4 py-4">
                         <span className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2 py-0.5 rounded-full border ${STATUS_COLOR[t.status]}`}><StatusIcon aria-hidden="true" className="w-3.5 h-3.5" />{t.status}</span>
+                        {isRunning(t) && <span className="block mt-1 text-[11px] font-medium text-emerald-700">Running</span>}
                       </td>
+                      {showFeedback && (
+                        <td className="px-4 py-4">
+                          {sentiment ? <span className="inline-flex items-center gap-1.5 text-sm text-gray-700" title={`Client was ${sentiment.label.toLowerCase()} with the trial`}><span className="text-lg leading-none" aria-hidden="true">{sentiment.face}</span>{sentiment.label}</span> : <span className="text-sm text-gray-400">—</span>}
+                        </td>
+                      )}
+                      <td className="px-4 py-4"><NotePreview href={`/trial/${t.id}#notes`} heading={note.heading} note={note.note} mentionClassName="text-purple-700" /></td>
                       <td className="px-4 py-4">
                         {t.trial_url && sub ? (
                           <a

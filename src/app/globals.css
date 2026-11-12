@@ -78,6 +78,8 @@ svg.lucide { stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; fle
 .portfolio-tabs button > span { border-radius:5px; background:var(--chip); color:var(--text-muted); padding:1px 6px; font-size:10px; }
 .portfolio-tabs .attention-tab { margin-left:auto; }
 .portfolio-tabs .attention-tab[aria-pressed=true] { color:var(--warn-text); border-color:var(--warn-border); }
+.portfolio-tabs .attention-tab + .flag-tab { margin-left:0; }
+.portfolio-tabs .flag-tab[aria-pressed=true] { color:rgb(var(--t-red-700)); border-color:rgb(var(--b-red-500)); }
 .portfolio-toolbar { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:18px 24px 10px; }
 .portfolio-search { display:flex; align-items:center; gap:8px; flex:1; max-width:380px; border:1px solid var(--workspace-border); border-radius:7px; padding:0 10px; background:var(--surface); }
 .portfolio-search input { background:transparent; border:0; outline:none; min-width:0; width:100%; font-size:12px; }

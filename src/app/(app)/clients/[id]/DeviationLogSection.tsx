@@ -7,6 +7,7 @@ import type { DeviationLogEntry, DeviationCause, Profile } from '@/lib/types'
 import { formatDateTime, cn } from '@/lib/utils'
 import { addDeviationEntryAction } from './actions'
 import MentionTextarea from '@/components/MentionTextarea'
+import RichText from '@/components/RichText'
 import { FilePlus2, Plus, Save, Loader2 } from 'lucide-react'
 import { DeviationIcon } from '@/components/icons'
 
@@ -15,15 +16,6 @@ const CAUSE_OPTIONS: { value: DeviationCause; label: string; color: string }[] =
   { value: 'internal',      label: 'Internal',      color: 'bg-red-100 text-red-700'    },
   { value: 'other',         label: 'Other',          color: 'bg-gray-100 text-gray-600'  },
 ]
-
-function highlightMentions(text: string) {
-  const parts = text.split(/(@[A-Za-z][\w' -]*)/g)
-  return parts.map((part, i) =>
-    part.startsWith('@')
-      ? <span key={i} className="text-blue-600 font-medium">{part}</span>
-      : <span key={i}>{part}</span>,
-  )
-}
 
 function CauseTag({ cause }: { cause: DeviationCause | null }) {
   const cfg = CAUSE_OPTIONS.find((c) => c.value === cause)
@@ -264,7 +256,7 @@ export default function DeviationLogSection({
                     <span className="text-xs text-blue-500 font-medium">· client-visible</span>
                   )}
                 </div>
-                <p className="whitespace-pre-wrap break-words text-sm text-gray-700 leading-relaxed">{highlightMentions(entry.note)}</p>
+                <RichText text={entry.note} className="text-sm text-gray-700 leading-relaxed" />
               </div>
             ))}
           </div>

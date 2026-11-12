@@ -1,3 +1,4 @@
+import { plainText } from './rich-text'
 // Server-side helper for creating @mention notifications. Imported only from
 // 'use server' action files — never called directly from client components.
 
@@ -31,7 +32,7 @@ export async function notifyMentions(
     trial_account_id: opts.trialAccountId ?? null,
     client_name: opts.clientName,
     context: opts.context,
-    preview: opts.preview.slice(0, 160),
+    preview: plainText(opts.preview).slice(0, 160),
     link_path: opts.linkPath,
   }))
 

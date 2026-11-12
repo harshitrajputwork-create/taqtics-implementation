@@ -19,7 +19,7 @@ export default async function TrialDetailPage({ params }: { params: Promise<{ id
   if (!user) redirect('/login')
 
   const [{ data: trial, error: trialError }, { data: login, error: loginError }, { data: notesRows, error: notesError }, { data: opts, error: optionsError }, { data: members, error: membersError }, { data: me, error: profileError }] = await Promise.all([
-    supabase.from('trial_accounts').select('*, owner:profiles!owner_id(id, full_name, email, role)').eq('id', id).maybeSingle(),
+    supabase.from('trial_accounts').select('*, owner:profiles!owner_id(id, full_name, email, role), flagger:profiles!flagged_by(full_name, email)').eq('id', id).maybeSingle(),
     // Visitors get no row: demo passwords are readable only by members and admins.
     supabase.from('trial_credentials').select('credentials').eq('trial_account_id', id).maybeSingle(),
     supabase.from('client_notes').select('*').eq('trial_account_id', id).order('created_at', { ascending: false }),

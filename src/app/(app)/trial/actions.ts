@@ -5,8 +5,8 @@ import { requiredText, dateOnly, httpUrl, demoCredentials } from '@/lib/validati
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { notifyMentions } from '@/lib/notify'
-import type { TrialStatus, DemoCredential } from '@/lib/types'
-import { TRIAL_STATUSES } from '@/lib/trials'
+import type { TrialStatus, TrialSentiment, DemoCredential } from '@/lib/types'
+import { TRIAL_SENTIMENTS, TRIAL_STATUSES } from '@/lib/trials'
 
 export async function addTrialAccountAction(fields: {
   name: string
@@ -53,6 +53,8 @@ export async function updateTrialAccountAction(
     companySize?: string | null
     industry?: string | null
     salesRemark?: string | null
+    lostReason?: string | null
+    clientSentiment?: TrialSentiment | null
     modules?: string[]
     useCaseNotes?: string | null
     demoCredentials?: DemoCredential[]
@@ -75,6 +77,11 @@ export async function updateTrialAccountAction(
   if (fields.companySize !== undefined) payload.company_size = fields.companySize?.trim() || null
   if (fields.industry !== undefined) payload.industry = fields.industry ? requiredText(fields.industry, 'Sector', 120) : null
   if (fields.salesRemark !== undefined) payload.sales_remark = fields.salesRemark?.trim() ? requiredText(fields.salesRemark, 'Sales remark', 2000) : null
+  if (fields.lostReason !== undefined) payload.lost_reason = fields.lostReason?.trim() ? requiredText(fields.lostReason, 'Lost remark', 2000) : null
+  if (fields.clientSentiment !== undefined) {
+    if (fields.clientSentiment !== null && !TRIAL_SENTIMENTS.some(item => item.value === fields.clientSentiment)) throw new Error('Choose how the client felt about the trial.')
+    payload.client_sentiment = fields.clientSentiment
+  }
   if (fields.modules !== undefined) payload.modules = fields.modules
   if (fields.useCaseNotes !== undefined) payload.use_case_notes = fields.useCaseNotes?.trim() || null
   const credentials = fields.demoCredentials === undefined ? undefined : demoCredentials(fields.demoCredentials)

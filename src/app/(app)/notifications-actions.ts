@@ -3,6 +3,7 @@
 import { getSessionUser } from '@/lib/supabase/server'
 import { requireMutation, requireSaved } from '@/lib/mutations'
 import { todayIso } from '@/lib/utils'
+import { plainText } from '@/lib/rich-text'
 import { format } from 'date-fns'
 import type { AppNotification, UpcomingReminder } from '@/lib/types'
 
@@ -57,7 +58,7 @@ export async function getNotificationsDataAction(): Promise<{
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const fromNotes: UpcomingReminder[] = (noteDeadlines ?? []).map((n: any) => ({
     id: `note-${n.id}`,
-    label: n.content,
+    label: plainText(n.content),
     clientName: n.clients?.name ?? n.trial_accounts?.name ?? null,
     deadline: n.deadline,
     linkPath: n.trial_account_id ? `/trial/${n.trial_account_id}#note-${n.id}` : `/clients/${n.client_id}#note-${n.id}`,

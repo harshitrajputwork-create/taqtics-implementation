@@ -23,6 +23,7 @@ import type { ClientScopeRecord } from '@/lib/cof-types'
 import ScrollToHashHighlight from '@/components/ScrollToHashHighlight'
 import RefreshButton from '@/components/RefreshButton'
 import FirstLoginGuideButton from '@/components/FirstLoginGuideButton'
+import AccountFlag from '@/components/AccountFlag'
 import { formatDate, effectiveStatus, getInitials, todayIso } from '@/lib/utils'
 import { ArrowLeft, MapPin, Boxes, ExternalLink, UserRound, CalendarDays, Clock3, Store } from 'lucide-react'
 import { countryClock } from '@/lib/timezones'
@@ -77,7 +78,7 @@ export default async function ClientDetailPage({
     supabase.from('profiles').select('*').eq('id', user.id).single(),
     supabase
       .from('clients')
-      .select('*, owner:profiles!owner_id(id, full_name, email, role)')
+      .select('*, owner:profiles!owner_id(id, full_name, email, role), flagger:profiles!flagged_by(full_name, email)')
       .eq('id', id)
       .maybeSingle(),
   ])
@@ -222,8 +223,10 @@ export default async function ClientDetailPage({
                 signedScope={!!clientScope}
                 scopeLocations={signedScope ? scopeLocationCount(signedScope.scope) : null}
               />
+              <AccountFlag kind="client" id={id} name={typedClient.name} state={typedClient} canEdit={profile?.role === 'admin' || profile?.role === 'member'} size="md" />
               {isAdmin && <DeleteClientButton clientId={id} clientName={typedClient.name} taskCount={typedSteps.length} hasSignedFile={signedCofStored} />}
             </div>
+            {typedClient.flagged && typedClient.flag_note && <p className="text-sm font-medium text-red-600 whitespace-pre-wrap break-words">{typedClient.flag_note}</p>}
             {/* Status chips and details on one row */}
             <div className="flex items-center gap-x-3 gap-y-2 flex-wrap">
               <div className="flex items-center gap-2 flex-wrap">

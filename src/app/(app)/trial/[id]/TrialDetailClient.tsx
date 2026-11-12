@@ -3,7 +3,7 @@
 import Select from '@/components/ui/Select'
 import CountryMultiSelect from '@/components/ui/CountryMultiSelect'
 import { INDUSTRIES } from '@/lib/industries'
-import { TRIAL_STATUSES, trialDays, trialLength, trialNextStep } from '@/lib/trials'
+import { TRIAL_STATUSES, TRIAL_SENTIMENTS, sentimentOf, trialDays, trialLength, trialNextStep } from '@/lib/trials'
 import DateInput from '@/components/ui/DateInput'
 import { actionErrorMessage } from '@/lib/action-error'
 
@@ -11,33 +11,27 @@ import { useState, useTransition, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
-  ExternalLink, CalendarClock, Trash2, Send, ArrowRight, SquarePen, Save, X, Download, Plus, KeyRound, CirclePause, CircleX, Columns3, CircleDot, Flag, MessageSquareText,
+  ExternalLink, CalendarClock, Trash2, Send, ArrowRight, SquarePen, Save, X, Download, Plus, KeyRound, CirclePause, CircleX, Columns3, CircleDot, BadgeCheck, MessageSquareText, UserRound,
 } from 'lucide-react'
 import { TrialIcon, CompleteIcon, NotesIcon, UseCasesIcon, ImplementationIcon } from '@/components/icons'
 import MentionTextarea from '@/components/MentionTextarea'
+import RichText from '@/components/RichText'
+import { RichTextarea } from '@/components/FormatToolbar'
+import AccountFlag, { FlagComment } from '@/components/AccountFlag'
 import { updateTrialAccountAction, addTrialNoteAction, deleteTrialNoteAction, toggleTrialNoteDeadlineDoneAction, deleteTrialAccountAction } from '../actions'
 import { formatDate, subdomainOf, downloadCsv, defaultDemoPassword, todayIso } from '@/lib/utils'
 import FirstLoginGuideButton from '@/components/FirstLoginGuideButton'
 import { TICKET_SIZES, TICKET_SIZE_COLOR, TRIAL_TICKET_BANDS } from '@/lib/ticket-size'
-import type { TrialAccount, TrialStatus, ClientNoteEntry, ConfigOption, Profile, DemoCredential } from '@/lib/types'
+import type { TrialAccount, TrialStatus, TrialSentiment, ClientNoteEntry, ConfigOption, Profile, DemoCredential } from '@/lib/types'
 
 const STATUSES = TRIAL_STATUSES
-const STATUS_ICON = { Active: TrialIcon, Completed: Flag, Stalled: CirclePause, Converted: CompleteIcon, Lost: CircleX }
+const STATUS_ICON = { Active: TrialIcon, Completed: BadgeCheck, Stalled: CirclePause, Converted: CompleteIcon, Lost: CircleX }
 const STATUS_COLOR: Record<TrialStatus, string> = {
   Active:    'bg-purple-100 text-purple-700 border-purple-200',
   Completed: 'bg-blue-100 text-blue-700 border-blue-200',
   Stalled:   'bg-amber-100 text-amber-700 border-amber-200',
   Converted: 'bg-green-100 text-green-700 border-green-200',
   Lost:      'bg-gray-100 text-gray-500 border-gray-200',
-}
-
-function highlightMentions(text: string) {
-  const parts = text.split(/(@[A-Za-z][\w' -]*)/g)
-  return parts.map((part, i) =>
-    part.startsWith('@')
-      ? <span key={i} className="text-purple-700 font-medium">{part}</span>
-      : <span key={i}>{part}</span>,
-  )
 }
 
 const inputCls = 'text-sm border border-gray-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-purple-500 bg-white'
@@ -70,7 +64,7 @@ function NoteRow({ note, currentUserId, onDelete, onToggleDeadline }: {
           </button>
         )}
       </div>
-      <p className="text-sm text-gray-700 mt-1 whitespace-pre-wrap leading-relaxed">{highlightMentions(note.content)}</p>
+      <RichText text={note.content} className="text-sm text-gray-700 mt-1 leading-relaxed" mentionClassName="text-purple-700" />
       {note.spoke_with && (
         <p className="text-[11px] text-gray-400 mt-1">Spoke with: <span className="text-gray-600 font-medium">{note.spoke_with}</span></p>
       )}
@@ -90,6 +84,31 @@ function NoteRow({ note, currentUserId, onDelete, onToggleDeadline }: {
           {note.deadline_done ? 'Done' : overdue ? 'Overdue' : 'Due'} {formatDate(note.deadline)}
         </button>
       )}
+    </div>
+  )
+}
+
+/** Happy / neutral / unhappy faces for how the client felt about a completed trial. */
+function SentimentPicker({ value, onChange, labelledBy, disabled }: { value: TrialSentiment | null; onChange: (value: TrialSentiment) => void; labelledBy: string; disabled?: boolean }) {
+  return (
+    <div role="radiogroup" aria-labelledby={labelledBy} className="flex flex-wrap gap-2">
+      {TRIAL_SENTIMENTS.map((item) => {
+        const active = value === item.value
+        const tone = item.value === 'happy' ? 'border-green-300 bg-green-50 text-green-800' : item.value === 'neutral' ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-red-300 bg-red-50 text-red-800'
+        return (
+          <button
+            key={item.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            disabled={disabled}
+            onClick={() => onChange(item.value)}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${active ? tone : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'}`}
+          >
+            <span className="text-lg leading-none" aria-hidden="true">{item.face}</span>{item.label}
+          </button>
+        )
+      })}
     </div>
   )
 }
@@ -129,6 +148,14 @@ export default function TrialDetailClient({
   const [completedOn, setCompletedOn] = useState(trial.trial_end_date ?? todayIso())
   const [editingRemark, setEditingRemark] = useState(false)
   const [remark, setRemark] = useState(trial.sales_remark ?? '')
+  const [sentiment, setSentiment] = useState<TrialSentiment | null>(trial.client_sentiment ?? null)
+  // Marking a trial Lost asks why, so the reason shows on the list.
+  const [losing, setLosing] = useState(false)
+  const [editingLost, setEditingLost] = useState(false)
+  const [lostReason, setLostReason] = useState(trial.lost_reason ?? '')
+  // The free trial manager is the trial's owner; only they or an admin can hand it to someone else.
+  const [ownerId, setOwnerId] = useState(trial.owner_id ?? '')
+  const canReassign = isAdmin || !trial.owner_id || trial.owner_id === currentUserId
   const [modules, setModules] = useState<string[]>(trial.modules ?? [])
   const [startDate, setStartDate] = useState(trial.trial_start_date ?? '')
   const [endDate, setEndDate] = useState(trial.trial_end_date ?? '')
@@ -174,6 +201,7 @@ export default function TrialDetailClient({
         const result = await updateTrialAccountAction(trial.id, {
           name, trialUrl, salesSpoc, country, companySize, industry, modules,
           trialStartDate: startDate || null, trialEndDate: endDate || null,
+          ...(ownerId !== (trial.owner_id ?? '') ? { ownerId: ownerId || null } : {}),
         })
         if (result.error) throw new Error(result.error)
         setEditing(false)
@@ -203,11 +231,54 @@ export default function TrialDetailClient({
     setSaveError(null)
     start(async () => {
       try {
-        const result = await updateTrialAccountAction(trial.id, { status: 'Completed', trialEndDate: completedOn, salesRemark: remark })
+        const result = await updateTrialAccountAction(trial.id, { status: 'Completed', trialEndDate: completedOn, salesRemark: remark, clientSentiment: sentiment })
         if (result.error) throw new Error(result.error)
         setCompleting(false)
         router.refresh()
       } catch (error) { setSaveError(actionErrorMessage(error, 'Could not mark the trial completed.')) }
+    })
+  }
+
+  function markLost() {
+    if (isPending || !lostReason.trim()) return
+    setErrorSection('status')
+    setSaveError(null)
+    start(async () => {
+      try {
+        const result = await updateTrialAccountAction(trial.id, { status: 'Lost', lostReason })
+        if (result.error) throw new Error(result.error)
+        setLosing(false)
+        router.refresh()
+      } catch (error) { setSaveError(actionErrorMessage(error, 'Could not mark the trial lost.')) }
+    })
+  }
+
+  function saveLostReason() {
+    if (isPending) return
+    setErrorSection('status')
+    setSaveError(null)
+    start(async () => {
+      try {
+        const result = await updateTrialAccountAction(trial.id, { lostReason })
+        if (result.error) throw new Error(result.error)
+        setEditingLost(false)
+        router.refresh()
+      } catch (error) { setSaveError(actionErrorMessage(error, 'Could not save the lost remark.')) }
+    })
+  }
+
+  function saveSentiment(next: TrialSentiment) {
+    if (isPending) return
+    const previous = sentiment
+    setSentiment(next)
+    setErrorSection('status')
+    setSaveError(null)
+    start(async () => {
+      try {
+        const result = await updateTrialAccountAction(trial.id, { clientSentiment: next })
+        if (result.error) throw new Error(result.error)
+        router.refresh()
+      } catch (error) { setSentiment(previous); setSaveError(actionErrorMessage(error, 'Could not save how the client felt.')) }
     })
   }
 
@@ -226,7 +297,8 @@ export default function TrialDetailClient({
   }
 
   function changeStatus(status: TrialStatus) {
-    if (status === 'Completed') { setCompleting(true); return }
+    if (status === 'Completed') { setSentiment(trial.client_sentiment ?? null); setLosing(false); setCompleting(true); return }
+    if (status === 'Lost') { setLostReason(trial.lost_reason ?? ''); setCompleting(false); setLosing(true); return }
     setErrorSection('status')
     setSaveError(null)
     start(async () => {
@@ -391,7 +463,7 @@ export default function TrialDetailClient({
           <button type="button" onClick={() => setEditing(true)} className="inline-flex items-center gap-1.5 px-3 py-2 bg-purple-600 text-white text-sm font-semibold rounded-lg hover:bg-purple-700 w-fit flex-shrink-0"><CalendarClock aria-hidden="true" className="w-4 h-4" />Set start date</button>
         )}
         {!isVisitor && nextStep.action === 'complete' && !completing && (
-          <button type="button" onClick={() => { changeStatus('Completed'); requestAnimationFrame(() => document.getElementById('complete-trial')?.scrollIntoView({ block: 'center', behavior: 'smooth' })) }} className="inline-flex items-center gap-1.5 px-3 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 w-fit flex-shrink-0"><Flag aria-hidden="true" className="w-4 h-4" />Mark completed</button>
+          <button type="button" onClick={() => { changeStatus('Completed'); requestAnimationFrame(() => document.getElementById('complete-trial')?.scrollIntoView({ block: 'center', behavior: 'smooth' })) }} className="inline-flex items-center gap-1.5 px-3 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 w-fit flex-shrink-0"><BadgeCheck aria-hidden="true" className="w-4 h-4" />Mark completed</button>
         )}
         {!isVisitor && nextStep.action === 'convert' && (
           <Link href={`/clients/new?fromTrial=${trial.id}`} className="inline-flex items-center gap-1.5 px-3 py-2 bg-gray-900 text-white text-sm font-semibold rounded-lg hover:bg-gray-800 w-fit flex-shrink-0"><ImplementationIcon aria-hidden="true" className="w-4 h-4" />Convert to implementation</Link>
@@ -417,6 +489,14 @@ export default function TrialDetailClient({
                   <option value="">Select Sales SPOC</option>
                   {salesSpoc && !spocOptions.some((option) => option.label === salesSpoc) && <option value={salesSpoc}>{salesSpoc}</option>}
                   {spocOptions.map((o) => <option key={o.id} value={o.label}>{o.label}</option>)}
+                </Select>
+              </div>
+              <div>
+                <label htmlFor="trial-manager" className="text-xs text-gray-400 block mb-1">Free trial manager</label>
+                <Select id="trial-manager" value={ownerId} onChange={(e) => setOwnerId(e.target.value)} disabled={!canReassign} title={canReassign ? undefined : 'Only the current manager or an admin can hand this trial over.'} className={`${inputCls} w-full`}>
+                  <option value="">Unassigned</option>
+                  {ownerId && !members.some((m) => m.id === ownerId) && <option value={ownerId}>{trial.owner?.full_name ?? trial.owner?.email ?? 'Current manager'}</option>}
+                  {members.map((m) => <option key={m.id} value={m.id}>{m.full_name ?? m.email}</option>)}
                 </Select>
               </div>
               <div>
@@ -485,7 +565,7 @@ export default function TrialDetailClient({
                 <Save aria-hidden="true" className="w-3.5 h-3.5" /> {isPending ? 'Saving…' : 'Save'}
               </button>
               <button disabled={isPending} onClick={() => {
-                setName(trial.name); setTrialUrl(trial.trial_url ?? ''); setSalesSpoc(trial.sales_spoc ?? ''); setCountry(trial.country ?? ''); setCompanySize(trial.company_size ?? ''); setIndustry(trial.industry ?? ''); setModules(trial.modules ?? []); setStartDate(trial.trial_start_date ?? ''); setEndDate(trial.trial_end_date ?? ''); setSaveError(null); setEditing(false)
+                setName(trial.name); setTrialUrl(trial.trial_url ?? ''); setSalesSpoc(trial.sales_spoc ?? ''); setCountry(trial.country ?? ''); setCompanySize(trial.company_size ?? ''); setIndustry(trial.industry ?? ''); setModules(trial.modules ?? []); setStartDate(trial.trial_start_date ?? ''); setEndDate(trial.trial_end_date ?? ''); setOwnerId(trial.owner_id ?? ''); setSaveError(null); setEditing(false)
               }} className="px-3 py-1.5 text-xs text-gray-500 hover:bg-gray-100 rounded-lg">Cancel</button>
             </div>
 
@@ -548,7 +628,9 @@ export default function TrialDetailClient({
                   </button>
                 )}
                 <span className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2 py-0.5 rounded-full border ${STATUS_COLOR[trial.status]}`}><StatusIcon aria-hidden="true" className="w-3.5 h-3.5" />{trial.status}</span>
+                <AccountFlag kind="trial" id={trial.id} name={trial.name} state={trial} canEdit={!isVisitor} size="md" />
               </div>
+              {trial.flagged && trial.flag_note && <p className="text-sm font-medium text-red-600 whitespace-pre-wrap break-words">{trial.flag_note}</p>}
               <div className="flex items-center gap-2 flex-wrap">
                 {trial.trial_url && (
                   <a href={trial.trial_url} target="_blank" rel="noopener noreferrer" title={trial.trial_url} className="flex items-center gap-1 text-xs text-purple-600 hover:text-purple-700 font-medium border border-purple-200 bg-purple-50 hover:bg-purple-100 px-2.5 py-1 rounded-full transition-colors flex-shrink-0">
@@ -561,6 +643,7 @@ export default function TrialDetailClient({
             <div className="flex items-center gap-2 text-sm text-gray-500 flex-wrap">
               {[trial.industry, trial.country].filter(Boolean).map((part, i) => <span key={part}>{i > 0 && <span className="text-gray-300 mr-2">·</span>}{part}</span>)}
               {trial.sales_spoc && <><span className="text-gray-300">·</span><span>Sales: {trial.sales_spoc}</span></>}
+              <span className="text-gray-300">·</span><span className="inline-flex items-center gap-1"><UserRound aria-hidden="true" className="w-3.5 h-3.5" />Manager: {trial.owner?.full_name ?? trial.owner?.email ?? 'Unassigned'}</span>
               {trial.company_size && (
                 <>
                   <span className="text-gray-300">·</span>
@@ -608,12 +691,48 @@ export default function TrialDetailClient({
             <p className="text-xs text-gray-500">The trial period is over and the client is deciding. The day count stops on this date.</p>
             <div className="grid grid-cols-1 gap-3">
               <label className="block"><span className="text-xs text-gray-500 block mb-1">Completed on</span><DateInput value={completedOn} onChange={(e) => setCompletedOn(e.target.value)} className={`${inputCls} w-full`} /></label>
-              <label className="block"><span className="text-xs text-gray-500 block mb-1">Sales remark</span><textarea value={remark} onChange={(e) => setRemark(e.target.value)} maxLength={2000} rows={2} placeholder="Where the client stands, e.g. reviewing pricing with their CFO" className={`${inputCls} w-full resize-none`} /></label>
+              <div><span id="complete-sentiment" className="text-xs text-gray-500 block mb-1">How did the client feel about the trial?</span><SentimentPicker value={sentiment} onChange={setSentiment} labelledBy="complete-sentiment" /></div>
+              <div><span className="text-xs text-gray-500 block mb-1">Sales remark</span><RichTextarea value={remark} onChange={setRemark} maxLength={2000} rows={3} aria-label="Sales remark" placeholder="Where the client stands, e.g. reviewing pricing with their CFO" className={`${inputCls} w-full resize-none`} /></div>
             </div>
             <div className="flex gap-2">
-              <button type="button" onClick={completeTrial} disabled={isPending || !completedOn} className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-50"><Flag aria-hidden="true" className="w-3.5 h-3.5" />{isPending ? 'Saving…' : 'Mark completed'}</button>
+              <button type="button" onClick={completeTrial} disabled={isPending || !completedOn || !sentiment} title={sentiment ? undefined : 'Choose how the client felt first'} className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-50"><BadgeCheck aria-hidden="true" className="w-3.5 h-3.5" />{isPending ? 'Saving…' : 'Mark completed'}</button>
               <button type="button" onClick={() => setCompleting(false)} className="px-3 py-1.5 text-xs text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50">Cancel</button>
             </div>
+          </div>
+        )}
+        {losing && !isVisitor && (
+          <div id="lose-trial" className="mb-4 rounded-lg border border-gray-300 bg-gray-50 p-4 space-y-3">
+            <p className="text-sm font-medium text-gray-900">Mark the trial lost</p>
+            <div><span className="text-xs text-gray-500 block mb-1">Lost remark</span><RichTextarea value={lostReason} onChange={setLostReason} maxLength={2000} rows={3} autoFocus aria-label="Lost remark" placeholder="Why the client did not go ahead, e.g. chose a competitor on price" className={`${inputCls} w-full resize-none`} /></div>
+            <div className="flex gap-2">
+              <button type="button" onClick={markLost} disabled={isPending || !lostReason.trim()} className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gray-900 text-white text-xs font-semibold rounded-lg hover:bg-gray-800 disabled:opacity-50"><CircleX aria-hidden="true" className="w-3.5 h-3.5" />{isPending ? 'Saving…' : 'Mark lost'}</button>
+              <button type="button" onClick={() => setLosing(false)} className="px-3 py-1.5 text-xs text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50">Cancel</button>
+            </div>
+          </div>
+        )}
+        {!losing && trial.status === 'Lost' && (trial.lost_reason || !isVisitor) && (
+          <div className="mb-4 rounded-lg bg-gray-50 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-medium text-gray-500 flex items-center gap-1.5"><CircleX aria-hidden="true" className="w-3.5 h-3.5" />Lost remark</p>
+              {!isVisitor && !editingLost && <button type="button" onClick={() => { setLostReason(trial.lost_reason ?? ''); setEditingLost(true) }} className="text-xs text-purple-600 hover:text-purple-700 font-medium">{trial.lost_reason ? 'Edit' : 'Add'}</button>}
+            </div>
+            {editingLost ? (
+              <div className="mt-2 space-y-2">
+                <RichTextarea value={lostReason} onChange={setLostReason} maxLength={2000} rows={3} aria-label="Lost remark" className={`${inputCls} w-full resize-none`} />
+                <div className="flex gap-2">
+                  <button type="button" onClick={saveLostReason} disabled={isPending} className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-purple-600 text-white text-xs font-semibold rounded-lg hover:bg-purple-700 disabled:opacity-50"><Save aria-hidden="true" className="w-3.5 h-3.5" />Save</button>
+                  <button type="button" onClick={() => setEditingLost(false)} className="px-3 py-1.5 text-xs text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50">Cancel</button>
+                </div>
+              </div>
+            ) : trial.lost_reason ? <RichText text={trial.lost_reason} mentionClassName="text-purple-700" className="mt-1 text-sm text-gray-700" /> : <p className="mt-1 text-sm text-gray-400">No remark yet.</p>}
+          </div>
+        )}
+        {!completing && (trial.status === 'Completed' || trial.client_sentiment) && (trial.client_sentiment || !isVisitor) && (
+          <div className="mb-4 rounded-lg bg-gray-50 p-3">
+            <p id="trial-sentiment" className="text-xs font-medium text-gray-500 mb-1.5">How the client felt</p>
+            {isVisitor
+              ? <p className="text-sm text-gray-700">{sentimentOf(trial.client_sentiment)?.face} {sentimentOf(trial.client_sentiment)?.label}</p>
+              : <SentimentPicker value={sentiment} onChange={saveSentiment} labelledBy="trial-sentiment" disabled={isPending} />}
           </div>
         )}
         {!completing && (trial.sales_remark || !isVisitor) && (
@@ -624,13 +743,13 @@ export default function TrialDetailClient({
             </div>
             {editingRemark ? (
               <div className="mt-2 space-y-2">
-                <textarea value={remark} onChange={(e) => setRemark(e.target.value)} maxLength={2000} rows={2} aria-label="Sales remark" className={`${inputCls} w-full resize-none`} />
+                <RichTextarea value={remark} onChange={setRemark} maxLength={2000} rows={3} aria-label="Sales remark" className={`${inputCls} w-full resize-none`} />
                 <div className="flex gap-2">
                   <button type="button" onClick={saveRemark} disabled={isPending} className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-purple-600 text-white text-xs font-semibold rounded-lg hover:bg-purple-700 disabled:opacity-50"><Save aria-hidden="true" className="w-3.5 h-3.5" />Save</button>
                   <button type="button" onClick={() => setEditingRemark(false)} className="px-3 py-1.5 text-xs text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50">Cancel</button>
                 </div>
               </div>
-            ) : <p className="mt-1 text-sm text-gray-700 whitespace-pre-line">{trial.sales_remark || <span className="text-gray-400">No remark yet.</span>}</p>}
+            ) : trial.sales_remark ? <RichText text={trial.sales_remark} mentionClassName="text-purple-700" className="mt-1 text-sm text-gray-700" /> : <p className="mt-1 text-sm text-gray-400">No remark yet.</p>}
           </div>
         )}
         {trial.status === 'Converted' && trial.converted_client_id ? (
@@ -788,16 +907,16 @@ export default function TrialDetailClient({
           onBlur={() => { if (useCaseNotes !== (trial.use_case_notes ?? '')) saveUseCaseNotes() }}
           aria-label="Use case notes"
           placeholder="What use case are you demoing to this client during the trial?"
-          rows={7}
+          rows={16}
           readOnly={isVisitor}
-          className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-purple-500 resize-y placeholder-gray-400 bg-white font-mono"
+          className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-purple-500 resize-y placeholder-gray-400 bg-white font-mono min-h-[22rem]"
         />
         {!isVisitor && savingUseCase && <p className="text-[11px] text-gray-400 mt-1">Saving…</p>}
         {saveError && errorSection === 'useCase' && <p role="alert" className="text-sm text-red-600 mt-2">{saveError}</p>}
       </div>
 
       {/* Notes */}
-      <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
+      <div id="notes" className="bg-white border border-gray-200 rounded-xl overflow-hidden scroll-mt-24">
         <div className="px-4 py-3 border-b border-gray-100">
           <h3 className="text-sm font-semibold text-gray-800 flex items-center gap-2"><NotesIcon aria-hidden="true" className="w-4 h-4 text-gray-400" />Notes</h3>
           {saveError && errorSection === 'notes' && <p role="alert" className="text-sm text-red-600 mt-2">{saveError}</p>}
