@@ -1,0 +1,118 @@
+'use client'
+
+import { useState, useTransition } from 'react'
+import { useRouter } from 'next/navigation'
+import { ExternalLink, Save } from 'lucide-react'
+import Select from '@/components/ui/Select'
+import DateInput from '@/components/ui/DateInput'
+import { ONBOARDING_PERIOD_OPTIONS, PHASE_ADDS, formatShort } from '@/lib/implementations'
+import { actionErrorMessage } from '@/lib/action-error'
+import { removePhaseAction, setPhaseGoLiveAction, updatePhaseAction } from '../account-actions'
+import type { ClientDocument, ClientPhase, ConfigOption, Profile } from '@/lib/types'
+
+const inputCls = 'w-full text-sm border border-gray-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white'
+const str = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v))
+
+/** One phase: what it adds, its MRR, SPOC, dates and go-live, and its signed Phase Activation Order. */
+export default function PhaseForm({ phase, clientId, configOptions, members, pao, onDone, onAddPao }: {
+  phase: ClientPhase
+  clientId: string
+  configOptions: ConfigOption[]
+  members: Profile[]
+  pao?: ClientDocument
+  onDone: () => void
+  onAddPao: () => void
+}) {
+  const router = useRouter()
+  const [pending, start] = useTransition()
+  const [error, setError] = useState<string | null>(null)
+  const initial = {
+    name: phase.name, adds: phase.adds, scopeLabel: phase.scope_label ?? '', stores: str(phase.additional_stores), mrr: str(phase.mrr_usd),
+    ownerId: phase.owner_id ?? '', tentativeStart: phase.tentative_start ?? '', actualStart: phase.actual_start ?? '', period: String(phase.onboarding_period_days),
+    goLive: phase.go_live_date ?? '',
+  }
+  const [f, setF] = useState(initial)
+  const [modules, setModules] = useState<string[]>(phase.modules)
+  const [reason, setReason] = useState('')
+  const set = (key: keyof typeof initial) => (value: string) => setF(prev => ({ ...prev, [key]: value }))
+  const moduleLabels = [...new Set([...configOptions.filter(o => o.config_key === 'module').map(o => o.label), ...modules])]
+  const periods = [...new Set([...ONBOARDING_PERIOD_OPTIONS, Number(f.period)])].sort((a, b) => a - b)
+  const changed = [
+    initial.actualStart && f.actualStart !== initial.actualStart && 'actual start',
+    initial.tentativeStart && f.tentativeStart !== initial.tentativeStart && 'tentative start',
+    f.period !== initial.period && 'onboarding period',
+    initial.goLive && f.goLive !== initial.goLive && 'go-live date',
+  ].filter(Boolean) as string[]
+
+  function save() {
+    setError(null)
+    start(async () => {
+      try {
+        const result = await updatePhaseAction(phase.id, clientId, {
+          name: f.name, adds: f.adds, scopeLabel: f.scopeLabel, additionalStores: f.stores, modules, mrrUsd: f.mrr, ownerId: f.ownerId || null,
+          tentativeStart: f.tentativeStart || null, actualStart: f.actualStart || null, onboardingPeriodDays: f.period,
+        }, reason)
+        if (result.error) throw new Error(result.error)
+        if (f.goLive !== initial.goLive) {
+          const goLive = await setPhaseGoLiveAction(phase.id, clientId, f.goLive || null, reason)
+          if (goLive.error) throw new Error(goLive.error)
+        }
+        onDone()
+        router.refresh()
+      } catch (reason) { setError(actionErrorMessage(reason, 'Could not save the phase.')) }
+    })
+  }
+  function remove() {
+    if (!window.confirm(`Remove ${phase.name}? Its markers go with it; its documents stay on the account.`)) return
+    start(async () => {
+      const result = await removePhaseAction(phase.id, clientId)
+      if (result.error) setError(result.error)
+      else { onDone(); router.refresh() }
+    })
+  }
+
+  return (
+    <fieldset disabled={pending} className="min-w-0">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <label className="tracker-field"><span>Phase name</span><input value={f.name} onChange={e => set('name')(e.target.value)} className={inputCls} /></label>
+        <label className="tracker-field"><span>This phase adds</span><Select value={f.adds} onChange={e => set('adds')(e.target.value)} className={inputCls}>{PHASE_ADDS.map(a => <option key={a.value} value={a.value}>{a.label}</option>)}</Select></label>
+        <label className="tracker-field"><span>Scope (region / store group)</span><input value={f.scopeLabel} onChange={e => set('scopeLabel')(e.target.value)} placeholder="e.g. Dubai flagships" className={inputCls} /></label>
+        <label className="tracker-field"><span>Additional stores</span><input type="number" min={0} value={f.stores} onChange={e => set('stores')(e.target.value)} className={inputCls} /></label>
+      </div>
+      {moduleLabels.length > 0 && (
+        <div className="mt-3">
+          <p className="text-xs text-gray-500 mb-1.5">Products / modules added in this phase</p>
+          <div className="flex flex-wrap gap-1.5">
+            {moduleLabels.map(m => { const on = modules.includes(m); return <button key={m} type="button" aria-pressed={on} onClick={() => setModules(prev => on ? prev.filter(x => x !== m) : [...prev, m])} className={`text-xs font-medium px-2.5 py-1 rounded-full border ${on ? 'bg-blue-50 text-blue-700 border-blue-300' : 'bg-white text-gray-500 border-gray-200 hover:border-gray-300'}`}>{on ? '✓ ' : ''}{m}</button> })}
+          </div>
+        </div>
+      )}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 mt-3">
+        <label className="tracker-field"><span>Phase MRR (USD / month)</span><input type="number" min={0} value={f.mrr} onChange={e => set('mrr')(e.target.value)} className={inputCls} /></label>
+        <label className="tracker-field"><span>Implementation SPOC</span><Select value={f.ownerId} onChange={e => set('ownerId')(e.target.value)} className={inputCls}><option value="">Account SPOC</option>{members.map(m => <option key={m.id} value={m.id}>{m.full_name ?? m.email}</option>)}</Select></label>
+        <label className="tracker-field"><span>Tentative start</span><DateInput value={f.tentativeStart} onChange={e => set('tentativeStart')(e.target.value)} className={inputCls} /></label>
+        <label className="tracker-field"><span>Actual start (Day 1)</span><DateInput value={f.actualStart} onChange={e => set('actualStart')(e.target.value)} className={inputCls} /></label>
+        <label className="tracker-field"><span>Onboarding period</span><Select value={f.period} onChange={e => set('period')(e.target.value)} className={inputCls}>{periods.map(d => <option key={d} value={d}>{d} days</option>)}</Select></label>
+        <label className="tracker-field"><span>Go-live confirmed</span><DateInput value={f.goLive} onChange={e => set('goLive')(e.target.value)} className={inputCls} /></label>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 mt-3 text-xs">
+        <span className="text-gray-500">Phase Activation Order (signed)</span>
+        {pao
+          ? <><span className="px-1.5 py-0.5 rounded bg-green-50 text-green-700 font-medium">Signed {formatShort(pao.signed_on)}</span><a href={pao.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-blue-700 hover:underline">{pao.reference}<ExternalLink className="w-3 h-3" aria-hidden="true" /></a></>
+          : <span className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 font-medium">Not uploaded</span>}
+        <button type="button" onClick={onAddPao} className="px-2 py-1 rounded-md border border-gray-200 hover:bg-white">{pao ? 'Replace' : 'Link PAO'}</button>
+      </div>
+      {changed.length > 0 && (
+        <label className="tracker-field mt-3 block"><span>Why is the {changed.join(' and ')} changing? *</span>
+          <input value={reason} onChange={e => setReason(e.target.value)} maxLength={1000} placeholder="Who asked for it and why; this goes in the change log" className={`${inputCls} border-amber-300`} />
+        </label>
+      )}
+      {error && <p role="alert" className="text-sm text-red-600 mt-3">{error}</p>}
+      <div className="flex flex-wrap items-center gap-2 mt-4">
+        <button type="button" onClick={save} disabled={pending || !f.name.trim() || (changed.length > 0 && !reason.trim())} className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-40"><Save aria-hidden="true" className="w-3.5 h-3.5" />{pending ? 'Saving…' : 'Save phase'}</button>
+        <button type="button" onClick={onDone} className="px-3 py-1.5 text-xs text-gray-600 border border-gray-200 rounded-lg hover:bg-white">Cancel</button>
+        <button type="button" onClick={remove} className="ml-auto text-xs font-medium text-red-600 hover:text-red-700">Remove phase</button>
+      </div>
+    </fieldset>
+  )
+}

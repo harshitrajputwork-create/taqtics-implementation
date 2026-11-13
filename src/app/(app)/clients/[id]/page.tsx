@@ -17,11 +17,13 @@ import { ArrowLeft, Store } from 'lucide-react'
 import { SIGNED_COF_BUCKET } from '@/lib/signed-cof'
 import { PlanIcon, GrowthIcon } from '@/components/icons'
 import AccountHeader from './AccountHeader'
-import OnboardingPlan from './OnboardingPlan'
+import PlanSection from './PlanSection'
+import PhasesCard from './PhasesCard'
+import AgreedScope from './AgreedScope'
 import AccountActivity from './AccountActivity'
 import { AccountStatusCard, DocumentsCard, GoLiveCard, JourneyCard, TodoCard } from './AccountSideCards'
-import { accountTodos } from '@/lib/implementations'
-import type { ClientDocument, ClientDateChange } from '@/lib/types'
+import { accountTodos, withPhases } from '@/lib/implementations'
+import type { ClientDocument, ClientDateChange, ClientScopeRow } from '@/lib/types'
 import type { Client, PlanStep, DeviationLogEntry, RolloutConfirmation, Profile, UseCase, ClientUseCase, ActivityEntry, ConfigOption, ClientSpoc, ClientNoteEntry, StoreCount } from '@/lib/types'
 
 import { recordTitle } from '@/lib/page-title'
@@ -70,7 +72,7 @@ export default async function ClientDetailPage({
     supabase.from('profiles').select('*').eq('id', user.id).single(),
     supabase
       .from('clients')
-      .select('*, owner:profiles!owner_id(id, full_name, email, role), flagger:profiles!flagged_by(full_name, email), markers:client_markers(client_id, marker, done_on, done_by, done_by_name)')
+      .select('*, owner:profiles!owner_id(id, full_name, email, role), flagger:profiles!flagged_by(full_name, email), markers:client_markers(client_id, phase_id, marker, done_on, done_by, done_by_name), phases:client_phases(*, owner:profiles!owner_id(full_name, email))')
       .eq('id', id)
       .maybeSingle(),
   ])
@@ -95,6 +97,7 @@ export default async function ClientDetailPage({
     { data: docs, error: docsError },
     { data: changes, error: changesError },
     { data: latestCount },
+    { data: scopeRowsData, error: scopeRowsError },
   ] = await Promise.all([
     supabase.from('plan_steps').select('*').eq('client_id', id).order('step_order'),
     supabase.from('deviation_log').select('*, author:profiles!author_id(id, full_name, email)').eq('client_id', id).order('created_at', { ascending: false }),
@@ -118,9 +121,10 @@ export default async function ClientDetailPage({
     supabase.from('client_documents').select('*').eq('client_id', id).order('signed_on', { ascending: false }),
     supabase.from('client_date_changes').select('*').eq('client_id', id).order('changed_at', { ascending: false }),
     supabase.from('store_counts').select('functional').eq('client_id', id).order('snapshot_date', { ascending: false }).limit(1).maybeSingle(),
+    supabase.from('client_scope_rows').select('*').eq('client_id', id).order('position').order('created_at'),
   ])
 
-  if ([planStepsError, deviationLogError, rolloutError, ucGlobalError, ucIndustryError, cucError, actLogError, memError, optsError, spocsError, notesRowsError, docsError, changesError].some(Boolean)) {
+  if ([planStepsError, deviationLogError, rolloutError, ucGlobalError, ucIndustryError, cucError, actLogError, memError, optsError, spocsError, notesRowsError, docsError, changesError, scopeRowsError].some(Boolean)) {
     throw new Error('Could not load the client details. Try again.')
   }
   // Existing clients remain readable during rollout of the optional scope
@@ -161,7 +165,8 @@ export default async function ClientDetailPage({
   members = (mem ?? []) as Profile[]
   configOptions = (opts ?? []) as ConfigOption[]
 
-  typedClient  = client as Client
+  const phased = withPhases(client as Client)
+  typedClient  = phased
   typedSteps   = (planSteps ?? []) as PlanStep[]
   typedLog     = (deviationLog ?? []) as DeviationLogEntry[]
   typedRollout = rollout as RolloutConfirmation | null
@@ -178,10 +183,13 @@ export default async function ClientDetailPage({
   const isAdmin = profile?.role === 'admin'
 
   const documents = (docs ?? []) as ClientDocument[]
+  const phases = phased.phases ?? []
+  const phaseMarkers = phased.phaseMarkers
+  const scopeRows = (scopeRowsData ?? []) as ClientScopeRow[]
   const dateChanges = (changes ?? []) as ClientDateChange[]
   const goLive = typedRollout?.confirmed_date ?? null
   const canWrite = profile?.role === 'admin' || profile?.role === 'member'
-  const todos = accountTodos({ client: typedClient, documents, goLive, hasSignedScope: !!signedScope })
+  const todos = accountTodos({ client: typedClient, documents, goLive, hasSignedScope: !!signedScope, phases })
   const workflow = (parts: ('setup' | 'exclusions' | 'report')[], compact = false) => signedScope
     ? <DeliveryWorkflow clientId={id} scope={signedScope.scope} delivery={delivery} dependencies={dependencies} report={goLiveReport} share={reportShare} taskDone={scopeTaskDone(typedSteps)} openTasks={typedSteps.filter(step => step.status !== 'done' && !step.scope_item_ids?.some(ref => ref === 'go-live-report' || ref === 'handover')).length} canEdit={canEdit} parts={parts} compact={compact} />
     : null
@@ -193,8 +201,10 @@ export default async function ClientDetailPage({
         <ArrowLeft className="w-3.5 h-3.5" />Implementations
       </Link>
 
-      <AccountHeader client={typedClient} goLive={goLive} liveStores={latestCount?.functional ?? null} documents={documents} hasSignedScope={!!signedScope}
+      <AccountHeader client={typedClient} phases={phases} phaseMarkers={phaseMarkers} goLive={goLive} liveStores={latestCount?.functional ?? null} documents={documents} hasSignedScope={!!signedScope}
         configOptions={configOptions} members={members} isAdmin={isAdmin} isVisitor={profile?.role === 'visitor'} canEdit={canEdit} currentUserId={currentUserId} />
+
+      {phases.length > 0 && <PhasesCard client={typedClient} phases={phases} phaseMarkers={phaseMarkers} canEdit={canEdit} />}
 
       <div className="account-tabs flex gap-1 border-b border-gray-200">
         {[
@@ -216,36 +226,29 @@ export default async function ClientDetailPage({
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
           <div className="space-y-4 min-w-0">
-            <OnboardingPlan client={typedClient} canEdit={canEdit} />
+            <PlanSection client={typedClient} phases={phases} phaseMarkers={phaseMarkers} canEdit={canEdit} />
             <AccountActivity
               clientId={id} notes={clientNotes} dateChanges={dateChanges} members={members} currentUserId={currentUserId} canEdit={canEdit} canWrite={canWrite} flagged={!!typedClient.flagged}
               inputs={workflow(['setup'])} inputsCount={signedScope ? `${dependencies.filter(d => d.received_on).length}/${dependencies.length}` : undefined}
               deviations={<DeviationLogSection entries={typedLog} clientId={id} canEdit={canEdit} members={members} />} deviationsCount={typedLog.length}
               activity={<ActivityLog entries={activityLog} />}
             />
-            {signedScope ? (
-              <>
-                <div id="cof-scope" className="scroll-mt-24"><ClientScope record={signedScope} canEdit={canEdit} fileStored={signedCofStored} /></div>
-                {workflow(['exclusions'])}
-              </>
-            ) : (
-              <div id="cof-scope" className="bg-white border border-gray-200 rounded-xl px-4 py-3 scroll-mt-24">
-                <p className="text-sm font-semibold text-gray-900">Agreed scope <span className="ml-1 text-[11px] font-medium px-1.5 py-0.5 rounded bg-red-50 text-red-700">No signed scope uploaded</span></p>
-                <p className="text-xs text-gray-500 mt-1">Add the signed COF and scope document under Signed documents. To prefill the scope rows from a COF with its scope sheet, use Add account &gt; upload the COF.</p>
-              </div>
-            )}
+            <AgreedScope clientId={id} rows={scopeRows} modules={typedClient.modules ?? []} phases={phases} canEdit={canEdit}
+              hasScopeDocument={!!signedScope || documents.some(d => d.doc_type === 'scope')}
+              signedRecord={signedScope ? <ClientScope record={signedScope} canEdit={canEdit} fileStored={signedCofStored} /> : undefined}
+              notIncluded={workflow(['exclusions']) ?? undefined} />
             {isAdmin && <div className="flex justify-end"><DeleteClientButton clientId={id} clientName={typedClient.name} taskCount={typedSteps.length} hasSignedFile={signedCofStored} /></div>}
           </div>
 
           <div className="space-y-3">
-            <GoLiveCard clientId={id} goLive={goLive} changes={dateChanges} canEdit={canEdit}>
+            <GoLiveCard clientId={id} goLive={goLive} changes={dateChanges} canEdit={canEdit} phases={phases}>
               {workflow(['report'], true) ?? (goLiveReport ? <Link href={`/clients/${id}/go-live-report`} className="text-xs font-medium text-blue-700 hover:underline">Go-Live Report</Link> : null)}
             </GoLiveCard>
             <TodoCard todos={todos} owner={owner?.full_name ?? owner?.email ?? 'Unassigned'} />
             <JourneyCard client={typedClient} />
             <ClientSpocs spocs={clientSpocs} clientId={id} canEdit={canEdit} />
             <AccountStatusCard client={typedClient} canEdit={canEdit} />
-            <DocumentsCard clientId={id} documents={documents} currentUserId={currentUserId} canEdit={canEdit} canAdd={canWrite} />
+            <DocumentsCard clientId={id} documents={documents} currentUserId={currentUserId} canEdit={canEdit} canAdd={canWrite} phases={phases} />
           </div>
         </div>
       )}

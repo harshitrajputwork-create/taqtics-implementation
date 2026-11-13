@@ -6,6 +6,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-11-14',
+    version: 'v1.20',
+    changes: [
+      "Phased roll-outs: add phases in Edit details (Account / Phase 1 / + Add phase). Each phase has its own stores, products, MRR, implementation SPOC, tentative and actual start, onboarding period, go-live date, signed Phase Activation Order and nine markers; Paid comes from the account.",
+      "Phased accounts show a Phases table, an Overall roll-out chart and a plan tab per phase. On the list, open a phased account to see its phases; its markers show as one thin row per phase.",
+      "The go-live card lists each phase's date; changing one asks why and keeps a change log. Documents can apply to the account or one phase.",
+      "Agreed scope is now a list you can edit: what was agreed and what has been delivered, row by row, with a tile per kind (locations, user IDs, checklists, audits…). A COF uploaded with its scope sheet fills it in; otherwise start from the standard rows. Log extra requests as their own rows.",
+    ],
+  },
+  {
     date: '2026-11-13',
     version: 'v1.19',
     changes: [
