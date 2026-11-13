@@ -345,6 +345,7 @@ async function main() {
       assert.deepEqual(await markers('20000000-0000-4000-8000-000000000001'),{paid:'2026-10-01',requested:'2026-10-04',received:'2026-10-04',configured:'2026-10-09'})
       const handed=await markers('20000000-0000-4000-8000-000000000002')
       assert.equal(Object.keys(handed).length,9); assert.equal(handed.handed_over,'2026-10-15'); assert.equal(handed.paid,'2026-09-01')
+      assert.deepEqual((await db.query("SELECT marker FROM public.client_markers WHERE client_id='20000000-0000-4000-8000-000000000002' AND done_by_name='Dated on the handover (carried over)' ORDER BY marker")).rows.map(r=>r.marker),['adopted','approved','configured','onboarded','received','requested','trained'],'filled dates are labelled; Paid and the handover itself are real')
       assert.equal(await scalar("SELECT stores_subscribed FROM public.clients WHERE id='20000000-0000-4000-8000-000000000001'"),12)
       assert.equal(await scalar("SELECT csm_name FROM public.clients WHERE id='20000000-0000-4000-8000-000000000002'"),'Priya')
       await db.query("DELETE FROM public.clients WHERE id IN ('20000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002')")
