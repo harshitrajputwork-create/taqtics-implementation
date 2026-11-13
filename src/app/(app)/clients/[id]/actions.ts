@@ -204,17 +204,30 @@ export async function deleteSpocAction(spocId: string, clientId: string) {
   revalidatePath(`/clients/${clientId}`)
 }
 
-export async function addClientNoteAction(clientId: string, content: string, isPersonal: boolean, deadline: string | null, mentionedIds: string[] = []) {
+export async function addClientNoteAction(
+  clientId: string, content: string, isPersonal: boolean, deadline: string | null, mentionedIds: string[] = [],
+  options: { team?: 'sales' | 'impl'; kind?: 'note' | 'meeting' | 'call' | 'email'; spokeWith?: string | null; blocker?: boolean } = {},
+) {
+  // Sales and implementation both write notes on any account.
   const session = await requireMutation()
-  if (!isPersonal) await requireClientOwner(session, clientId)
   const text = requiredText(content, 'Note')
+  if (options.team && !['sales', 'impl'].includes(options.team)) throw new Error('Choose Sales or IMPL note.')
+  if (options.kind && !['note', 'meeting', 'call', 'email'].includes(options.kind)) throw new Error('Choose a note type.')
+  const spokeWith = options.spokeWith?.trim() || null
+  if (spokeWith && spokeWith.length > 200) throw new Error('Keep the contact name under 200 characters.')
   const [{ data: p }, { data: client }] = await Promise.all([
     session.supabase.from('profiles').select('full_name, email').eq('id', session.user.id).single(),
     session.supabase.from('clients').select('name').eq('id', clientId).single(),
   ])
   if (!client) throw new Error('This client could not be found. Refresh and try again.')
   const authorName = p?.full_name ?? p?.email ?? 'Someone'
-  const inserted = requireSaved<{ id: string }>(await session.supabase.from('client_notes').insert({ client_id: clientId, author_id: session.user.id, content: text, is_personal: isPersonal, deadline: dateOnly(deadline, 'Deadline'), mentioned_ids: isPersonal ? [] : mentionedIds }).select('id').single(), 'add the note')
+  const inserted = requireSaved<{ id: string }>(await session.supabase.from('client_notes').insert({ client_id: clientId, author_id: session.user.id, content: text, is_personal: isPersonal, deadline: dateOnly(deadline, 'Deadline'), mentioned_ids: isPersonal ? [] : mentionedIds,
+    note_team: isPersonal ? null : options.team ?? null, note_kind: options.kind ?? null, spoke_with: spokeWith, is_blocker: !isPersonal && !!options.blocker }).select('id').single(), 'add the note')
+  // A blocker note raises the account's red flag with the same text.
+  if (!isPersonal && options.blocker) {
+    const { error } = await session.supabase.rpc('set_account_flag', { p_kind: 'client', p_id: clientId, p_flagged: true, p_note: text.slice(0, 1000) })
+    if (error) throw new Error('The note was posted, but the flag could not be raised. Try the flag button.')
+  }
   if (!isPersonal && mentionedIds.length) await notifyMentions(session.supabase, mentionedIds, session.user.id, authorName, { clientId, clientName: client?.name ?? 'a client', context: 'Team note', preview: text, linkPath: `/clients/${clientId}#note-${inserted.id}` })
   await refreshClient(session, clientId)
   revalidatePath('/planner')

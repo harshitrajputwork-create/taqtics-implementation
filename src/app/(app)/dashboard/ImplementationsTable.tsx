@@ -1,0 +1,218 @@
+'use client'
+
+import { useMemo, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { format } from 'date-fns'
+import { ExternalLink, Plus, Search, X } from 'lucide-react'
+import MultiFilter, { unique } from '@/components/MultiFilter'
+import AccountFlag, { FlagComment } from '@/components/AccountFlag'
+import NotePreview, { type NoteSummary } from '@/components/NotePreview'
+import { TicketSizeBadge } from '../clients/[id]/ClientMetaEditor'
+import { countryList } from '@/lib/countries'
+import { subdomainOf } from '@/lib/utils'
+import { formatUsd } from '@/lib/trials'
+import {
+  STAGE_COLOR, STAGE_LABEL, accountStage, attentionRank, daysLeft, formatShort, isActive, lateMarkers, markerMap, onboardingDay, periodOf, startOf,
+} from '@/lib/implementations'
+import MarkerBoxes, { MarkerHeadings } from '../clients/MarkerBoxes'
+import AddAccountPanel from './AddAccountPanel'
+import type { Client, ConfigOption, Profile } from '@/lib/types'
+
+export interface AccountRow extends Client { go_live: string | null; live_stores: number | null }
+
+type CardKey = 'active' | 'payment_due' | 'at_risk' | 'overdue' | 'blocked' | 'ending_soon' | 'handover_due' | 'handed_over' | 'all'
+
+const CARDS: { key: CardKey; label: string; dot: string; test: (c: AccountRow) => boolean }[] = [
+  { key: 'active', label: 'Active', dot: 'bg-blue-600', test: c => isActive(accountStage(c)) },
+  { key: 'payment_due', label: 'Payment due', dot: 'bg-amber-500', test: c => accountStage(c) === 'payment_due' },
+  { key: 'at_risk', label: 'At risk', dot: 'bg-red-500', test: c => ['in_progress', 'ending_soon'].includes(accountStage(c)) && lateMarkers(c).length > 0 },
+  { key: 'overdue', label: 'Overdue', dot: 'bg-red-600', test: c => accountStage(c) === 'overdue' },
+  { key: 'blocked', label: 'Blocked', dot: 'bg-red-600', test: c => !!c.flagged },
+  { key: 'ending_soon', label: 'Ending soon', dot: 'bg-amber-500', test: c => accountStage(c) === 'ending_soon' },
+  { key: 'handover_due', label: 'Handover due', dot: 'bg-amber-500', test: c => { const s = accountStage(c); return s === 'overdue' || (isActive(s) && !!markerMap(c.markers).onboarded) } },
+  { key: 'handed_over', label: 'Handed over', dot: 'bg-green-600', test: c => accountStage(c) === 'handed_over' },
+  { key: 'all', label: 'All accounts', dot: 'bg-gray-400', test: () => true },
+]
+
+const ownerName = (c: Client) => c.owner?.full_name ?? c.owner?.email ?? null
+
+export default function ImplementationsTable({ clients, latestNotes, configOptions, members, currentUserId, isAdmin, isVisitor }: {
+  clients: AccountRow[]
+  latestNotes: Record<string, NoteSummary>
+  configOptions: ConfigOption[]
+  members: Profile[]
+  currentUserId: string | null
+  isAdmin: boolean
+  isVisitor: boolean
+}) {
+  const router = useRouter()
+  const addPanel = useRef<HTMLDivElement>(null)
+  const [adding, setAdding] = useState(false)
+  const [card, setCard] = useState<CardKey>('active')
+  const [search, setSearch] = useState('')
+  const [salesF, setSalesF] = useState<string[]>([])
+  const [implF, setImplF] = useState<string[]>([])
+  const [countryF, setCountryF] = useState<string[]>([])
+  const anyFilter = salesF.length || implF.length || countryF.length
+  const canEdit = (c: Client) => !isVisitor && (isAdmin || c.owner_id === currentUserId)
+
+  const counts = useMemo(() => Object.fromEntries(CARDS.map(c => [c.key, clients.filter(c.test).length])) as Record<CardKey, number>, [clients])
+  const mrrOnboarding = clients.filter(c => isActive(accountStage(c))).reduce((sum, c) => sum + Number(c.mrr_usd ?? 0), 0)
+
+  const filtered = useMemo(() => {
+    const test = CARDS.find(c => c.key === card)?.test ?? (() => true)
+    const query = search.trim().toLowerCase()
+    return clients.filter(c => {
+      if (!test(c)) return false
+      if (query && ![c.name, c.industry, c.country, c.sales_spoc, ownerName(c), subdomainOf(c.account_url), ...(c.modules ?? [])].join(' ').toLowerCase().includes(query)) return false
+      if (salesF.length && !salesF.includes(c.sales_spoc ?? '')) return false
+      if (implF.length && !implF.includes(ownerName(c) ?? '')) return false
+      if (countryF.length && !countryList(c.country).some(x => countryF.includes(x))) return false
+      return true
+    }).sort((a, b) => attentionRank(a) - attentionRank(b) || (daysLeft(a) ?? 999) - (daysLeft(b) ?? 999) || a.name.localeCompare(b.name))
+  }, [clients, card, search, salesF, implF, countryF])
+
+  const th = 'text-left text-[10px] font-semibold text-gray-500 uppercase tracking-wider px-2.5 py-2.5 align-bottom whitespace-nowrap'
+
+  function openAdd() {
+    setAdding(true)
+    requestAnimationFrame(() => addPanel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }
+
+  return (
+    <div className="w-full">
+      <div className="flex flex-wrap items-end gap-3 mb-4">
+        <div className="mr-auto">
+          <h1 className="text-2xl font-semibold text-gray-900">Implementations</h1>
+          <p className="text-gray-500 text-sm">Signed and paid accounts in onboarding, from payment to CSM handover</p>
+        </div>
+        <label className="relative">
+          <span className="sr-only">Search accounts</span>
+          <Search aria-hidden="true" className="w-4 h-4 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search accounts…" className="pl-8 pr-3 py-2 text-sm border border-gray-200 bg-white rounded-lg w-64" />
+        </label>
+        {!isVisitor && <button type="button" onClick={openAdd} className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700"><Plus className="w-4 h-4" aria-hidden="true" />Add account</button>}
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-5 xl:grid-cols-10 gap-2 mb-3">
+        {CARDS.map(c => (
+          <button key={c.key} type="button" onClick={() => setCard(c.key)} aria-pressed={card === c.key}
+            className={`trial-card text-left rounded-lg border px-3 py-2 transition-colors ${card === c.key ? 'border-blue-500 bg-blue-50/60 ring-1 ring-blue-400' : 'border-gray-200 bg-white'}`}>
+            <span className={`block text-xl font-semibold ${['overdue', 'blocked', 'at_risk'].includes(c.key) && counts[c.key] ? 'text-red-600' : ['payment_due', 'ending_soon', 'handover_due'].includes(c.key) && counts[c.key] ? 'text-amber-700' : 'text-gray-900'}`}>{counts[c.key]}</span>
+            <span className="flex items-center gap-1.5 text-[11px] text-gray-600 whitespace-nowrap"><span className={`w-1.5 h-1.5 rounded-full ${c.dot}`} aria-hidden="true" />{c.label}</span>
+          </button>
+        ))}
+        <div className="rounded-lg border border-gray-200 bg-white px-3 py-2" title="Monthly value of accounts still onboarding">
+          <span className="block text-xl font-semibold text-gray-900">USD {mrrOnboarding.toLocaleString('en-US', { maximumFractionDigits: 0 })}</span>
+          <span className="text-[11px] text-gray-600 whitespace-nowrap">MRR onboarding</span>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2 mb-3 flex-wrap">
+        <MultiFilter label="Sales reps" options={unique(clients.map(c => c.sales_spoc))} selected={salesF} onChange={setSalesF} />
+        <MultiFilter label="Impl reps" options={unique(clients.map(ownerName))} selected={implF} onChange={setImplF} />
+        <MultiFilter label="Countries" options={unique(clients.flatMap(c => countryList(c.country)))} selected={countryF} onChange={setCountryF} />
+        {!!anyFilter && <button onClick={() => { setSalesF([]); setImplF([]); setCountryF([]) }} className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700 px-2 py-1.5"><X className="w-3 h-3" />Clear filters</button>}
+        <span className="text-xs text-gray-500">{filtered.length} of {clients.length} accounts · sorted by what needs attention</span>
+        <span className="ml-auto flex items-center gap-3 text-[11px] text-gray-500">
+          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-green-700" aria-hidden="true" />Done</span>
+          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded border border-gray-300 bg-white" aria-hidden="true" />Pending</span>
+          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded border border-red-300 bg-red-50" aria-hidden="true" />Late</span>
+          <span>Hover a box for its date · click to tick · hover a name for notes</span>
+        </span>
+      </div>
+
+      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+        {filtered.length === 0 ? (
+          <div className="py-16 text-center text-gray-400 text-sm">{search || anyFilter || card !== 'all' ? 'No accounts match these filters.' : 'No accounts yet. Use Add account to start one.'}</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead className="bg-gray-50 border-b border-gray-200">
+                <tr>
+                  <th className={`${th} w-8`}><span className="sr-only">Flag</span></th>
+                  <th className={th}>Account</th>
+                  <th className={th}>Country</th>
+                  <th className={`${th} text-right`}>Stores</th>
+                  <th className={th}>Ticket<span className="block font-normal normal-case tracking-normal">MRR</span></th>
+                  <th className={th}>Paid<span className="block">on</span></th>
+                  <th className={th}>Onboard.<span className="block">period</span></th>
+                  <th className={th}>Start</th>
+                  <th className={th}>Progress</th>
+                  <th className={th}>Days<span className="block">left</span></th>
+                  <th className={th}><MarkerHeadings /></th>
+                  <th className={th}>Go-live<span className="block">confirmed</span></th>
+                  <th className={th}>Status</th>
+                  <th className={th}>Sales</th>
+                  <th className={th}>Impl</th>
+                  <th className={th}>Subdomain</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {filtered.map(c => {
+                  const stage = accountStage(c)
+                  const day = onboardingDay(c)
+                  const left = daysLeft(c)
+                  const period = periodOf(c)
+                  const paid = markerMap(c.markers).paid
+                  const sub = subdomainOf(c.account_url)
+                  const note = latestNotes[c.id] ?? null
+                  const running = ['in_progress', 'ending_soon', 'overdue'].includes(stage)
+                  const start = startOf(c)
+                  return (
+                    <tr key={c.id}
+                      onClick={e => { if (!(e.target as HTMLElement).closest('a,button,[role=dialog],[role=tooltip]')) router.push(`/clients/${c.id}`) }}
+                      className={`cursor-pointer group text-sm ${c.flagged ? 'bg-red-50/50 hover:bg-red-50' : 'hover:bg-blue-50/30'}`}>
+                      <td className="pl-2.5 py-2.5"><AccountFlag kind="client" id={c.id} name={c.name} state={c} canEdit={!isVisitor} /></td>
+                      <td className="px-2.5 py-2.5 min-w-[170px]">
+                        <NotePreview href={`/clients/${c.id}`} heading="Latest note" note={note} label={`Open ${c.name}`} className="font-semibold text-gray-900 hover:text-blue-700">{c.name}</NotePreview>
+                        <p className="text-xs text-gray-500">{c.industry || '—'}{c.rollout === 'phased' ? ' · Phased' : ''}</p>
+                        <FlagComment state={c} className="mt-0.5" />
+                      </td>
+                      <td className="px-2.5 py-2.5 text-gray-700">{c.country ?? '—'}</td>
+                      <td className="px-2.5 py-2.5 text-right whitespace-nowrap">
+                        <span className="font-semibold text-gray-900">{c.stores_subscribed ?? '—'}</span>
+                        {c.live_stores != null && <span className="block text-[11px] text-gray-500">{c.live_stores} live</span>}
+                      </td>
+                      <td className="px-2.5 py-2.5 whitespace-nowrap">
+                        <TicketSizeBadge size={c.ticket_size} />
+                        <span className="block mt-1 text-[11px] text-gray-500">{formatUsd(c.mrr_usd) ?? ''}</span>
+                      </td>
+                      <td className={`px-2.5 py-2.5 whitespace-nowrap ${paid ? 'text-gray-700' : 'font-semibold text-amber-700'}`}>{paid ? formatShort(paid.done_on) : 'Not yet'}</td>
+                      <td className="px-2.5 py-2.5 whitespace-nowrap text-gray-700">{period} days</td>
+                      <td className="px-2.5 py-2.5 whitespace-nowrap text-gray-700">{start ? formatShort(start) : <span className="text-gray-400">Not set</span>}{!c.kickoff_date && c.tentative_start && <span className="block text-[11px] text-gray-500">tentative</span>}</td>
+                      <td className="px-2.5 py-2.5">
+                        {running && day !== null ? (
+                          <span className="flex items-center gap-2 min-w-[130px]">
+                            <span className="h-1.5 w-12 rounded-full bg-gray-100 overflow-hidden shrink-0"><span className={`block h-full rounded-full ${stage === 'overdue' ? 'bg-red-600' : stage === 'ending_soon' ? 'bg-amber-500' : 'bg-blue-600'}`} style={{ width: `${Math.min(100, Math.max(6, Math.round(day / period * 100)))}%` }} /></span>
+                            <span className="text-xs text-gray-600 whitespace-nowrap">Day {day}/{period}</span>
+                          </span>
+                        ) : stage === 'handed_over' ? <span className="flex items-center gap-2"><span className="h-1.5 w-12 rounded-full bg-green-700" /><span className="text-xs text-gray-600">Done</span></span>
+                          : stage === 'scheduled' && start ? <span className="text-xs text-gray-500 whitespace-nowrap">Starts {formatShort(start)}</span> : <span className="text-gray-400">—</span>}
+                      </td>
+                      <td className="px-2.5 py-2.5 whitespace-nowrap">
+                        {running && left !== null ? (left < 0 ? <span className="font-semibold text-red-600">{-left} days over</span> : <span className={`font-semibold ${stage === 'ending_soon' ? 'text-amber-700' : 'text-gray-900'}`}>{left} {left === 1 ? 'day' : 'days'}</span>) : <span className="text-gray-400">—</span>}
+                      </td>
+                      <td className="px-2.5 py-2.5"><MarkerBoxes client={c} clientName={c.name} canEdit={canEdit(c)} /></td>
+                      <td className="px-2.5 py-2.5 whitespace-nowrap">{c.go_live ? format(new Date(`${c.go_live}T00:00:00`), 'd MMM') : <span className="text-gray-400">Set date</span>}</td>
+                      <td className="px-2.5 py-2.5"><span className={`inline-flex text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${STAGE_COLOR[stage]}`}>{STAGE_LABEL[stage]}</span></td>
+                      <td className="px-2.5 py-2.5 whitespace-nowrap text-gray-700">{c.sales_spoc ?? '—'}</td>
+                      <td className="px-2.5 py-2.5 whitespace-nowrap text-gray-700">{c.owner?.full_name?.split(' ')[0] ?? ownerName(c) ?? '—'}</td>
+                      <td className="px-2.5 py-2.5 whitespace-nowrap">
+                        {c.account_url && sub
+                          ? <NotePreview href={c.account_url} external heading="Latest note" note={note} label={`Open ${sub} in a new tab`} className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700">{sub}<ExternalLink className="w-3 h-3" aria-hidden="true" /></NotePreview>
+                          : <span className="text-gray-400">—</span>}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {!isVisitor && <AddAccountPanel ref={addPanel} open={adding} onOpenChange={setAdding} configOptions={configOptions} members={members} currentUserId={currentUserId} />}
+    </div>
+  )
+}

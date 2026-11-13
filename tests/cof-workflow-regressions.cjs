@@ -101,11 +101,12 @@ async function main(){
     await test('generated plans pass the database for 30, 45, 60 and 90 day periods',async()=>{
       for(const days of [30,45,60,90]){const f=fixture(days);const target=await create(f);assert.equal(Number(await scalar('SELECT count(*) FROM public.plan_steps WHERE client_id=$1',[target])),f.scoped_steps.length)}
     })
-    await test('task progress, kickoff, rollout, handover and the report all wait for fee receipt',async()=>{
-      await assert.rejects(db.query("UPDATE public.plan_steps SET status='in_progress' WHERE client_id=$1 AND step_order=1",[client]),/fee receipt/)
-      await assert.rejects(db.query('UPDATE public.clients SET kickoff_date=$1 WHERE id=$2',[date(),client]),/fee receipt/)
-      await assert.rejects(db.query('UPDATE public.clients SET is_handed_over=true WHERE id=$1',[client]),/fee receipt/)
-      await assert.rejects(db.query('INSERT INTO public.rollout_confirmations(client_id,confirmed_date,set_by) VALUES($1,$2,$3)',[client,date(),ids.owner]),/fee receipt/)
+    await test('nothing waits for the fee receipt any more except the Go-Live Report itself',async()=>{
+      const open=await create(fixture())
+      await db.query("UPDATE public.plan_steps SET status='in_progress' WHERE client_id=$1 AND step_order=1",[open])
+      await db.query('UPDATE public.clients SET kickoff_date=$1 WHERE id=$2',[date(),open])
+      await db.query('INSERT INTO public.rollout_confirmations(client_id,confirmed_date,set_by) VALUES($1,$2,$3)',[open,date(),ids.owner])
+      await db.query('UPDATE public.clients SET is_handed_over=true,handover_date=$1 WHERE id=$2',[date(),open])
       await assert.rejects(report(client),/fee receipt/)
     })
     await test('future or pre-signing fee dates and missing payment references are rejected',async()=>{
@@ -117,13 +118,14 @@ async function main(){
       await as('owner')
     })
     await receipt(client,-29)
-    await test('fee receipt fixes kickoff and the reviewer; client products must match the Modules rows',async()=>{
+    await test('fee receipt sets kickoff and the reviewer once; it cannot be changed afterwards',async()=>{
       assert.equal(await scalar('SELECT kickoff_date::text FROM public.clients WHERE id=$1',[client]),date(-29))
       assert.equal(await scalar('SELECT fee_recorded_by FROM public.client_delivery WHERE client_id=$1',[client]),ids.owner)
       await assert.rejects(receipt(client,-9),/cannot be changed/)
       await assert.rejects(db.query('UPDATE public.client_delivery SET fee_recorded_by=$1 WHERE client_id=$2',[ids.other,client]),/permission denied/)
-      await assert.rejects(db.query('UPDATE public.clients SET kickoff_date=$1 WHERE id=$2',[date(-9),client]),/fixed/)
-      await assert.rejects(db.query("UPDATE public.clients SET modules=ARRAY['Operational Audit'] WHERE id=$1",[client]),/must match the signed COF/)
+      // Kickoff and products are no longer tied to the signed COF.
+      await db.query("UPDATE public.clients SET modules=ARRAY['Operational Audit'] WHERE id=$1",[client])
+      await db.query("UPDATE public.clients SET modules=ARRAY['Tasks & Checklists'] WHERE id=$1",[client])
     })
     await test('client inputs are a simple checklist and never block tasks',async()=>{
       await db.query("UPDATE public.plan_steps SET status='in_progress' WHERE client_id=$1 AND 'item:tasks-and-checklists'=ANY(scope_item_ids)",[client])
@@ -136,22 +138,19 @@ async function main(){
       await input(client,'client-spoc',null,'')
       assert.equal(await scalar("SELECT received_on FROM public.client_dependencies WHERE client_id=$1 AND dependency_key='client-spoc'",[client]),null)
     })
-    await test('signed tasks keep their references and cannot be deleted; extra internal tasks are allowed',async()=>{
-      await assert.rejects(db.query("UPDATE public.plan_steps SET scope_item_ids=ARRAY['kickoff'] WHERE client_id=$1 AND step_order=2",[client]),/cannot change/)
-      await assert.rejects(db.query("DELETE FROM public.plan_steps WHERE client_id=$1 AND step_order=1",[client]),/cannot be deleted/)
-      await assert.rejects(db.query("INSERT INTO public.plan_steps(client_id,step_name,ideated_day_range,step_order,scope_item_ids) VALUES($1,'Excluded audit','D3',40,ARRAY['item:operational-audit'])",[client]),/not in the signed COF/)
+    await test('the old task plan is no longer guarded, but a task stays with its client',async()=>{
+      await db.query("INSERT INTO public.plan_steps(client_id,step_name,ideated_day_range,step_order,scope_item_ids) VALUES($1,'Extra audit','D3',41,ARRAY['item:operational-audit'])",[client])
+      await db.query("DELETE FROM public.plan_steps WHERE client_id=$1 AND step_name='Extra audit'",[client])
       await db.query("INSERT INTO public.plan_steps(client_id,step_name,ideated_day_range,step_order) VALUES($1,'Internal check-in','D3',40)",[client])
       await db.query("DELETE FROM public.plan_steps WHERE client_id=$1 AND step_name='Internal check-in'",[client])
       const legacy=await db.transaction(async tx=>{await tx.query("SELECT set_config('app.cof_workflow_create','on',true)");return (await tx.query('SELECT private.create_implementation($1::jsonb,NULL,$2::jsonb)',[JSON.stringify({name:'Legacy destination',owner_id:ids.owner,modules:[]}), '[]'])).rows[0].create_implementation})
       await assert.rejects(db.query('UPDATE public.plan_steps SET client_id=$1 WHERE client_id=$2',[legacy,client]),/cannot be moved/)
     })
-    await test('the report waits for finished tasks or the end of the period, and handover waits for the report',async()=>{
+    await test('the report waits for finished tasks or the end of the period',async()=>{
       const early=await create(fixture());await receipt(early)
       await assert.rejects(report(early),/Finish the onboarding tasks/)
       await finishWork(early);await report(early)
       await assert.rejects(report(client),/Explain the unfinished work/)
-      await assert.rejects(db.query("UPDATE public.plan_steps SET status='done',real_date_completed=$1 WHERE client_id=$2 AND 'go-live-report'=ANY(scope_item_ids)",[date(),client]),/Go-Live Report/)
-      for(const sql of ["status='handed_over'","status_override='handed_over'","is_handed_over=true",`handover_date='${date()}'`])await assert.rejects(db.query(`UPDATE public.clients SET ${sql} WHERE id=$1`,[client]),/Go-Live Report/)
     })
     await finishWork(client)
     await test('the report needs one valid result per in-scope row and a note for every gap',async()=>{
@@ -166,7 +165,6 @@ async function main(){
       assert.equal(saved.dependencies.length,5);assert.equal(saved.steps.length,first.scoped_steps.length)
       await assert.rejects(db.query("UPDATE public.go_live_reports SET report='{}' WHERE client_id=$1",[client]),/permission denied/)
       await assert.rejects(db.query('DELETE FROM public.go_live_reports WHERE client_id=$1',[client]),/permission denied/)
-      await assert.rejects(db.query("UPDATE public.plan_steps SET status='not_started' WHERE client_id=$1 AND step_order=1",[client]),/finalized/)
       await input(client,'device-access',0,'Shared after the report')
       assert.equal((await scalar('SELECT report FROM public.go_live_reports WHERE client_id=$1',[client])).dependencies.find(d=>d.dependency_key==='device-access').received_on,null)
       await db.query("UPDATE public.plan_steps SET status='done',real_date_completed=$1 WHERE client_id=$2 AND scope_item_ids && ARRAY['go-live-report','handover']",[date(),client])
@@ -233,10 +231,8 @@ async function main(){
       assert.equal(await scalar("SELECT type FROM public.notifications WHERE actor_id=$1 AND client_id=$2",[ids.owner,running]),'mention','a person can only send mentions')
       await as('owner')
     })
-    await test('an admin can delete a signed client with fee, report and tasks; single signed tasks stay protected',async()=>{
+    await test('an admin can delete a signed client with fee, report and tasks',async()=>{
       await as('admin')
-      const signedTask=await scalar("SELECT id FROM public.plan_steps WHERE client_id=$1 AND cardinality(scope_item_ids)>0 LIMIT 1",[client])
-      await assert.rejects(db.query('DELETE FROM public.plan_steps WHERE id=$1',[signedTask]),/finalized|cannot be deleted/)
       assert.equal((await db.query('DELETE FROM public.clients WHERE id=$1 RETURNING id',[client])).rows.length,1)
       for (const table of ['plan_steps','client_scope','client_delivery','client_dependencies','go_live_reports']) assert.equal(Number(await scalar(`SELECT count(*) FROM public.${table} WHERE client_id=$1`,[client])),0,table)
       await as('owner')
