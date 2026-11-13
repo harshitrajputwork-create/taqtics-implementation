@@ -29,6 +29,29 @@ function loadTs(relative, overrides = {}, cache = new Map()) {
 async function main() {
   const validation = loadTs('src/lib/validation.ts')
   const utils = loadTs('src/lib/utils.ts')
+  check('note formatting toggles bold, italic and larger text, and reads back without markers', () => {
+    const rich = loadTs('src/lib/rich-text.ts')
+    // Bold wraps the selection (leaving a double-clicked trailing space outside) and a second press removes it.
+    let r = rich.applyFormat('call the client today', 9, 16, 'bold')
+    assert.deepEqual(r, { value: 'call the **client** today', start: 11, end: 17 })
+    assert.equal(rich.applyFormat(r.value, r.start, r.end, 'bold').value, 'call the client today')
+    // Italic inside bold does not treat the bold stars as its own.
+    r = rich.applyFormat('**client**', 2, 8, 'italic')
+    assert.equal(r.value, '***client***')
+    assert.equal(rich.applyFormat(r.value, r.start, r.end, 'italic').value, '**client**')
+    // Larger text toggles on every selected line.
+    r = rich.applyFormat('one\ntwo\nthree', 1, 6, 'larger')
+    assert.equal(r.value, '# one\n# two\nthree')
+    assert.equal(rich.applyFormat(r.value, r.start, r.end, 'larger').value, 'one\ntwo\nthree')
+    assert.deepEqual(rich.parseFormatted('# Blocked\nwaiting on **store list** from *Ali*'), [
+      { larger: true, parts: [{ text: 'Blocked' }] },
+      { larger: false, parts: [{ text: 'waiting on ' }, { text: 'store list', bold: true }, { text: ' from ' }, { text: 'Ali', italic: true }] },
+    ])
+    // Unpaired or spaced stars stay as typed: 2 * 3 is arithmetic, not italic.
+    assert.equal(rich.plainText('2 * 3 * 4 and a **lonely star'), '2 * 3 * 4 and a **lonely star')
+    assert.equal(rich.plainText('# Heading\n**bold** and *it*'), 'Heading\nbold and it')
+    assert.deepEqual(rich.parseFormatted('***both***')[0].parts, [{ text: 'both', bold: true, italic: true }])
+  })
   check('dates reject rolled-over calendar dates', () => {
     assert.throws(() => validation.dateOnly('2026-02-30', 'Date'), /valid date/)
     assert.equal(validation.dateOnly('2024-02-29', 'Date'), '2024-02-29')
@@ -304,6 +327,37 @@ async function main() {
       await as('admin'); await db.query('UPDATE public.trial_accounts SET owner_id=$1 WHERE id=$2',[ids.member,shared])
       assert.equal(await scalar('SELECT owner_id FROM public.trial_accounts WHERE id=$1',[shared]),ids.member)
       assert.equal(await scalar('SELECT sales_spoc FROM public.trial_accounts WHERE id=$1',[shared]),'Shared edit')
+      await as('member')
+    })
+    await test('any workspace member can flag a client or trial for the scrum, visitors cannot, and outcomes are checked',async()=>{
+      // clientId now belongs to another member; the flag still goes through for this member.
+      await as('member')
+      await db.query("SELECT public.set_account_flag('client',$1,true,'  Waiting on store list  ')",[clientId])
+      const row=(await db.query('SELECT flagged,flag_note,flagged_by,flagged_at FROM public.clients WHERE id=$1',[clientId])).rows[0]
+      assert.equal(row.flagged,true); assert.equal(row.flag_note,'Waiting on store list'); assert.equal(row.flagged_by,ids.member); assert.ok(row.flagged_at)
+      await assert.rejects(db.query('UPDATE public.clients SET flagged=false WHERE id=$1 RETURNING id',[clientId]).then(r=>{ if(!r.rows.length) throw new Error('row-level security') }),/row-level security/)
+      await db.query("SELECT public.set_account_flag('client',$1,false,'ignored')",[clientId])
+      const cleared=(await db.query('SELECT flagged,flag_note,flagged_by,flagged_at FROM public.clients WHERE id=$1',[clientId])).rows[0]
+      assert.deepEqual(cleared,{flagged:false,flag_note:null,flagged_by:null,flagged_at:null})
+      const trial=await scalar("INSERT INTO public.trial_accounts(name,owner_id,created_by) VALUES ('Flag me',$1,$1) RETURNING id",[ids.member]); await as('other')
+      await db.query("SELECT public.set_account_flag('trial',$1,true,'Demo blocked')",[trial])
+      assert.equal(await scalar('SELECT flag_note FROM public.trial_accounts WHERE id=$1',[trial]),'Demo blocked')
+      await assert.rejects(db.query("SELECT public.set_account_flag('trial',$1,true,$2)",[trial,'x'.repeat(1001)]),/1,000/)
+      await assert.rejects(db.query("SELECT public.set_account_flag('vendor',$1,true,NULL)",[trial]),/Unknown account/)
+      await assert.rejects(db.query("SELECT public.set_account_flag('trial',$1,true,NULL)",['10000000-0000-4000-8000-0000000000ff']),/not found/)
+      await db.query("UPDATE public.trial_accounts SET status='Lost', lost_reason='Went with a competitor' WHERE id=$1",[trial])
+      await db.query("UPDATE public.trial_accounts SET status='Completed', trial_end_date='2026-11-10', client_sentiment='happy' WHERE id=$1",[trial])
+      await assert.rejects(db.query("UPDATE public.trial_accounts SET client_sentiment='ecstatic' WHERE id=$1",[trial]), e => e.code === '23514')
+      await assert.rejects(db.query('UPDATE public.trial_accounts SET lost_reason=$1 WHERE id=$2',['x'.repeat(2001),trial]), e => e.code === '23514')
+      // The lists show each account's newest team note; personal notes stay private to their author.
+      for (const content of ['First call','**Second** call']) await db.query('INSERT INTO public.client_notes(trial_account_id,author_id,content) VALUES ($1,$2,$3)',[trial,ids.other,content])
+      for (const [content,personal] of [['Team update',false],['my private note',true]]) await db.query('INSERT INTO public.client_notes(client_id,author_id,content,is_personal) VALUES ($1,$2,$3,$4)',[clientId,ids.other,content,personal])
+      assert.equal(await scalar("SELECT content FROM public.latest_account_notes WHERE kind='trial' AND account_id=$1",[trial]),'**Second** call')
+      await as('member')
+      assert.equal(await scalar("SELECT content FROM public.latest_account_notes WHERE kind='client' AND account_id=$1",[clientId]),'Team update')
+      await as('visitor')
+      await assert.rejects(db.query("SELECT public.set_account_flag('trial',$1,true,'nope')",[trial]),/workspace members/)
+      await as('admin'); await db.query('DELETE FROM public.trial_accounts WHERE id=$1',[trial])
       await as('member')
     })
     await test('mention notifications use the real sender and record, and cannot link elsewhere',async()=>{

@@ -6,6 +6,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-11-12',
+    version: 'v1.17',
+    changes: [
+      "Flag any client or free trial with the red flag next to its name and a short comment on the blocker. Anyone in the team can raise or clear it, and the comment shows in red under the name. Use Flagged on the lists to see only those accounts in the morning scrum.",
+      "The lists have a Notes column. Hover the pencil to read the latest team note; on a Completed trial it shows the sales remark, and on a Lost trial the lost remark. Click it to open the notes.",
+      "Free trials have a Running filter: Active trials whose Day 1 is set.",
+      "Marking a trial Lost asks for a lost remark. Marking it Completed asks how the client felt (happy, neutral or unhappy), shown in a Feedback column on the Completed list so sales know who to follow up with.",
+      "Free trials have a Free trial manager, set in the trial's edit form and shown under its name.",
+      "Notes and remarks can be bold, italic or larger: use the buttons above the box, or Ctrl+B and Ctrl+I.",
+      "The use case box on a trial is taller.",
+    ],
+  },
+  {
     date: '2026-11-03',
     version: 'v1.16',
     changes: [

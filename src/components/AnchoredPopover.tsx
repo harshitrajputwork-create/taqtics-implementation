@@ -67,7 +67,7 @@ export default function AnchoredPopover({ anchor, onClose, children, width = 240
   useEffect(() => {
     if (!position || focused.current) return
     focused.current = true
-    panel.current?.querySelector<HTMLElement>('input,button,a[href]')?.focus()
+    panel.current?.querySelector<HTMLElement>('textarea,input,button,a[href]')?.focus()
   }, [position])
 
   return createPortal(<div ref={panel} id={id} role="dialog" aria-label={label}

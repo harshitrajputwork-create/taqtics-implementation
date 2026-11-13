@@ -8,6 +8,7 @@ import { ClientIcon, CompleteIcon, RiskIcon, BlockedIcon } from '@/components/ic
 import DashboardTable from './DashboardTable'
 import { latestStoreCounts } from '@/lib/store-counts'
 import type { StoreCount } from '@/lib/types'
+import type { NoteSummary } from '@/components/NotePreview'
 
 export const metadata = { title: 'Overview' }
 
@@ -31,20 +32,24 @@ export default async function DashboardPage() {
   const { supabase, user } = await getSessionUser()
   if (!user) redirect('/login')
 
-  const [{ data: p, error: profileError }, { data: c, error: clientsError }, { data: sc, error: storeCountsError }] = await Promise.all([
+  const [{ data: p, error: profileError }, { data: c, error: clientsError }, { data: sc, error: storeCountsError }, { data: ln, error: notesError }] = await Promise.all([
     supabase.from('profiles').select('*').eq('id', user.id).single(),
     supabase
       .from('clients')
-      .select(`*, owner:profiles!owner_id(id, full_name, email, role),
+      .select(`*, owner:profiles!owner_id(id, full_name, email, role), flagger:profiles!flagged_by(full_name, email),
                plan_steps(id, status, step_order, step_name, ideated_day_range, real_date_completed)`)
       .order('created_at', { ascending: false }),
     // Recent snapshots only; the newest per client is shown.
     supabase.from('store_counts').select('client_id, snapshot_date, functional, non_functional, total').gte('snapshot_date', new Date(Date.now() - 62 * 864e5).toISOString().slice(0, 10)),
+    supabase.from('latest_account_notes').select('account_id, content, author_name, created_at').eq('kind', 'client'),
   ])
   if (profileError || clientsError) throw new Error('Could not load the client portfolio.')
   // The column stays empty rather than failing the page if store counts can't be read.
   if (storeCountsError) console.error('store_counts', storeCountsError.message)
   const storeCounts = latestStoreCounts((sc ?? []) as StoreCount[])
+  if (notesError) console.error('latest_account_notes', notesError.message)
+  const latestNotes: Record<string, NoteSummary> = {}
+  for (const row of ln ?? []) latestNotes[row.account_id] = { text: row.content, author: row.author_name, at: row.created_at }
   const profile = p
   const rawClients = (c as Client[]) ?? []
 
@@ -115,6 +120,7 @@ export default async function DashboardPage() {
           isVisitor={profile?.role === 'visitor'}
           userId={profile?.id ?? null}
           storeCounts={storeCounts}
+          latestNotes={latestNotes}
         />
       )}
       </div>

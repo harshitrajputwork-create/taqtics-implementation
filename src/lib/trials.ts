@@ -1,5 +1,5 @@
 import { differenceInCalendarDays, parseISO } from 'date-fns'
-import type { TrialAccount, TrialStatus } from '@/lib/types'
+import type { TrialAccount, TrialSentiment, TrialStatus } from '@/lib/types'
 
 /** Trial statuses in the order they are shown. A trial becomes Converted only through client creation. */
 export const TRIAL_STATUSES: TrialStatus[] = ['Active', 'Completed', 'Stalled', 'Converted', 'Lost']
@@ -40,4 +40,20 @@ export function trialNextStep(trial: Pick<TrialAccount, 'status' | 'trial_start_
     case 'Converted': return { text: 'Converted to an implementation client.' }
     case 'Lost': return { text: 'The client did not go ahead.' }
   }
+}
+
+/** How the client felt about a completed trial, so sales know who to follow up with first. */
+export const TRIAL_SENTIMENTS: { value: TrialSentiment; face: string; label: string }[] = [
+  { value: 'happy', face: '😊', label: 'Happy' },
+  { value: 'neutral', face: '😐', label: 'Neutral' },
+  { value: 'unhappy', face: '🙁', label: 'Unhappy' },
+]
+
+export function sentimentOf(value: string | null | undefined) {
+  return TRIAL_SENTIMENTS.find(item => item.value === value) ?? null
+}
+
+/** An Active trial whose Day 1 is set, so the client is using it now. */
+export function isRunning(trial: Pick<TrialAccount, 'status' | 'trial_start_date'>): boolean {
+  return trial.status === 'Active' && !!trial.trial_start_date
 }

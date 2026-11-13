@@ -1,6 +1,8 @@
 'use client'
 
 import Select from '@/components/ui/Select'
+import RichText from '@/components/RichText'
+import { plainText } from '@/lib/rich-text'
 import DateInput from '@/components/ui/DateInput'
 import { actionErrorMessage } from '@/lib/action-error'
 
@@ -314,7 +316,7 @@ export default function PlannerClient({
                   {u.isPersonal && <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500">Personal</span>}
                   <span className="text-xs text-gray-400">{relativeDay(u.createdAt)} · {u.authorName}</span>
                 </div>
-                <p className="text-sm text-gray-600 leading-relaxed">{u.content}</p>
+                <RichText text={u.content} className="text-sm text-gray-600 leading-relaxed" />
               </div>
             ))}
           </div>
@@ -334,14 +336,14 @@ export default function PlannerClient({
                 <div key={n.id} className="flex items-start gap-3 px-4 py-3">
                   <button
                     onClick={() => toggleNoteDone(n)}
-                    aria-label={`${n.deadline_done ? 'Mark not done' : 'Mark done'}: ${n.content}`}
+                    aria-label={`${n.deadline_done ? 'Mark not done' : 'Mark done'}: ${plainText(n.content)}`}
                     aria-pressed={n.deadline_done}
                     className={`w-4 h-4 mt-0.5 rounded border flex-shrink-0 flex items-center justify-center transition-colors ${n.deadline_done ? 'bg-green-500 border-green-500' : 'border-gray-300 hover:border-gray-400'}`}
                   >
                     {n.deadline_done && <Check className="w-3 h-3 text-white" />}
                   </button>
                   <div className="flex-1 min-w-0">
-                    <p className={`text-sm ${n.deadline_done ? 'text-gray-400 line-through' : 'text-gray-700'}`}>{n.content}</p>
+                    <RichText text={n.content} className={`text-sm ${n.deadline_done ? 'text-gray-400 line-through' : 'text-gray-700'}`} />
                     <div className="flex items-center gap-2 mt-1">
                       <Link href={entityLink(n.clientId, n.trialAccountId, n.id)} className={`flex items-center gap-1 text-xs hover:underline ${n.trialAccountId ? 'text-purple-700' : 'text-blue-600'}`}>
                         {n.clientName} <ArrowUpRight aria-hidden="true" className="w-3 h-3" />
