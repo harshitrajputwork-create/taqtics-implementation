@@ -80,8 +80,9 @@ CREATE POLICY markers_delete ON public.client_markers FOR DELETE TO authenticate
 CREATE TRIGGER audit_client_markers AFTER INSERT OR UPDATE OR DELETE ON public.client_markers FOR EACH ROW EXECUTE FUNCTION private.audit_row('onboarding', 'marker', 'marker');
 
 -- Carry over what the old plans recorded. Handed-over accounts finished everything, so a marker
--- with no date of its own is dated on the handover.
-CREATE TEMP TABLE marker_seed (client_id uuid, marker text, done_on date) ON COMMIT DROP;
+-- with no date of its own is dated on the handover and labelled so: that date is not when the work
+-- was done, and analytics leave it out of delays.
+CREATE TEMP TABLE marker_seed (client_id uuid, marker text, done_on date, filled boolean NOT NULL DEFAULT false) ON COMMIT DROP;
 INSERT INTO marker_seed
 SELECT c.id, 'paid', COALESCE(d.fee_received_on, CASE WHEN NOT EXISTS (SELECT 1 FROM public.client_scope s WHERE s.client_id = c.id) THEN c.kickoff_date END)
   FROM public.clients c LEFT JOIN public.client_delivery d ON d.client_id = c.id;
@@ -104,13 +105,13 @@ SELECT s.client_id, 'configured', max(s.real_date_completed)
 HAVING bool_and(s.status = 'done' AND s.real_date_completed IS NOT NULL);
 INSERT INTO marker_seed SELECT client_id, 'requested', done_on FROM marker_seed WHERE marker = 'received';
 INSERT INTO marker_seed
-SELECT c.id, m.marker, c.handover_date
+SELECT c.id, m.marker, c.handover_date, m.marker <> 'handed_over'
   FROM public.clients c CROSS JOIN unnest(ARRAY['paid', 'requested', 'received', 'configured', 'approved', 'trained', 'adopted', 'onboarded', 'handed_over']) AS m(marker)
  WHERE c.is_handed_over AND c.handover_date IS NOT NULL;
 INSERT INTO public.client_markers (client_id, marker, done_on, done_by_name)
-SELECT DISTINCT ON (client_id, marker) client_id, marker, done_on, 'Carried over from the old plan'
+SELECT DISTINCT ON (client_id, marker) client_id, marker, done_on, CASE WHEN filled THEN 'Dated on the handover (carried over)' ELSE 'Carried over from the old plan' END
   FROM marker_seed WHERE done_on IS NOT NULL
- ORDER BY client_id, marker, done_on;
+ ORDER BY client_id, marker, filled, done_on;
 
 -- 4. Signed documents, kept as links for now.
 CREATE TABLE public.client_documents (

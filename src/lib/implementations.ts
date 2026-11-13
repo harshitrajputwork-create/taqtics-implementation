@@ -17,6 +17,9 @@ export const MARKERS: { key: ClientMarkerKey; short: string; label: string; at: 
   { key: 'handed_over', short: 'CSM', label: 'Handed over to Customer Success Manager', at: p => p },
 ]
 
+/** Who a marker was ticked by when the migration dated it on the handover because the old plan had no date. */
+export const FILLED_ON_HANDOVER = 'Dated on the handover (carried over)'
+
 export const ROLLOUTS = [{ value: 'single', label: 'Single go-live' }, { value: 'phased', label: 'Phased by stores & products' }] as const
 export const ONBOARDING_PERIOD_OPTIONS = [7, 10, 15, 21, 30, 45, 60, 90, 120]
 
