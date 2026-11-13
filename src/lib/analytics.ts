@@ -1,6 +1,6 @@
 import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
 import type { Client, ClientMarker, TrialAccount, TrialUseCase } from '@/lib/types'
-import { MARKERS, accountStage, isActive, markerMap, phaseAsPlan, plannedOn, withPhases } from '@/lib/implementations'
+import { FILLED_ON_HANDOVER, MARKERS, accountStage, isActive, markerMap, phaseAsPlan, plannedOn, withPhases } from '@/lib/implementations'
 import { TRIAL_MILESTONES, milestoneMap, trialLength, trialStage } from '@/lib/trials'
 
 export type AnalyticsTrial = TrialAccount & { use_cases?: TrialUseCase[] }
@@ -163,6 +163,8 @@ export function markerDelays(c: AnalyticsClient, today = new Date()): { key: str
       if (c.phases?.length && m.key === 'paid') continue
       const planned = plannedOn(t, m.key)
       if (!planned) continue
+      // A date filled in on the handover is not when the work was done.
+      if (done[m.key]?.done_by_name === FILLED_ON_HANDOVER) continue
       const actual = done[m.key]?.done_on
       if (actual) out.push({ key: m.key, late: Math.max(0, days(planned, actual)) })
       else if (planned < now && isActive(accountStage(c, today))) out.push({ key: m.key, late: days(planned, now) })
