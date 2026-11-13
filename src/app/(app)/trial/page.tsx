@@ -18,7 +18,7 @@ export default async function TrialDashboardPage() {
   const [{ data: t, error: trialsError }, { data: opts, error: optionsError }, { data: m, error: membersError }, { data: me, error: profileError }, { data: ln, error: notesError }] = await Promise.all([
     supabase
       .from('trial_accounts')
-      .select('*, owner:profiles!owner_id(id, full_name, email, role), flagger:profiles!flagged_by(full_name, email)')
+      .select('*, owner:profiles!owner_id(id, full_name, email, role), flagger:profiles!flagged_by(full_name, email), milestones:trial_milestones(trial_account_id, milestone, done_on, done_by, done_by_name)')
       .order('created_at', { ascending: false }),
     supabase.from('config_options').select('*').order('sort_order'),
     supabase.from('profiles').select('id, full_name, email, role').in('role', ['admin', 'member']).order('full_name'),
@@ -38,7 +38,7 @@ export default async function TrialDashboardPage() {
 
   return (
     <div className="tracker-page p-4 sm:p-6 lg:p-8 w-full">
-      <TrialDashboardClient initialTrials={trials} latestNotes={latestNotes} configOptions={configOptions} members={members} isVisitor={isVisitor} />
+      <TrialDashboardClient initialTrials={trials} latestNotes={latestNotes} currentUserId={user.id} configOptions={configOptions} members={members} isVisitor={isVisitor} />
     </div>
   )
 }

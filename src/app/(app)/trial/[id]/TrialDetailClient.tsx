@@ -1,28 +1,25 @@
 'use client'
 
-import Select from '@/components/ui/Select'
-import CountryMultiSelect from '@/components/ui/CountryMultiSelect'
-import { INDUSTRIES } from '@/lib/industries'
-import { TRIAL_STATUSES, TRIAL_SENTIMENTS, sentimentOf, trialDays, trialLength, trialNextStep } from '@/lib/trials'
+import { STAGE_LABEL, TRIAL_STATUSES, TRIAL_SENTIMENTS, sentimentOf, trialDays, trialLength, trialNextStep, trialStage, trialEndsOn } from '@/lib/trials'
 import DateInput from '@/components/ui/DateInput'
 import { actionErrorMessage } from '@/lib/action-error'
 
-import { useState, useTransition, useEffect } from 'react'
+import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
-  ExternalLink, CalendarClock, Trash2, Send, ArrowRight, SquarePen, Save, X, Download, Plus, KeyRound, CirclePause, CircleX, Columns3, CircleDot, BadgeCheck, MessageSquareText, UserRound,
+  CalendarClock, Trash2, ArrowRight, Save, Download, Plus, KeyRound, CirclePause, CircleX, Columns3, CircleDot, BadgeCheck, MessageSquareText,
 } from 'lucide-react'
-import { TrialIcon, CompleteIcon, NotesIcon, UseCasesIcon, ImplementationIcon } from '@/components/icons'
-import MentionTextarea from '@/components/MentionTextarea'
+import { TrialIcon, CompleteIcon, ImplementationIcon } from '@/components/icons'
 import RichText from '@/components/RichText'
 import { RichTextarea } from '@/components/FormatToolbar'
-import AccountFlag, { FlagComment } from '@/components/AccountFlag'
-import { updateTrialAccountAction, addTrialNoteAction, deleteTrialNoteAction, toggleTrialNoteDeadlineDoneAction, deleteTrialAccountAction } from '../actions'
-import { formatDate, subdomainOf, downloadCsv, defaultDemoPassword, todayIso } from '@/lib/utils'
-import FirstLoginGuideButton from '@/components/FirstLoginGuideButton'
-import { TICKET_SIZES, TICKET_SIZE_COLOR, TRIAL_TICKET_BANDS } from '@/lib/ticket-size'
-import type { TrialAccount, TrialStatus, TrialSentiment, ClientNoteEntry, ConfigOption, Profile, DemoCredential } from '@/lib/types'
+import { updateTrialAccountAction } from '../actions'
+import { formatDate, downloadCsv, defaultDemoPassword, todayIso } from '@/lib/utils'
+import type { TrialAccount, TrialStatus, TrialSentiment, ClientNoteEntry, ConfigOption, Profile, DemoCredential, TrialUseCase } from '@/lib/types'
+import TrialHeader from './TrialHeader'
+import TrialMilestonesCard from './TrialMilestonesCard'
+import TrialUseCases from './TrialUseCases'
+import TrialNotes from './TrialNotes'
 
 const STATUSES = TRIAL_STATUSES
 const STATUS_ICON = { Active: TrialIcon, Completed: BadgeCheck, Stalled: CirclePause, Converted: CompleteIcon, Lost: CircleX }
@@ -35,58 +32,6 @@ const STATUS_COLOR: Record<TrialStatus, string> = {
 }
 
 const inputCls = 'text-sm border border-gray-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-purple-500 bg-white'
-
-function NoteRow({ note, currentUserId, onDelete, onToggleDeadline }: {
-  note: ClientNoteEntry
-  currentUserId: string
-  onDelete: () => void
-  onToggleDeadline: (done: boolean) => void
-}) {
-  const [confirmDel, setConfirmDel] = useState(false)
-  const isOwn = note.author_id === currentUserId
-  const overdue = note.deadline && !note.deadline_done && note.deadline < new Date().toISOString().split('T')[0]
-
-  return (
-    <div id={`note-${note.id}`} className="px-4 py-3 group">
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <span className="text-xs font-semibold text-gray-700">{note.author_name ?? 'Someone'}</span>
-          <span className="text-[10px] text-gray-400">{formatDate(note.created_at)}</span>
-        </div>
-        {isOwn && (
-          <button
-            onClick={() => { if (!confirmDel) { setConfirmDel(true); return } onDelete() }}
-            aria-label={confirmDel ? 'Confirm delete note' : 'Delete note'}
-            title={confirmDel ? 'Click again to confirm' : 'Delete'}
-            className={`opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 p-1 rounded-md transition-all ${confirmDel ? 'sm:opacity-100 text-red-600 bg-red-50' : 'text-gray-300 hover:text-red-600 hover:bg-red-50'}`}
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-        )}
-      </div>
-      <RichText text={note.content} className="text-sm text-gray-700 mt-1 leading-relaxed" mentionClassName="text-purple-700" />
-      {note.spoke_with && (
-        <p className="text-[11px] text-gray-400 mt-1">Spoke with: <span className="text-gray-600 font-medium">{note.spoke_with}</span></p>
-      )}
-      {note.deadline && (
-        <button
-          onClick={() => isOwn && onToggleDeadline(!note.deadline_done)}
-          disabled={!isOwn}
-          aria-label={`${note.deadline_done ? 'Mark not done' : 'Mark done'}: due ${formatDate(note.deadline)}`}
-          aria-pressed={note.deadline_done}
-          className={`flex items-center gap-1 mt-1.5 text-[11px] font-medium px-2 py-0.5 rounded-full border transition-colors ${
-            note.deadline_done ? 'bg-green-50 text-green-700 border-green-200'
-              : overdue ? 'bg-red-50 text-red-700 border-red-200'
-              : 'bg-amber-50 text-amber-700 border-amber-200'
-          } ${isOwn ? 'cursor-pointer hover:opacity-80' : 'cursor-default'}`}
-        >
-          {note.deadline_done ? <CompleteIcon aria-hidden="true" className="w-3 h-3" /> : <CalendarClock aria-hidden="true" className="w-3 h-3" />}
-          {note.deadline_done ? 'Done' : overdue ? 'Overdue' : 'Due'} {formatDate(note.deadline)}
-        </button>
-      )}
-    </div>
-  )
-}
 
 /** Happy / neutral / unhappy faces for how the client felt about a completed trial. */
 function SentimentPicker({ value, onChange, labelledBy, disabled }: { value: TrialSentiment | null; onChange: (value: TrialSentiment) => void; labelledBy: string; disabled?: boolean }) {
@@ -114,9 +59,10 @@ function SentimentPicker({ value, onChange, labelledBy, disabled }: { value: Tri
 }
 
 export default function TrialDetailClient({
-  trial, credentials: initialCredentials, notes: initialNotes, currentUserId, configOptions, members, isAdmin, isVisitor,
+  trial, credentials: initialCredentials, notes, useCases, currentUserId, configOptions, members, isAdmin, isVisitor,
 }: {
   trial: TrialAccount
+  useCases: TrialUseCase[]
   credentials: DemoCredential[] | null
   notes: ClientNoteEntry[]
   currentUserId: string
@@ -126,23 +72,11 @@ export default function TrialDetailClient({
   isVisitor: boolean
 }) {
   const router = useRouter()
-  const [notes, setNotes] = useState(initialNotes)
-  useEffect(() => { setNotes(initialNotes) }, [initialNotes])
   const [isPending, start] = useTransition()
   const [saveError, setSaveError] = useState<string | null>(null)
   const [errorSection, setErrorSection] = useState<'account' | 'status' | 'useCase' | 'notes'>('account')
   const [editing, setEditing] = useState(false)
-  const [showDelete, setShowDelete] = useState(false)
-  const [confirmText, setConfirmText] = useState('')
-  const [deleteError, setDeleteError] = useState<string | null>(null)
-  const [deletePending, startDelete] = useTransition()
 
-  const [name, setName] = useState(trial.name)
-  const [trialUrl, setTrialUrl] = useState(trial.trial_url ?? '')
-  const [salesSpoc, setSalesSpoc] = useState(trial.sales_spoc ?? '')
-  const [country, setCountry] = useState(trial.country ?? '')
-  const [companySize, setCompanySize] = useState(trial.company_size ?? '')
-  const [industry, setIndustry] = useState(trial.industry ?? '')
   // Marking a trial Completed asks for the date it ended and the sales team's remark.
   const [completing, setCompleting] = useState(false)
   const [completedOn, setCompletedOn] = useState(trial.trial_end_date ?? todayIso())
@@ -153,21 +87,8 @@ export default function TrialDetailClient({
   const [losing, setLosing] = useState(false)
   const [editingLost, setEditingLost] = useState(false)
   const [lostReason, setLostReason] = useState(trial.lost_reason ?? '')
-  // The free trial manager is the trial's owner; only they or an admin can hand it to someone else.
-  const [ownerId, setOwnerId] = useState(trial.owner_id ?? '')
-  const canReassign = isAdmin || !trial.owner_id || trial.owner_id === currentUserId
-  const [modules, setModules] = useState<string[]>(trial.modules ?? [])
-  const [startDate, setStartDate] = useState(trial.trial_start_date ?? '')
-  const [endDate, setEndDate] = useState(trial.trial_end_date ?? '')
 
-  const [useCaseNotes, setUseCaseNotes] = useState(trial.use_case_notes ?? '')
-  const [savingUseCase, setSavingUseCase] = useState(false)
 
-  const [content, setContent] = useState('')
-  const [mentionedIds, setMentionedIds] = useState<string[]>([])
-  const [showDeadline, setShowDeadline] = useState(false)
-  const [deadline, setDeadline] = useState('')
-  const [spokeWith, setSpokeWith] = useState('')
 
   const credentialsVisible = !isVisitor && initialCredentials !== null
   const [credentials, setCredentials] = useState<DemoCredential[]>(initialCredentials ?? [])
@@ -177,53 +98,13 @@ export default function TrialDetailClient({
   const [addingColumn, setAddingColumn] = useState(false)
   const [newColumnName, setNewColumnName] = useState('')
 
-  const spocOptions    = configOptions.filter((o) => o.config_key === 'sales_spoc')
-    const moduleOptions  = configOptions.filter((o) => o.config_key === 'module')
-  const moduleLabels = [...new Set([...moduleOptions.map((option) => option.label), ...modules])]
+  const moduleOptions = configOptions.filter((o) => o.config_key === 'module').map((o) => o.label)
   const days = trialDays(trial)
   const plannedDays = trialLength(trial)
   const nextStep = trialNextStep(trial)
   const trialEnded = ['Completed', 'Converted', 'Lost'].includes(trial.status)
   const pastPlan = trial.status === 'Active' && days !== null && days > plannedDays
   const suggestedPassword = defaultDemoPassword(trial.trial_url)
-  const StatusIcon = STATUS_ICON[trial.status]
-
-  function toggleModule(label: string) {
-    setModules((prev) => (prev.includes(label) ? prev.filter((m) => m !== label) : [...prev, label]))
-  }
-
-  function saveMeta() {
-    if (isPending || !name.trim()) return
-    setErrorSection('account')
-    setSaveError(null)
-    start(async () => {
-      try {
-        const result = await updateTrialAccountAction(trial.id, {
-          name, trialUrl, salesSpoc, country, companySize, industry, modules,
-          trialStartDate: startDate || null, trialEndDate: endDate || null,
-          ...(ownerId !== (trial.owner_id ?? '') ? { ownerId: ownerId || null } : {}),
-        })
-        if (result.error) throw new Error(result.error)
-        setEditing(false)
-        router.refresh()
-      } catch (error) { setSaveError(actionErrorMessage(error, 'Could not save the account.')) }
-    })
-  }
-
-  function saveUseCaseNotes() {
-    if (savingUseCase || isVisitor) return
-    setSavingUseCase(true)
-    setErrorSection('useCase')
-    setSaveError(null)
-    start(async () => {
-      try {
-        const result = await updateTrialAccountAction(trial.id, { useCaseNotes })
-        if (result.error) throw new Error(result.error)
-        router.refresh()
-      } catch (error) { setSaveError(actionErrorMessage(error, 'Could not save the use case notes.')) }
-      finally { setSavingUseCase(false) }
-    })
-  }
 
   function completeTrial() {
     if (isPending || !completedOn) return
@@ -304,28 +185,6 @@ export default function TrialDetailClient({
     start(async () => {
       try { const result = await updateTrialAccountAction(trial.id, { status }); if (result.error) throw new Error(result.error); router.refresh() }
       catch (error) { setSaveError(actionErrorMessage(error, 'Could not update the status.')) }
-    })
-  }
-
-  function handleDelete() {
-    if (confirmText !== trial.name) return
-    setDeleteError(null)
-    startDelete(async () => {
-      try { const result = await deleteTrialAccountAction(trial.id); if (result?.error) setDeleteError(result.error) }
-      catch (error) { setDeleteError(actionErrorMessage(error, 'Could not delete the trial account.')) }
-    })
-  }
-
-  function postNote() {
-    if (!content.trim() || isPending) return
-    setErrorSection('notes')
-    setSaveError(null)
-    start(async () => {
-      try {
-        await addTrialNoteAction(trial.id, content, showDeadline ? deadline || null : null, mentionedIds, spokeWith || null)
-        setContent(''); setMentionedIds([]); setShowDeadline(false); setDeadline(''); setSpokeWith('')
-        router.refresh()
-      } catch (error) { setSaveError(actionErrorMessage(error, 'Could not post the note.')) }
     })
   }
 
@@ -417,30 +276,8 @@ export default function TrialDetailClient({
     )
   }
 
-  function deleteNote(id: string) {
-    if (isPending) return
-    setErrorSection('notes')
-    setSaveError(null)
-    start(async () => {
-      try { await deleteTrialNoteAction(id, trial.id); setNotes(prev => prev.filter(n => n.id !== id)) }
-      catch (error) { setSaveError(actionErrorMessage(error, 'Could not delete the note.')) }
-    })
-  }
-
-  function toggleDeadline(id: string, done: boolean) {
-    if (isPending) return
-    setErrorSection('notes')
-    const previous = notes
-    setNotes((prev) => prev.map((n) => (n.id === id ? { ...n, deadline_done: done } : n)))
-    setSaveError(null)
-    start(async () => {
-      try { await toggleTrialNoteDeadlineDoneAction(id, trial.id, done) }
-      catch (error) { setNotes(previous); setSaveError(actionErrorMessage(error, 'Could not update the due date.')) }
-    })
-  }
-
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-[340px_minmax(0,1fr)] gap-6 items-start">
+    <div className="grid grid-cols-1 xl:grid-cols-[400px_minmax(0,1fr)] gap-6 items-start">
       {/* Next step and trial progress */}
       <div className="xl:col-span-2 bg-white border border-gray-200 rounded-xl p-5 flex flex-col md:flex-row md:items-center gap-4">
         <div className="flex-1 min-w-0">
@@ -452,7 +289,7 @@ export default function TrialDetailClient({
             <div className="flex items-center justify-between gap-2 text-xs text-gray-500">
               <span>{formatDate(trial.trial_start_date)}</span>
               <span className={pastPlan ? 'font-semibold text-amber-700' : 'font-medium text-gray-700'}>{trialEnded ? `${days}-day trial` : `Day ${days} of ${plannedDays}`}</span>
-              <span>{trial.trial_end_date ? formatDate(trial.trial_end_date) : `${plannedDays} days`}</span>
+              <span>{formatDate(trial.trial_end_date ?? trialEndsOn(trial))}</span>
             </div>
             <div role="progressbar" aria-label="Trial progress" aria-valuemin={0} aria-valuemax={plannedDays} aria-valuenow={Math.min(days, plannedDays)} className="mt-1.5 h-1.5 rounded-full bg-gray-100 overflow-hidden">
               <div className={`h-full rounded-full ${pastPlan ? 'bg-amber-500' : trialEnded ? 'bg-gray-400' : 'bg-purple-500'}`} style={{ width: `${Math.min(100, Math.round((days / plannedDays) * 100))}%` }} />
@@ -470,205 +307,18 @@ export default function TrialDetailClient({
         )}
       </div>
 
-      {/* Left column — identity + status */}
+      <TrialHeader trial={trial} configOptions={configOptions} members={members} isAdmin={isAdmin} isVisitor={isVisitor} currentUserId={currentUserId} editing={editing} onEditingChange={setEditing} />
+
+      {/* Left column: milestones, outcome, user IDs */}
       <div className="space-y-6">
-      {/* Header */}
-      <div className="bg-white border border-gray-200 rounded-xl p-5">
-        {saveError && errorSection === 'account' && <p role="alert" className="text-sm text-red-600 mb-3">{saveError}</p>}
-        {editing ? (
-          <div className="space-y-3">
-            <input value={name} onChange={(e) => setName(e.target.value)} className={`${inputCls} w-full text-lg font-semibold`} />
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs text-gray-400 block mb-1">Trial URL</label>
-                <input value={trialUrl} onChange={(e) => setTrialUrl(e.target.value)} placeholder="https://account.taqtics.co/" className={`${inputCls} w-full`} />
-              </div>
-              <div>
-                <label htmlFor="trial-sales-spoc" className="text-xs text-gray-400 block mb-1">Sales SPOC</label>
-                <Select id="trial-sales-spoc" value={salesSpoc} onChange={(e) => setSalesSpoc(e.target.value)} className={`${inputCls} w-full`}>
-                  <option value="">Select Sales SPOC</option>
-                  {salesSpoc && !spocOptions.some((option) => option.label === salesSpoc) && <option value={salesSpoc}>{salesSpoc}</option>}
-                  {spocOptions.map((o) => <option key={o.id} value={o.label}>{o.label}</option>)}
-                </Select>
-              </div>
-              <div>
-                <label htmlFor="trial-manager" className="text-xs text-gray-400 block mb-1">Free trial manager</label>
-                <Select id="trial-manager" value={ownerId} onChange={(e) => setOwnerId(e.target.value)} disabled={!canReassign} title={canReassign ? undefined : 'Only the current manager or an admin can hand this trial over.'} className={`${inputCls} w-full`}>
-                  <option value="">Unassigned</option>
-                  {ownerId && !members.some((m) => m.id === ownerId) && <option value={ownerId}>{trial.owner?.full_name ?? trial.owner?.email ?? 'Current manager'}</option>}
-                  {members.map((m) => <option key={m.id} value={m.id}>{m.full_name ?? m.email}</option>)}
-                </Select>
-              </div>
-              <div>
-                <span id="trial-countries" className="text-xs text-gray-400 block mb-1">Countries</span>
-                <CountryMultiSelect value={country} onChange={setCountry} aria-labelledby="trial-countries" className={`${inputCls} w-full`} />
-              </div>
-              <div>
-                <label htmlFor="trial-sector" className="text-xs text-gray-400 block mb-1">Sector</label>
-                <Select id="trial-sector" value={industry} onChange={(e) => setIndustry(e.target.value)} className={`${inputCls} w-full`}>
-                  <option value="">Select sector</option>
-                  {industry && !INDUSTRIES.includes(industry) && <option value={industry}>{industry}</option>}
-                  {INDUSTRIES.map((i) => <option key={i} value={i}>{i}</option>)}
-                </Select>
-              </div>
-              <div>
-                <label className="text-xs text-gray-400 block mb-1">Trial start</label>
-                <DateInput value={startDate} onChange={(e) => setStartDate(e.target.value)} className={`${inputCls} w-full`} />
-              </div>
-              <div>
-                <label className="text-xs text-gray-400 block mb-1">{trial.status === 'Completed' ? 'Completed on' : 'Target end date'}</label>
-                <DateInput value={endDate} onChange={(e) => setEndDate(e.target.value)} className={`${inputCls} w-full`} />
-              </div>
-            </div>
-            <div>
-              <label className="text-xs text-gray-400 block mb-1.5">Ticket size (monthly value)</label>
-              <div className="flex gap-2 flex-wrap">
-                {TICKET_SIZES.map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    onClick={() => setCompanySize(companySize === s ? '' : s)}
-                    className={`text-xs font-semibold px-3 py-1.5 rounded-full border transition-all ${
-                      companySize === s ? TICKET_SIZE_COLOR[s] : 'bg-gray-50 text-gray-500 border-gray-200 hover:border-gray-300'
-                    }`}
-                  >
-                    {s} <span className="font-normal opacity-80">{TRIAL_TICKET_BANDS[s]}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-            {moduleLabels.length > 0 && (
-              <div>
-                <label className="text-xs text-gray-400 block mb-1.5">Modules being shown</label>
-                <div className="flex flex-wrap gap-1.5">
-                  {moduleLabels.map((module) => {
-                    const active = modules.includes(module)
-                    return (
-                      <button
-                        key={module}
-                        type="button"
-                        onClick={() => toggleModule(module)}
-                        aria-pressed={active}
-                        className={`text-xs font-medium px-2.5 py-1 rounded-full border transition-colors ${
-                          active ? 'bg-purple-100 text-purple-700 border-purple-300' : 'bg-gray-50 text-gray-500 border-gray-200 hover:border-gray-300'
-                        }`}
-                      >
-                        {module}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
-            <div className="flex gap-2">
-              <button onClick={saveMeta} disabled={isPending || !name.trim()} className="flex items-center gap-1 px-3 py-1.5 bg-purple-600 text-white text-xs font-semibold rounded-lg hover:bg-purple-700 disabled:opacity-40">
-                <Save aria-hidden="true" className="w-3.5 h-3.5" /> {isPending ? 'Saving…' : 'Save'}
-              </button>
-              <button disabled={isPending} onClick={() => {
-                setName(trial.name); setTrialUrl(trial.trial_url ?? ''); setSalesSpoc(trial.sales_spoc ?? ''); setCountry(trial.country ?? ''); setCompanySize(trial.company_size ?? ''); setIndustry(trial.industry ?? ''); setModules(trial.modules ?? []); setStartDate(trial.trial_start_date ?? ''); setEndDate(trial.trial_end_date ?? ''); setOwnerId(trial.owner_id ?? ''); setSaveError(null); setEditing(false)
-              }} className="px-3 py-1.5 text-xs text-gray-500 hover:bg-gray-100 rounded-lg">Cancel</button>
-            </div>
+      <TrialMilestonesCard trialId={trial.id} trialName={trial.name} milestones={trial.milestones} canEdit={!isVisitor} />
 
-            {isAdmin && (
-              <div className="border border-red-200 rounded-xl p-4 bg-red-50/50">
-                <p className="text-xs font-semibold text-red-700 mb-2">Danger zone</p>
-                {!showDelete ? (
-                  <button
-                    type="button"
-                    onClick={() => setShowDelete(true)}
-                    className="flex items-center gap-1.5 text-xs text-red-600 hover:text-red-700 font-medium"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" /> Delete this trial account
-                  </button>
-                ) : (
-                  <div className="space-y-2">
-                    <p className="text-xs text-red-700">
-                      Deletes <strong>{trial.name}</strong> and its notes. This can't be undone.
-                    </p>
-                    <p className="text-xs text-gray-500">
-                      Type <strong>{trial.name}</strong> to confirm.
-                    </p>
-                    <input
-                      value={confirmText}
-                      onChange={(e) => setConfirmText(e.target.value)}
-                      placeholder={trial.name}
-                      className={`${inputCls} w-full border-red-200 focus:ring-red-400`}
-                    />
-                    {deleteError && <p className="text-xs text-red-600">{deleteError}</p>}
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={handleDelete}
-                        disabled={confirmText !== trial.name || deletePending}
-                        className="px-3 py-1.5 bg-red-600 text-white text-xs font-semibold rounded-lg hover:bg-red-700 disabled:opacity-40 transition-colors"
-                      >
-                        {deletePending ? 'Deleting…' : 'Permanently delete'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => { setShowDelete(false); setConfirmText(''); setDeleteError(null) }}
-                        className="text-xs text-gray-400 hover:text-gray-600 px-2"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        ) : (
-          <>
-            <div className="flex flex-col gap-2.5 mb-2">
-              <div className="flex items-center gap-2 flex-wrap">
-                <TrialIcon aria-hidden="true" className="w-5 h-5 text-purple-600" /><h1 className="text-xl font-semibold text-gray-900">{trial.name}</h1>
-                {!isVisitor && (
-                  <button onClick={() => setEditing(true)} aria-label="Edit trial account" className="p-1 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-md">
-                    <SquarePen aria-hidden="true" className="w-3.5 h-3.5" />
-                  </button>
-                )}
-                <span className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2 py-0.5 rounded-full border ${STATUS_COLOR[trial.status]}`}><StatusIcon aria-hidden="true" className="w-3.5 h-3.5" />{trial.status}</span>
-                <AccountFlag kind="trial" id={trial.id} name={trial.name} state={trial} canEdit={!isVisitor} size="md" />
-              </div>
-              {trial.flagged && trial.flag_note && <p className="text-sm font-medium text-red-600 whitespace-pre-wrap break-words">{trial.flag_note}</p>}
-              <div className="flex items-center gap-2 flex-wrap">
-                {trial.trial_url && (
-                  <a href={trial.trial_url} target="_blank" rel="noopener noreferrer" title={trial.trial_url} className="flex items-center gap-1 text-xs text-purple-600 hover:text-purple-700 font-medium border border-purple-200 bg-purple-50 hover:bg-purple-100 px-2.5 py-1 rounded-full transition-colors flex-shrink-0">
-                    <ExternalLink className="w-3 h-3" /> {subdomainOf(trial.trial_url) ?? 'Open trial'}
-                  </a>
-                )}
-                <FirstLoginGuideButton accountUrl={trial.trial_url} className="px-3 py-1.5 text-xs" />
-              </div>
-            </div>
-            <div className="flex items-center gap-2 text-sm text-gray-500 flex-wrap">
-              {[trial.industry, trial.country].filter(Boolean).map((part, i) => <span key={part}>{i > 0 && <span className="text-gray-300 mr-2">·</span>}{part}</span>)}
-              {trial.sales_spoc && <><span className="text-gray-300">·</span><span>Sales: {trial.sales_spoc}</span></>}
-              <span className="text-gray-300">·</span><span className="inline-flex items-center gap-1"><UserRound aria-hidden="true" className="w-3.5 h-3.5" />Manager: {trial.owner?.full_name ?? trial.owner?.email ?? 'Unassigned'}</span>
-              {trial.company_size && (
-                <>
-                  <span className="text-gray-300">·</span>
-                  <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${TICKET_SIZE_COLOR[trial.company_size] ?? ''}`}>
-                    {trial.company_size}{TRIAL_TICKET_BANDS[trial.company_size] && <span className="font-normal"> · {TRIAL_TICKET_BANDS[trial.company_size]}</span>}
-                  </span>
-                </>
-              )}
-            </div>
-            {trial.modules && trial.modules.length > 0 && (
-              <div className="flex items-center gap-1.5 flex-wrap mt-2.5">
-                {trial.modules.map((m) => (
-                  <span key={m} className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200">
-                    {m}
-                  </span>
-                ))}
-              </div>
-            )}
-          </>
-        )}
-      </div>
-
-      {/* Status + convert */}
+      {/* Outcome + convert */}
       <div className="bg-white border border-gray-200 rounded-xl p-5">
-        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3 flex items-center gap-1.5"><CircleDot aria-hidden="true" className="w-4 h-4" />Status</p>
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <p className="text-sm font-semibold text-gray-900 flex items-center gap-1.5"><CircleDot aria-hidden="true" className="w-4 h-4 text-gray-400" />Outcome</p>
+          <p className="text-[11px] text-gray-500">Auto = worked out from dates and milestones</p>
+        </div>
         {saveError && errorSection === 'status' && <p role="alert" className="text-sm text-red-600 mb-3">{saveError}</p>}
         <div className="flex items-center gap-2 flex-wrap mb-4">
           {STATUSES.filter(s => s !== 'Converted' || !!trial.converted_client_id).map((s) => { const StatusOptionIcon = STATUS_ICON[s]; return (
@@ -681,7 +331,7 @@ export default function TrialDetailClient({
                 trial.status === s ? STATUS_COLOR[s] + ' ring-1 ring-offset-1 ring-purple-400' : 'bg-gray-50 text-gray-500 border-gray-200 hover:border-gray-300'
               } ${isVisitor ? 'cursor-default' : ''}`}
             >
-              <StatusOptionIcon aria-hidden="true" className="w-3.5 h-3.5" />{s}
+              <StatusOptionIcon aria-hidden="true" className="w-3.5 h-3.5" />{s === 'Active' ? `Auto: ${STAGE_LABEL[trialStage({ ...trial, status: 'Active' })]}` : s}
             </button>
           )})}
         </div>
@@ -770,7 +420,7 @@ export default function TrialDetailClient({
       {credentialsVisible && <div className="bg-white border border-gray-200 rounded-xl p-5">
         <div className="flex items-center justify-between mb-2">
           <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide flex items-center gap-1.5">
-            <KeyRound className="w-3.5 h-3.5" /> Demo logins for client
+            <KeyRound className="w-3.5 h-3.5" /> Trial access: user IDs
           </p>
           {credentials.length > 0 && (
             <button
@@ -898,84 +548,8 @@ export default function TrialDetailClient({
 
       {/* Right column — working content */}
       <div className="space-y-6">
-      {/* Use case for client */}
-      <div className="bg-white border border-gray-200 rounded-xl p-5">
-        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2 flex items-center gap-1.5"><UseCasesIcon aria-hidden="true" className="w-4 h-4" />Use case for client</p>
-        <textarea
-          value={useCaseNotes}
-          onChange={(e) => setUseCaseNotes(e.target.value)}
-          onBlur={() => { if (useCaseNotes !== (trial.use_case_notes ?? '')) saveUseCaseNotes() }}
-          aria-label="Use case notes"
-          placeholder="What use case are you demoing to this client during the trial?"
-          rows={16}
-          readOnly={isVisitor}
-          className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-purple-500 resize-y placeholder-gray-400 bg-white font-mono min-h-[22rem]"
-        />
-        {!isVisitor && savingUseCase && <p className="text-[11px] text-gray-400 mt-1">Saving…</p>}
-        {saveError && errorSection === 'useCase' && <p role="alert" className="text-sm text-red-600 mt-2">{saveError}</p>}
-      </div>
-
-      {/* Notes */}
-      <div id="notes" className="bg-white border border-gray-200 rounded-xl overflow-hidden scroll-mt-24">
-        <div className="px-4 py-3 border-b border-gray-100">
-          <h3 className="text-sm font-semibold text-gray-800 flex items-center gap-2"><NotesIcon aria-hidden="true" className="w-4 h-4 text-gray-400" />Notes</h3>
-          {saveError && errorSection === 'notes' && <p role="alert" className="text-sm text-red-600 mt-2">{saveError}</p>}
-        </div>
-        <div className="divide-y divide-gray-50 max-h-96 overflow-y-auto">
-          {notes.length === 0 && <p className="text-xs text-gray-400 text-center py-5">No notes logged yet.</p>}
-          {notes.map((n) => (
-            <NoteRow
-              key={n.id}
-              note={n}
-              currentUserId={currentUserId}
-              onDelete={() => deleteNote(n.id)}
-              onToggleDeadline={(done) => toggleDeadline(n.id, done)}
-            />
-          ))}
-        </div>
-        {!isVisitor && (
-        <div className="p-3 border-t border-gray-100 space-y-2">
-          <MentionTextarea
-            value={content}
-            onChange={setContent}
-            members={members}
-            mentionedIds={mentionedIds}
-            onMentionedIdsChange={setMentionedIds}
-            placeholder="Log a note… type @ to tag someone"
-            rows={2}
-            className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-purple-500 resize-none placeholder-gray-400 bg-white"
-          />
-          <input
-            value={spokeWith}
-            onChange={(e) => setSpokeWith(e.target.value)}
-            placeholder="Contact name (optional)"
-            className="w-full text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-purple-500 placeholder-gray-400 bg-white"
-          />
-          {showDeadline ? (
-            <div className="flex items-center gap-2">
-              <DateInput value={deadline} onChange={(e) => setDeadline(e.target.value)} className="text-xs border border-gray-200 rounded-md px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-purple-500" />
-              <button onClick={() => { setShowDeadline(false); setDeadline('') }} aria-label="Remove due date" className="text-gray-300 hover:text-gray-500"><X aria-hidden="true" className="w-3.5 h-3.5" /></button>
-            </div>
-          ) : (
-            <button onClick={() => setShowDeadline(true)} className="flex items-center gap-1 text-xs text-gray-400 hover:text-gray-600">
-              <CalendarClock className="w-3.5 h-3.5" /> Add due date
-            </button>
-          )}
-          <div className="flex items-center justify-between gap-2">
-            {!content.trim() && spokeWith.trim() && (
-              <p className="text-[11px] text-amber-600">Add a note to post.</p>
-            )}
-            <button
-              onClick={postNote}
-              disabled={isPending || !content.trim()}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-900 text-white text-xs font-semibold rounded-lg hover:bg-gray-800 disabled:opacity-40 transition-colors ml-auto"
-            >
-              <Send className="w-3.5 h-3.5" /> {isPending ? 'Posting…' : 'Post note'}
-            </button>
-          </div>
-        </div>
-        )}
-      </div>
+      <TrialUseCases trialId={trial.id} requirement={trial.use_case_notes} useCases={useCases} modules={moduleOptions} canEdit={!isVisitor} />
+      <TrialNotes trialId={trial.id} notes={notes} members={members} currentUserId={currentUserId} canEdit={!isVisitor} flagged={!!trial.flagged} milestones={trial.milestones} />
       </div>
     </div>
   )

@@ -301,3 +301,13 @@ svg.lucide { stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; fle
 .sleek-scroll:hover,.sleek-scroll:focus-within { scrollbar-color:rgb(0 0 0 / .22) transparent; }
 .rail-dark .sleek-scroll:hover,.rail-dark .sleek-scroll:focus-within { scrollbar-color:rgb(255 255 255 / .25) transparent; }
 
+
+/* Trial milestone boxes: small squares, white when pending, green when done. */
+.tracker-page button.milestone-box { width:22px !important; height:22px !important; min-width:22px !important; min-height:22px !important; padding:0; border-radius:6px !important; }
+.tracker-page button.milestone-box.milestone-box-md { width:26px !important; height:26px !important; min-width:26px !important; min-height:26px !important; }
+.tracker-page button.milestone-box[aria-pressed=false] { background:var(--surface) !important; border-color:rgb(var(--b-gray-300)) !important; }
+.tracker-page button.milestone-box[aria-pressed=false]:hover:not(:disabled) { border-color:rgb(var(--b-green-600)) !important; }
+/* Free-trial summary cards: white tiles that filter the list. */
+.tracker-page button.trial-card { border-radius:10px !important; min-height:0; }
+.tracker-page button.trial-card[aria-pressed=false] { background:var(--surface) !important; border-color:rgb(var(--b-gray-200)) !important; }
+.tracker-page button.trial-card[aria-pressed=false]:hover { border-color:rgb(var(--b-gray-300)) !important; }

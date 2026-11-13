@@ -13,11 +13,17 @@ export interface NoteSummary { text: string; author?: string | null; at?: string
  * A pencil in the list's Notes column. Hovering or focusing it shows the latest note (or the remark
  * that matters for the account's status); clicking opens the account's notes.
  */
-export default function NotePreview({ href, heading, note, mentionClassName }: {
+export default function NotePreview({ href, heading, note, mentionClassName, children, className, label, external }: {
   href: string
   heading: string
   note: NoteSummary | null
   mentionClassName?: string
+  /** What to hover, such as the account name; a pencil when left out. */
+  children?: React.ReactNode
+  className?: string
+  label?: string
+  /** Opens the link in a new tab, for the trial's own subdomain. */
+  external?: boolean
 }) {
   const anchor = useRef<HTMLAnchorElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -29,7 +35,8 @@ export default function NotePreview({ href, heading, note, mentionClassName }: {
     const rect = anchor.current?.getBoundingClientRect()
     if (!rect) return
     const width = Math.min(320, window.innerWidth - 24)
-    const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12))
+    // Under a name the card starts at its left edge; under the pencil it ends at its right edge.
+    const left = Math.max(12, Math.min(children ? rect.left : rect.right - width, window.innerWidth - width - 12))
     const below = rect.bottom + 6
     // Opens upward near the bottom of the window.
     setBox({ top: below + 180 > window.innerHeight ? Math.max(12, rect.top - 6 - 180) : below, left })
@@ -54,12 +61,12 @@ export default function NotePreview({ href, heading, note, mentionClassName }: {
         onFocus={show}
         onBlur={hide}
         onKeyDown={e => { if (e.key === 'Escape') setBox(null) }}
-        aria-label={note ? `${heading}: open notes` : 'No notes yet: open notes'}
+        aria-label={children ? label : note ? `${heading}: open notes` : 'No notes yet: open notes'}
         aria-describedby={box ? id : undefined}
-        className={`inline-flex items-center justify-center rounded-md p-1.5 transition-colors ${note ? 'text-slate-600 hover:text-blue-600 hover:bg-blue-50' : 'text-slate-300 hover:text-slate-500'}`}
+        {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+        className={className ?? `inline-flex items-center justify-center rounded-md p-1.5 transition-colors ${note ? 'text-slate-600 hover:text-blue-600 hover:bg-blue-50' : 'text-slate-300 hover:text-slate-500'}`}
       >
-        <Pencil className="w-4 h-4" aria-hidden="true" />
-        {note && <span className="sr-only">{heading}</span>}
+        {children ?? <><Pencil className="w-4 h-4" aria-hidden="true" />{note && <span className="sr-only">{heading}</span>}</>}
       </Link>
       {box && createPortal(
         <div
