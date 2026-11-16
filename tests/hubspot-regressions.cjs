@@ -48,11 +48,17 @@ test('note body names team, kind and author and escapes the text', () => {
 test('HubSpot HTML becomes inert plain text', () => {
   assert.equal(f.htmlToText('<p>Hi&nbsp;<b>Ravi</b> &amp; team</p><script>alert(1)</script><img src=x onerror=alert(2)>'), 'Hi Ravi & team')
   assert.equal(f.htmlToText('a'.repeat(305)).length, 301)
+  assert.equal(f.htmlToText('a&#99999999;b&#x110000;c&#9999999999999999999999;d'), 'a b c d')
 })
 test('activities merge without duplicates or our own notes, newest first, capped', () => {
   const a = (id, at) => ({ id, type: 'note', at, ownerId: null, title: '', preview: '', full: '' })
   const r = f.mergeActivities([[a('1', '2026-11-01'), a('2', '2026-11-03')], [a('2', '2026-11-03'), a('3', '2026-11-02')]], ['3'], 1)
   assert.deepEqual(r.items.map(x => x.id), ['2']); assert.equal(r.more, true)
+  const lists = [[a('1', '2026-11-01'), a('2', '2026-11-03')], [a('2', '2026-11-03'), a('3', '2026-11-02')]]
+  assert.deepEqual(f.mergeActivities(lists, [], 3).items.map(x => x.id), ['2', '3', '1'])
+  assert.deepEqual(f.mergeActivities(lists, ['3'], 3).items.map(x => x.id), ['2', '1'])
+  assert.equal(f.mergeActivities(lists, [], 3).more, false)
+  assert.equal(f.mergeActivities(lists, [], 2).more, true)
 })
 
 ;(async () => {

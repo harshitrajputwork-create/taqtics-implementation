@@ -50,12 +50,15 @@ export function hubspotNoteBody(note: NoteForHubspot): string {
   return lines.map(esc).join('<br>').replace(/\n/g, '<br>')
 }
 
+// fromCodePoint throws above 0x10FFFF, so hostile entities fall back to a space
+const cp = (n: number) => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : ' ')
+
 export function htmlToText(html: string | null | undefined, max = 300): string {
   const text = (html || '')
     .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, ' ')
     .replace(/<[^>]*>/g, ' ')
-    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => cp(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => cp(Number(d)))
     .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
     .replace(/&amp;/g, '&')
     .replace(/\s+/g, ' ')
