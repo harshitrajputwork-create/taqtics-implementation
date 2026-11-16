@@ -3,7 +3,7 @@
 import { countryList } from '@/lib/countries'
 import {
   STAGE_COLOR, STAGE_LABEL, attentionRank, closureDue, formatUsd, isPlanning, isRunning, noUsageYet, sentimentOf,
-  trialDays, trialDaysLeft, trialLength, trialStage, type TrialStage,
+  TRIAL_MILESTONES, milestoneMap, trialDays, trialDaysLeft, trialLength, trialStage, type TrialStage,
 } from '@/lib/trials'
 import { useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -12,7 +12,8 @@ import { Plus, ExternalLink, X, Search } from 'lucide-react'
 import { TrialIcon } from '@/components/icons'
 import { subdomainOf } from '@/lib/utils'
 import { TICKET_SIZE_COLOR, TRIAL_TICKET_BANDS } from '@/lib/ticket-size'
-import MultiFilter, { unique } from '@/components/MultiFilter'
+import MultiFilter from '@/components/MultiFilter'
+import { anySelected, filterOptions, matchesColumns, type ColumnFilter, type ColumnSelection } from '@/lib/column-filters'
 import ColumnPicker from '@/components/ColumnPicker'
 import AccountFlag, { FlagComment } from '@/components/AccountFlag'
 import NotePreview, { type NoteSummary } from '@/components/NotePreview'
@@ -49,6 +50,37 @@ const CARDS: { key: CardKey; label: string; dot: string; test: (t: TrialAccount)
 const ownerName = (t: TrialAccount) => t.owner?.full_name ?? t.owner?.email ?? null
 const shortDate = (value: string) => format(parseISO(value), 'd MMM')
 
+const PROGRESS: Record<TrialStage, string> = {
+  not_scheduled: 'Not scheduled', planned: 'Not started', running: 'In progress', ending_soon: 'In progress', overdue: 'In progress',
+  completed: 'Done', converted: 'Converted', stalled: 'On hold', lost: 'Ended',
+}
+
+/** What each column can be filtered by; the toolbar's Status, Sales reps, Impl reps, Countries and Ticket sizes share these. */
+const FILTERS: Record<string, ColumnFilter<TrialAccount>> = {
+  account: { label: 'Account', values: t => [t.name] },
+  country: { label: 'Country', values: t => countryList(t.country).length ? countryList(t.country) : ['Not set'] },
+  stores: { label: 'Stores', values: t => [t.stores_in_trial != null || t.total_stores != null ? `${t.stores_in_trial ?? '—'} / ${t.total_stores ?? '—'}` : 'Not set'] },
+  ticket: { label: 'Ticket size', values: t => [t.company_size ?? 'Not set'], order: ['Small', 'Medium', 'Large', 'Enterprise', 'Not set'] },
+  period: { label: 'Trial period', values: t => [`${trialLength(t)} days`] },
+  start: { label: 'Start', values: t => [t.trial_start_date ? format(parseISO(t.trial_start_date), 'MMM yyyy') : 'Not set'] },
+  progress: { label: 'Progress', values: t => [PROGRESS[trialStage(t)]], order: ['Not scheduled', 'Not started', 'In progress', 'Done', 'Converted', 'On hold', 'Ended'] },
+  daysLeft: {
+    label: 'Days left',
+    values: t => { const left = trialDaysLeft(t); return [!['running', 'ending_soon', 'overdue'].includes(trialStage(t)) || left === null ? 'Not running' : left < 0 ? 'Over' : left <= 2 ? '0–2 days' : '3 days or more'] },
+    order: ['Over', '0–2 days', '3 days or more', 'Not running'],
+  },
+  milestones: {
+    label: 'Milestones',
+    values: t => { const done = milestoneMap(t.milestones); const ticked = TRIAL_MILESTONES.filter(m => done[m.key]).map(m => m.label); return ticked.length ? ticked : ['None ticked'] },
+    order: [...TRIAL_MILESTONES.map(m => m.label), 'None ticked'],
+  },
+  status: { label: 'Status', values: t => [STAGE_LABEL[trialStage(t)]], order: Object.values(STAGE_LABEL) },
+  feedback: { label: 'Feedback', values: t => [sentimentOf(t.client_sentiment)?.label ?? 'Not set'] },
+  sales: { label: 'Sales', values: t => [t.sales_spoc ?? 'Not set'] },
+  impl: { label: 'Impl', values: t => [ownerName(t) ?? 'Unassigned'] },
+  subdomain: { label: 'Subdomain', values: t => [subdomainOf(t.trial_url) ?? 'None'] },
+}
+
 /** The note behind the name: the sales remark on a Completed trial, the lost remark on a Lost one, otherwise the newest team note. */
 function noteFor(t: TrialAccount, latest: Record<string, NoteSummary>): { heading: string; note: NoteSummary | null } {
   if (t.status === 'Completed' && t.sales_remark) return { heading: 'Sales remark', note: { text: t.sales_remark } }
@@ -80,12 +112,13 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
   // Opens on every trial, most urgent first.
   const [card, setCard] = useState<CardKey>('all')
   const [search, setSearch] = useState('')
-  const [salesF, setSalesF] = useState<string[]>([])
-  const [implF, setImplF] = useState<string[]>([])
-  const [countryF, setCountryF] = useState<string[]>([])
-  const [sizeF, setSizeF] = useState<string[]>([])
-  const [statusF, setStatusF] = useState<string[]>([])
-  const anyFilter = salesF.length || implF.length || countryF.length || sizeF.length || statusF.length
+  const [picked, setPicked] = useState<ColumnSelection>({})
+  const anyFilter = anySelected(picked)
+  const pick = (key: string) => (values: string[]) => {
+    setPicked(prev => ({ ...prev, [key]: values }))
+    // Picking statuses searches every trial, not just the card shown.
+    if (key === 'status' && values.length) setCard('all')
+  }
 
   const counts = useMemo(() => Object.fromEntries(CARDS.map(c => [c.key, trials.filter(c.test).length])) as Record<CardKey, number>, [trials])
   const storesInTrial = trials.filter(t => isRunning(t)).reduce((sum, t) => sum + (t.stores_in_trial ?? 0), 0)
@@ -96,16 +129,14 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
     return trials.filter(t => {
       if (!test(t)) return false
       if (query && ![t.name, t.country, t.industry, t.sales_spoc, ownerName(t), subdomainOf(t.trial_url), ...(t.modules ?? [])].join(' ').toLowerCase().includes(query)) return false
-      if (salesF.length && !salesF.includes(t.sales_spoc ?? '')) return false
-      if (implF.length && !implF.includes(ownerName(t) ?? '')) return false
-      if (countryF.length && !countryList(t.country).some(c => countryF.includes(c))) return false
-      if (sizeF.length && !sizeF.includes(t.company_size ?? '')) return false
-      if (statusF.length && !statusF.includes(STAGE_LABEL[trialStage(t)])) return false
-      return true
+      return matchesColumns(t, FILTERS, picked)
     }).sort((a, b) => attentionRank(a) - attentionRank(b) || (trialDaysLeft(a) ?? 999) - (trialDaysLeft(b) ?? 999) || (a.trial_start_date ?? '9999').localeCompare(b.trial_start_date ?? '9999') || a.name.localeCompare(b.name))
-  }, [trials, card, search, salesF, implF, countryF, sizeF, statusF])
+  }, [trials, card, search, picked])
 
   const showFeedback = card === 'completed'
+  const filterOf = (key: string, label = FILTERS[key].label, compact = true) => <MultiFilter compact={compact} label={label} options={filterOptions(trials, FILTERS[key])} selected={picked[key] ?? []} onChange={pick(key)} accentColor="purple" />
+  // A header's label with its filter icon beside it.
+  const head = (key: string, content: React.ReactNode, right = false) => <div className={`flex items-end gap-1 ${right ? 'justify-end' : ''}`}><div>{content}</div>{filterOf(key)}</div>
   const th = 'text-left text-[10px] font-semibold text-gray-500 uppercase tracking-wider px-3 py-3 align-bottom'
 
   function openAdd() {
@@ -147,16 +178,15 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
       </div>
 
       <div className="flex items-center gap-2 mb-3 flex-wrap">
-        {/* Picking statuses searches every trial, not just the card shown. */}
-        <MultiFilter label="Status" options={Object.values(STAGE_LABEL)} selected={statusF} onChange={v => { setStatusF(v); if (v.length) setCard('all') }} accentColor="purple" />
-        <MultiFilter label="Sales reps" options={unique(trials.map(t => t.sales_spoc))} selected={salesF} onChange={setSalesF} accentColor="purple" />
-        <MultiFilter label="Impl reps" options={unique(trials.map(ownerName))} selected={implF} onChange={setImplF} accentColor="purple" />
-        <MultiFilter label="Countries" options={unique(trials.flatMap(t => countryList(t.country)))} selected={countryF} onChange={setCountryF} accentColor="purple" />
-        <MultiFilter label="Ticket sizes" options={unique(trials.map(t => t.company_size))} selected={sizeF} onChange={setSizeF} accentColor="purple" />
+        {filterOf('status', 'Status', false)}
+        {filterOf('sales', 'Sales reps', false)}
+        {filterOf('impl', 'Impl reps', false)}
+        {filterOf('country', 'Countries', false)}
+        {filterOf('ticket', 'Ticket sizes', false)}
         {/* Table columns in order; null ones (flag, account) are always shown. Feedback shows only on Completed. */}
         <ColumnPicker tableClass="trial-table" storageKey="columns:trials" accentColor="purple"
           columns={[null, null, 'Country', 'Stores', 'Ticket · MRR', 'Trial period', 'Start', 'Progress', 'Days left', 'Milestones', 'Status', ...(showFeedback ? ['Feedback'] : []), 'Sales', 'Impl', 'Subdomain']} />
-        {!!anyFilter && <button onClick={() => { setSalesF([]); setImplF([]); setCountryF([]); setSizeF([]); setStatusF([]) }} className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700 px-2 py-1.5"><X className="w-3 h-3" />Clear filters</button>}
+        {anyFilter && <button onClick={() => setPicked({})} className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700 px-2 py-1.5"><X className="w-3 h-3" />Clear filters</button>}
         <span className="text-xs text-gray-500">{filtered.length} of {trials.length} trials · sorted by what needs attention</span>
         <span className="ml-auto flex items-center gap-3 text-[11px] text-gray-500">
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-green-700" aria-hidden="true" />Done</span>
@@ -174,20 +204,20 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
               <thead className="bg-gray-50 border-b border-gray-200">
                 <tr>
                   <th className={`${th} w-8`}><span className="sr-only">Flag</span></th>
-                  <th className={th}>Account</th>
-                  <th className={th}>Country</th>
-                  <th className={`${th} text-right`}>Stores<span className="block font-normal normal-case tracking-normal">trial / total</span></th>
-                  <th className={th}>Ticket<span className="block font-normal normal-case tracking-normal">MRR</span></th>
-                  <th className={th}>Trial<span className="block">period</span></th>
-                  <th className={th}>Start</th>
-                  <th className={th}>Progress</th>
-                  <th className={th}>Days<span className="block">left</span></th>
-                  <th className={th}><MilestoneHeadings /></th>
-                  <th className={th}>Status</th>
-                  {showFeedback && <th className={th}>Feedback</th>}
-                  <th className={th}>Sales</th>
-                  <th className={th}>Impl</th>
-                  <th className={th}>Subdomain</th>
+                  <th className={th}>{head('account', 'Account')}</th>
+                  <th className={th}>{head('country', 'Country')}</th>
+                  <th className={`${th} text-right`}>{head('stores', <>Stores<span className="block font-normal normal-case tracking-normal">trial / total</span></>, true)}</th>
+                  <th className={th}>{head('ticket', <>Ticket<span className="block font-normal normal-case tracking-normal">MRR</span></>)}</th>
+                  <th className={th}>{head('period', <>Trial<span className="block">period</span></>)}</th>
+                  <th className={th}>{head('start', 'Start')}</th>
+                  <th className={th}>{head('progress', 'Progress')}</th>
+                  <th className={th}>{head('daysLeft', <>Days<span className="block">left</span></>)}</th>
+                  <th className={th}>{head('milestones', <MilestoneHeadings />)}</th>
+                  <th className={th}>{head('status', 'Status')}</th>
+                  {showFeedback && <th className={th}>{head('feedback', 'Feedback')}</th>}
+                  <th className={th}>{head('sales', 'Sales')}</th>
+                  <th className={th}>{head('impl', 'Impl')}</th>
+                  <th className={th}>{head('subdomain', 'Subdomain')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">

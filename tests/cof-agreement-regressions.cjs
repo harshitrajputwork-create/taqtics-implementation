@@ -148,6 +148,19 @@ test('plans may add tasks and drop optional ones, but keep every required task a
   assert.match(planScopeProblem([...plan,plan[0]],data),/cannot be changed/)
   assert.match(planScopeProblem(plan.map((step,i)=>i===0?{...step,scope_item_ids:['item:operational-audit']}:step),data),/cannot be changed/)
 })
+test('column filters keep rows showing any picked value and order options by date, text or a fixed list',()=>{
+  const { filterOptions, matchesColumns, anySelected } = loadTs('src/lib/column-filters.ts')
+  const rows=[{country:'India, Bahrain',start:'Nov 2026'},{country:'Kenya',start:'Not set'},{country:'India',start:'Sep 2026'}]
+  const filters={ country:{label:'Country',values:r=>r.country.split(', ')}, start:{label:'Start',values:r=>[r.start]}, size:{label:'Size',values:()=>['Large'],order:['Small','Large']} }
+  assert.deepEqual(filterOptions(rows,filters.country),['Bahrain','India','Kenya'])
+  assert.deepEqual(filterOptions(rows,filters.start),['Sep 2026','Nov 2026','Not set'])
+  assert.deepEqual(filterOptions(rows,filters.size),['Large'])
+  assert.deepEqual(rows.filter(r=>matchesColumns(r,filters,{country:['Bahrain','Kenya']})).length,2)
+  assert.equal(rows.filter(r=>matchesColumns(r,filters,{country:['India'],start:['Sep 2026']})).length,1)
+  assert.equal(rows.filter(r=>matchesColumns(r,filters,{country:[]})).length,3)
+  assert.equal(anySelected({country:[]}),false)
+  assert.equal(anySelected({country:['India']}),true)
+})
 test('missing or changed onboarding clauses block signoff',()=>{
   const data=scope();data.conditions=parseCofConditions('');assert.throws(()=>validateAgreedScope(data),/Creation is blocked/)
 })

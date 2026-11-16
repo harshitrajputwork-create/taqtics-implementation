@@ -2,9 +2,10 @@
 
 import { Fragment, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { format } from 'date-fns'
+import { format, parseISO } from 'date-fns'
 import { ChevronRight, ExternalLink, Plus, Search, X } from 'lucide-react'
-import MultiFilter, { unique } from '@/components/MultiFilter'
+import MultiFilter from '@/components/MultiFilter'
+import { anySelected, filterOptions, matchesColumns, type ColumnFilter, type ColumnSelection } from '@/lib/column-filters'
 import ColumnPicker from '@/components/ColumnPicker'
 import AccountFlag, { FlagComment } from '@/components/AccountFlag'
 import NotePreview, { type NoteSummary } from '@/components/NotePreview'
@@ -13,7 +14,7 @@ import { countryList } from '@/lib/countries'
 import { subdomainOf } from '@/lib/utils'
 import { formatUsd } from '@/lib/trials'
 import {
-  STAGE_COLOR, STAGE_LABEL, accountStage, phaseAsPlan, attentionRank, daysLeft, formatShort, isActive, lateMarkers, markerMap, onboardingDay, periodOf, startOf,
+  MARKERS, STAGE_COLOR, STAGE_LABEL, accountStage, type AccountStage, phaseAsPlan, attentionRank, daysLeft, formatShort, isActive, lateMarkers, markerMap, onboardingDay, periodOf, startOf,
 } from '@/lib/implementations'
 import MarkerBoxes, { MarkerHeadings, PhaseMarkerStack, accountTarget } from '../clients/MarkerBoxes'
 import PhaseRows from '../clients/PhaseRows'
@@ -39,6 +40,40 @@ const CARDS: { key: CardKey; label: string; dot: string; test: (c: AccountRow) =
 
 const ownerName = (c: Client) => c.owner?.full_name ?? c.owner?.email ?? null
 
+const month = (date: string | null | undefined, none = 'Not set') => date ? format(parseISO(date), 'MMM yyyy') : none
+const PROGRESS: Record<AccountStage, string> = {
+  cancelled: 'Cancelled', on_hold: 'On hold', handed_over: 'Done', payment_due: 'Not started', not_scheduled: 'Not scheduled',
+  scheduled: 'Scheduled', overdue: 'In progress', ending_soon: 'In progress', in_progress: 'In progress',
+}
+const RUNNING: AccountStage[] = ['in_progress', 'ending_soon', 'overdue']
+
+/** What each column can be filtered by; the toolbar's Status, Sales reps, Impl reps and Countries share these. */
+const FILTERS: Record<string, ColumnFilter<AccountRow>> = {
+  account: { label: 'Account', values: c => [c.name] },
+  country: { label: 'Country', values: c => countryList(c.country).length ? countryList(c.country) : ['Not set'] },
+  stores: { label: 'Stores', values: c => [c.stores_subscribed != null ? String(c.stores_subscribed) : 'Not set'] },
+  ticket: { label: 'Ticket size', values: c => [c.ticket_size ?? 'Not set'], order: ['Small', 'Medium', 'Large', 'Enterprise', 'Not set'] },
+  paid: { label: 'Paid on', values: c => [month(markerMap(c.markers).paid?.done_on, 'Not yet')] },
+  period: { label: 'Onboarding period', values: c => [`${periodOf(c)} days`] },
+  start: { label: 'Start', values: c => [month(startOf(c))] },
+  progress: { label: 'Progress', values: c => [PROGRESS[accountStage(c)]], order: ['Not started', 'Not scheduled', 'Scheduled', 'In progress', 'Done', 'On hold', 'Cancelled'] },
+  daysLeft: {
+    label: 'Days left',
+    values: c => { const left = daysLeft(c); return [!RUNNING.includes(accountStage(c)) || left === null ? 'Not running' : left < 0 ? 'Over' : left <= 7 ? '0–7 days' : '8 days or more'] },
+    order: ['Over', '0–7 days', '8 days or more', 'Not running'],
+  },
+  markers: {
+    label: 'Markers',
+    values: c => { const done = markerMap(c.markers); const ticked = MARKERS.filter(m => done[m.key]).map(m => m.label); return ticked.length ? ticked : ['None ticked'] },
+    order: [...MARKERS.map(m => m.label), 'None ticked'],
+  },
+  goLive: { label: 'Go-live confirmed', values: c => [month(c.go_live)] },
+  status: { label: 'Status', values: c => [STAGE_LABEL[accountStage(c)]], order: Object.values(STAGE_LABEL) },
+  sales: { label: 'Sales', values: c => [c.sales_spoc ?? 'Not set'] },
+  impl: { label: 'Impl', values: c => [ownerName(c) ?? 'Unassigned'] },
+  subdomain: { label: 'Subdomain', values: c => [subdomainOf(c.account_url) ?? 'None'] },
+}
+
 // Table columns in order; null ones (flag, account) are always shown.
 const COLUMNS = [null, null, 'Country', 'Stores', 'Ticket · MRR', 'Paid on', 'Onboarding period', 'Start', 'Progress', 'Days left', 'Markers', 'Go-live confirmed', 'Status', 'Sales', 'Impl', 'Subdomain']
 
@@ -57,11 +92,13 @@ export default function ImplementationsTable({ clients, latestNotes, configOptio
   const [card, setCard] = useState<CardKey>('active')
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [search, setSearch] = useState('')
-  const [salesF, setSalesF] = useState<string[]>([])
-  const [implF, setImplF] = useState<string[]>([])
-  const [countryF, setCountryF] = useState<string[]>([])
-  const [statusF, setStatusF] = useState<string[]>([])
-  const anyFilter = salesF.length || implF.length || countryF.length || statusF.length
+  const [picked, setPicked] = useState<ColumnSelection>({})
+  const anyFilter = anySelected(picked)
+  const pick = (key: string) => (values: string[]) => {
+    setPicked(prev => ({ ...prev, [key]: values }))
+    // Picking statuses searches every account, not just the card shown.
+    if (key === 'status' && values.length) setCard('all')
+  }
   const canEdit = (c: Client) => !isVisitor && (isAdmin || c.owner_id === currentUserId)
 
   const counts = useMemo(() => Object.fromEntries(CARDS.map(c => [c.key, clients.filter(c.test).length])) as Record<CardKey, number>, [clients])
@@ -73,15 +110,14 @@ export default function ImplementationsTable({ clients, latestNotes, configOptio
     return clients.filter(c => {
       if (!test(c)) return false
       if (query && ![c.name, c.industry, c.country, c.sales_spoc, ownerName(c), subdomainOf(c.account_url), ...(c.modules ?? [])].join(' ').toLowerCase().includes(query)) return false
-      if (salesF.length && !salesF.includes(c.sales_spoc ?? '')) return false
-      if (implF.length && !implF.includes(ownerName(c) ?? '')) return false
-      if (countryF.length && !countryList(c.country).some(x => countryF.includes(x))) return false
-      if (statusF.length && !statusF.includes(STAGE_LABEL[accountStage(c)])) return false
-      return true
+      return matchesColumns(c, FILTERS, picked)
     }).sort((a, b) => attentionRank(a) - attentionRank(b) || (daysLeft(a) ?? 999) - (daysLeft(b) ?? 999) || a.name.localeCompare(b.name))
-  }, [clients, card, search, salesF, implF, countryF, statusF])
+  }, [clients, card, search, picked])
 
-  const th = 'text-left text-[10px] font-semibold text-gray-500 uppercase tracking-wider px-2.5 py-2.5 align-bottom whitespace-nowrap'
+  const filterOf = (key: string, label = FILTERS[key].label, compact = true) => <MultiFilter compact={compact} label={label} options={filterOptions(clients, FILTERS[key])} selected={picked[key] ?? []} onChange={pick(key)} />
+  // A header's label with its filter icon beside it.
+  const head = (key: string, content: React.ReactNode, right = false) => <div className={`flex items-end gap-1 ${right ? 'justify-end' : ''}`}><div>{content}</div>{filterOf(key)}</div>
+  const th ='text-left text-[10px] font-semibold text-gray-500 uppercase tracking-wider px-2.5 py-2.5 align-bottom whitespace-nowrap'
 
   function openAdd() {
     setAdding(true)
@@ -118,13 +154,12 @@ export default function ImplementationsTable({ clients, latestNotes, configOptio
       </div>
 
       <div className="flex items-center gap-2 mb-3 flex-wrap">
-        {/* Picking statuses searches every account, not just the card shown. */}
-        <MultiFilter label="Status" options={Object.values(STAGE_LABEL)} selected={statusF} onChange={v => { setStatusF(v); if (v.length) setCard('all') }} />
-        <MultiFilter label="Sales reps" options={unique(clients.map(c => c.sales_spoc))} selected={salesF} onChange={setSalesF} />
-        <MultiFilter label="Impl reps" options={unique(clients.map(ownerName))} selected={implF} onChange={setImplF} />
-        <MultiFilter label="Countries" options={unique(clients.flatMap(c => countryList(c.country)))} selected={countryF} onChange={setCountryF} />
+        {filterOf('status', 'Status', false)}
+        {filterOf('sales', 'Sales reps', false)}
+        {filterOf('impl', 'Impl reps', false)}
+        {filterOf('country', 'Countries', false)}
         <ColumnPicker tableClass="impl-table" storageKey="columns:implementations" columns={COLUMNS} />
-        {!!anyFilter && <button onClick={() => { setSalesF([]); setImplF([]); setCountryF([]); setStatusF([]) }} className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700 px-2 py-1.5"><X className="w-3 h-3" />Clear filters</button>}
+        {anyFilter && <button onClick={() => setPicked({})} className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700 px-2 py-1.5"><X className="w-3 h-3" />Clear filters</button>}
         <span className="text-xs text-gray-500">{filtered.length} of {clients.length} accounts · sorted by what needs attention</span>
         <span className="ml-auto flex items-center gap-3 text-[11px] text-gray-500">
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-green-700" aria-hidden="true" />Done</span>
@@ -143,21 +178,21 @@ export default function ImplementationsTable({ clients, latestNotes, configOptio
               <thead className="bg-gray-50 border-b border-gray-200">
                 <tr>
                   <th className={`${th} w-8`}><span className="sr-only">Flag</span></th>
-                  <th className={th}>Account</th>
-                  <th className={th}>Country</th>
-                  <th className={`${th} text-right`}>Stores</th>
-                  <th className={th}>Ticket<span className="block font-normal normal-case tracking-normal">MRR</span></th>
-                  <th className={th}>Paid<span className="block">on</span></th>
-                  <th className={th}>Onboard.<span className="block">period</span></th>
-                  <th className={th}>Start</th>
-                  <th className={th}>Progress</th>
-                  <th className={th}>Days<span className="block">left</span></th>
-                  <th className={th}><MarkerHeadings /></th>
-                  <th className={th}>Go-live<span className="block">confirmed</span></th>
-                  <th className={th}>Status</th>
-                  <th className={th}>Sales</th>
-                  <th className={th}>Impl</th>
-                  <th className={th}>Subdomain</th>
+                  <th className={th}>{head('account', 'Account')}</th>
+                  <th className={th}>{head('country', 'Country')}</th>
+                  <th className={`${th} text-right`}>{head('stores', 'Stores', true)}</th>
+                  <th className={th}>{head('ticket', <>Ticket<span className="block font-normal normal-case tracking-normal">MRR</span></>)}</th>
+                  <th className={th}>{head('paid', <>Paid<span className="block">on</span></>)}</th>
+                  <th className={th}>{head('period', <>Onboard.<span className="block">period</span></>)}</th>
+                  <th className={th}>{head('start', 'Start')}</th>
+                  <th className={th}>{head('progress', 'Progress')}</th>
+                  <th className={th}>{head('daysLeft', <>Days<span className="block">left</span></>)}</th>
+                  <th className={th}>{head('markers', <MarkerHeadings />)}</th>
+                  <th className={th}>{head('goLive', <>Go-live<span className="block">confirmed</span></>)}</th>
+                  <th className={th}>{head('status', 'Status')}</th>
+                  <th className={th}>{head('sales', 'Sales')}</th>
+                  <th className={th}>{head('impl', 'Impl')}</th>
+                  <th className={th}>{head('subdomain', 'Subdomain')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">

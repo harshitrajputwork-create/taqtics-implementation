@@ -25,12 +25,15 @@ export default function MultiFilter({
   selected,
   onChange,
   accentColor = 'blue',
+  compact = false,
 }: {
   label: string
   options: string[]
   selected: string[]
   onChange: (v: string[]) => void
   accentColor?: 'blue' | 'purple'
+  /** A small icon button for a table column header. */
+  compact?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const FilterIcon = filterIcons[label as keyof typeof filterIcons] ?? ListFilter
@@ -51,8 +54,14 @@ export default function MultiFilter({
     : 'rounded border-gray-300 text-blue-600 focus:ring-blue-500'
 
   return (
-    <div className="relative">
-      <button
+    <div className={compact ? 'inline-flex align-middle' : 'relative'}>
+      {compact ? (
+        <button ref={trigger} type="button" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => setOpen((o) => !o)}
+          aria-label={`Filter ${label}${active ? ` (${selected.length} selected)` : ''}`} title={`Filter ${label}`}
+          className={`inline-flex items-center justify-center w-[22px] h-[22px] !min-h-0 !min-w-0 rounded ${active ? `${badgeCls} text-white` : 'text-gray-400 hover:text-gray-700 hover:bg-gray-200/70'}`}>
+          <ListFilter className="w-3 h-3" aria-hidden="true" />
+        </button>
+      ) : <button
         ref={trigger}
         type="button"
         aria-expanded={open}
@@ -70,7 +79,7 @@ export default function MultiFilter({
           </span>
         )}
         <ChevronDown className="w-3 h-3 opacity-50" />
-      </button>
+      </button>}
 
       {open && (
         <AnchoredPopover anchor={trigger} onClose={() => setOpen(false)} id={panelId} label={`${label} filters`} className="bg-white border border-gray-200 rounded-xl shadow-lg py-1">
