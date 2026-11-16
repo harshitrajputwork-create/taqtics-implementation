@@ -7,16 +7,72 @@ import Select from '@/components/ui/Select'
 import DateInput from '@/components/ui/DateInput'
 import { DOCUMENT_TYPES, STAGE_LABEL, accountStage, formatShort, markerMap, type AccountTodo } from '@/lib/implementations'
 import { formatDate, todayIso } from '@/lib/utils'
-import { addDocumentAction, deleteDocumentAction, setGoLiveDateAction, setHoldStatusAction } from '../account-actions'
-import type { Client, ClientDateChange, ClientDocument, Profile } from '@/lib/types'
+import { addDocumentAction, deleteDocumentAction, setGoLiveDateAction, setHoldStatusAction, setPhaseGoLiveAction } from '../account-actions'
+import type { Client, ClientDateChange, ClientDocument, ClientPhase, Profile } from '@/lib/types'
 
 const card = 'bg-white border border-gray-200 rounded-xl overflow-hidden'
 const head = 'flex items-center justify-between gap-2 px-4 py-2.5 border-b border-gray-100'
 const inputCls = 'w-full text-xs border border-gray-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white'
 
+function ChangeLog({ log }: { log: ClientDateChange[] }) {
+  if (!log.length) return null
+  return (
+    <details className="mt-1 text-xs">
+      <summary className="cursor-pointer text-gray-600">Change log · {log.length} {log.length === 1 ? 'entry' : 'entries'}</summary>
+      <ul className="mt-1.5 space-y-1.5">
+        {log.map(c => (
+          <li key={c.id}>
+            <p className="font-medium text-gray-800">{c.old_value ? formatShort(c.old_value) : '—'} → {c.new_value ? formatShort(c.new_value) : '—'}</p>
+            <p className="text-gray-600">{c.reason}</p>
+            <p className="text-[11px] text-gray-400">{c.changed_by_name ?? 'Someone'} · {formatDate(c.changed_at)}</p>
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
+function PhaseGoLive({ clientId, phase, log, canEdit }: { clientId: string; phase: ClientPhase; log: ClientDateChange[]; canEdit: boolean }) {
+  const router = useRouter()
+  const [editing, setEditing] = useState(false)
+  const [date, setDate] = useState(phase.go_live_date ?? '')
+  const [reason, setReason] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [pending, start] = useTransition()
+  function save() {
+    setError(null)
+    start(async () => {
+      const r = await setPhaseGoLiveAction(phase.id, clientId, date || null, reason)
+      if (r.error) { setError(r.error); return }
+      setEditing(false); setReason(''); router.refresh()
+    })
+  }
+  return (
+    <div className="border-t border-amber-200 pt-2 first:border-t-0 first:pt-0">
+      <p className="text-xs"><span className="font-semibold text-gray-900">{phase.name}</span><span className="text-gray-500">{[phase.additional_stores ? ` · +${phase.additional_stores} stores` : '', ...phase.modules.map(m => ` · +${m}`)].join('')}</span></p>
+      <div className="flex items-center justify-between gap-2">
+        <p className={`font-semibold ${phase.go_live_date ? 'text-lg text-gray-900' : 'text-sm text-amber-700'}`}>{phase.go_live_date ? formatDate(phase.go_live_date) : 'Not confirmed'}</p>
+        {canEdit && !editing && <button type="button" onClick={() => { setDate(phase.go_live_date ?? ''); setEditing(true) }} className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-md border border-amber-200 bg-white text-gray-700"><Pencil className="w-3 h-3" aria-hidden="true" />{phase.go_live_date ? 'Change' : 'Set'}</button>}
+      </div>
+      {editing && (
+        <div className="mt-1 space-y-1.5 rounded-lg border border-amber-200 bg-white p-2">
+          <DateInput value={date} onChange={e => setDate(e.target.value)} className={inputCls} />
+          <textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} maxLength={1000} placeholder={phase.go_live_date ? 'Why is the date changing? Who asked for it? *' : 'Note (optional)'} className={`${inputCls} resize-y`} />
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setEditing(false)} className="px-2 py-0.5 text-xs border border-gray-200 rounded-md">Cancel</button>
+            <button type="button" onClick={save} disabled={pending || (!!phase.go_live_date && date !== phase.go_live_date && !reason.trim())} className="px-2.5 py-0.5 text-xs font-semibold text-white bg-blue-600 rounded-md disabled:opacity-40">{pending ? 'Saving…' : 'Save'}</button>
+          </div>
+        </div>
+      )}
+      {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
+      <ChangeLog log={log} />
+    </div>
+  )
+}
+
 /** The go-live date. Changing it needs a reason; every change stays in the log and finance is emailed. */
-export function GoLiveCard({ clientId, goLive, changes, canEdit, children }: {
-  clientId: string; goLive: string | null; changes: ClientDateChange[]; canEdit: boolean; children?: React.ReactNode
+export function GoLiveCard({ clientId, goLive, changes, canEdit, children, phases = [] }: {
+  clientId: string; goLive: string | null; changes: ClientDateChange[]; canEdit: boolean; children?: React.ReactNode; phases?: ClientPhase[]
 }) {
   const router = useRouter()
   const [editing, setEditing] = useState(false)
@@ -25,7 +81,8 @@ export function GoLiveCard({ clientId, goLive, changes, canEdit, children }: {
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
-  const log = changes.filter(c => c.field === 'go_live')
+  const log = changes.filter(c => c.field === 'go_live' && !c.phase_id)
+  const confirmed = phases.filter(p => p.go_live_date).length
 
   function save() {
     setError(null); setMessage(null)
@@ -45,6 +102,8 @@ export function GoLiveCard({ clientId, goLive, changes, canEdit, children }: {
         {canEdit && !editing && <button type="button" onClick={() => { setDate(goLive ?? ''); setEditing(true) }} className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-md border border-amber-200 bg-white text-gray-700 hover:bg-amber-50"><Pencil className="w-3 h-3" aria-hidden="true" />{goLive ? 'Change' : 'Set'}</button>}
       </div>
       <div className="px-4 pb-3">
+        {phases.length > 0 && <div className="space-y-2 mb-2"><p className="text-xs font-medium text-amber-800">{confirmed} of {phases.length} phases confirmed</p>{phases.map(p => <PhaseGoLive key={p.id} clientId={clientId} phase={p} canEdit={canEdit} log={changes.filter(c => c.field === 'go_live' && c.phase_id === p.id)} />)}</div>}
+        {phases.length > 0 && <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-800 border-t border-amber-200 pt-2">Account go-live (billing)</p>}
         <p className={`text-2xl font-semibold ${goLive ? 'text-gray-900' : 'text-amber-700 text-base'}`}>{goLive ? formatDate(goLive) : 'Not confirmed'}</p>
         {editing && (
           <div className="mt-2 space-y-2 rounded-lg border border-amber-200 bg-white p-3">
@@ -155,13 +214,16 @@ export function AccountStatusCard({ client, canEdit }: { client: Client; canEdit
 }
 
 /** Signed documents as links (Drive, HubSpot, DocuSign…). Uploading files comes later. */
-export function DocumentsCard({ clientId, documents, currentUserId, canEdit, canAdd, children }: {
-  clientId: string; documents: ClientDocument[]; currentUserId: string | null; canEdit: boolean; canAdd: boolean; children?: React.ReactNode
+export function DocumentsCard({ clientId, documents, currentUserId, canEdit, canAdd, children, phases = [] }: {
+  clientId: string; documents: ClientDocument[]; currentUserId: string | null; canEdit: boolean; canAdd: boolean; children?: React.ReactNode; phases?: ClientPhase[]
 }) {
+  const [filter, setFilter] = useState<string>('all')
+  const phaseName = (id: string | null | undefined) => phases.find(p => p.id === id)?.name
+  const shown = filter === 'all' ? documents : filter === 'account' ? documents.filter(d => !d.phase_id) : documents.filter(d => d.phase_id === filter)
   const router = useRouter()
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
-  const blank = { docType: 'cof', reference: '', signedOn: '', title: '', url: '' }
+  const blank = { docType: 'cof', reference: '', signedOn: '', title: '', url: '', phaseId: '' }
   const [f, setF] = useState(blank)
   const set = (key: keyof typeof blank) => (value: string) => setF(prev => ({ ...prev, [key]: value }))
   const label = (type: string) => DOCUMENT_TYPES.find(t => t.value === type)?.label ?? type
@@ -180,12 +242,19 @@ export function DocumentsCard({ clientId, documents, currentUserId, canEdit, can
       <div className={head}><p className="text-sm font-semibold text-gray-900">Signed documents</p><span className="text-xs text-gray-500">{documents.length}</span></div>
       {documents.length === 0 && !children && <p className="px-4 py-3 text-xs text-gray-500">No signed documents yet. Add the signed COF and scope document first: they decide what this onboarding covers.</p>}
       {children}
-      {documents.length > 0 && (
+      {phases.length > 0 && documents.length > 0 && (
+        <div className="flex flex-wrap gap-1 px-4 pt-2">
+          {[{ id: 'all', name: 'All', n: documents.length }, { id: 'account', name: 'Account-wide', n: documents.filter(d => !d.phase_id).length }, ...phases.map(p => ({ id: p.id, name: p.name, n: documents.filter(d => d.phase_id === p.id).length }))].map(t => (
+            <button key={t.id} type="button" onClick={() => setFilter(t.id)} aria-pressed={filter === t.id} className={`px-2 py-0.5 text-[11px] rounded ${filter === t.id ? 'bg-gray-900 text-white' : 'text-gray-600 hover:bg-gray-100'}`}>{t.name} {t.n}</button>
+          ))}
+        </div>
+      )}
+      {shown.length > 0 && (
         <ul className="divide-y divide-gray-50">
-          {documents.map(d => (
+          {shown.map(d => (
             <li key={d.id} className="flex items-start gap-2 px-4 py-2">
               <div className="min-w-0 flex-1">
-                <span className="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700">{label(d.doc_type)}</span>
+                <span className="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700">{label(d.doc_type)}</span>{d.phase_id && <span className="ml-1 inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">{phaseName(d.phase_id) ?? 'Phase'}</span>}
                 <a href={d.url} target="_blank" rel="noopener noreferrer" className="block text-sm font-medium text-blue-700 hover:underline truncate">{d.title || d.reference}<ExternalLink className="inline w-3 h-3 ml-1" aria-hidden="true" /></a>
                 <p className="text-[11px] text-gray-500">{d.reference} · signed {formatShort(d.signed_on)}{d.created_by_name ? ` · added by ${d.created_by_name}` : ''}</p>
               </div>
@@ -199,6 +268,7 @@ export function DocumentsCard({ clientId, documents, currentUserId, canEdit, can
           <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">Add a document</p>
           <div className="grid grid-cols-2 gap-2">
             <label className="text-[11px] text-gray-600">Type<Select value={f.docType} onChange={e => set('docType')(e.target.value)} className={`${inputCls} mt-0.5`}>{DOCUMENT_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}</Select></label>
+            {phases.length > 0 && <label className="text-[11px] text-gray-600 col-span-2">Applies to<Select value={f.phaseId} onChange={e => set('phaseId')(e.target.value)} className={`${inputCls} mt-0.5`}><option value="">Account (all phases)</option>{phases.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></label>}
             <label className="text-[11px] text-gray-600">Reference no. *<input value={f.reference} onChange={e => set('reference')(e.target.value)} placeholder="TQ-COF-ACME-2026" className={`${inputCls} mt-0.5`} /></label>
             <label className="text-[11px] text-gray-600">Signed on *<DateInput value={f.signedOn} max={todayIso()} onChange={e => set('signedOn')(e.target.value)} className={`${inputCls} mt-0.5`} /></label>
             <label className="text-[11px] text-gray-600">Title<input value={f.title} onChange={e => set('title')(e.target.value)} placeholder="Shown as the link text" className={`${inputCls} mt-0.5`} /></label>

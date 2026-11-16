@@ -59,6 +59,7 @@ export interface Client {
   /** Set by hand; otherwise the status follows the plan. */
   hold_status?: 'on_hold' | 'cancelled' | null
   markers?: ClientMarker[]
+  phases?: ClientPhase[]
   /** A red flag raised for the morning scrum, with the blocker in a short comment. Anyone in the workspace can set or clear it. */
   flagged?: boolean
   flag_note?: string | null
@@ -78,15 +79,55 @@ export type ClientMarkerKey = 'paid' | 'requested' | 'received' | 'configured' |
 /** A ticked implementation marker. */
 export interface ClientMarker {
   client_id: string
+  /** Set on a phased account's phase markers; null for the account itself. */
+  phase_id?: string | null
   marker: ClientMarkerKey
   done_on: string
   done_by: string | null
   done_by_name: string | null
 }
 
+/** One phase of a phased roll-out: its own stores, products, MRR, SPOC, dates and go-live. */
+export interface ClientPhase {
+  id: string
+  client_id: string
+  position: number
+  name: string
+  adds: 'stores' | 'products' | 'stores_products'
+  scope_label: string | null
+  additional_stores: number | null
+  modules: string[]
+  mrr_usd: number | null
+  owner_id: string | null
+  tentative_start: string | null
+  actual_start: string | null
+  onboarding_period_days: number
+  go_live_date: string | null
+  created_at: string
+  owner?: { full_name: string | null; email: string } | null
+}
+
+export type ScopeRowType = 'locations' | 'user_ids' | 'checklists' | 'audits' | 'vm_audits' | 'forms' | 'workflows' | 'issue_types' | 'assets' | 'training' | 'noticeboard' | 'reports' | 'other'
+
+/** One row of the agreed scope: what was agreed and what has been delivered. */
+export interface ClientScopeRow {
+  id: string
+  client_id: string
+  phase_id: string | null
+  position: number
+  label: string
+  row_type: ScopeRowType
+  agreed: number | null
+  delivered: number | null
+  status: 'planned' | 'in_progress' | 'delivered' | 'dropped'
+  is_extra: boolean
+  notes: string | null
+}
+
 export interface ClientDocument {
   id: string
   client_id: string
+  phase_id?: string | null
   doc_type: string
   reference: string
   signed_on: string
@@ -100,6 +141,7 @@ export interface ClientDocument {
 export interface ClientDateChange {
   id: string
   client_id: string
+  phase_id?: string | null
   field: 'go_live' | 'start' | 'tentative_start' | 'onboarding_period'
   old_value: string | null
   new_value: string | null

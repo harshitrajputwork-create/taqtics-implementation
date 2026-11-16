@@ -11,12 +11,14 @@ import { countryClock } from '@/lib/timezones'
 import { ClientUpdateIcon } from '@/components/icons'
 import { setAccountFlagAction } from '@/app/(app)/flag-actions'
 import { TicketSizeBadge } from './ClientMetaEditor'
-import { STAGE_COLOR, STAGE_LABEL, accountStage, daysLeft, formatShort, markerMap, onboardingDay, periodOf, startOf } from '@/lib/implementations'
+import { STAGE_COLOR, STAGE_LABEL, accountStage, phaseAsPlan, daysLeft, formatShort, markerMap, onboardingDay, periodOf, startOf } from '@/lib/implementations'
 import { formatUsd } from '@/lib/trials'
 import { formatDate, subdomainOf } from '@/lib/utils'
-import MarkerBoxes, { MarkerHeadings } from '../MarkerBoxes'
+import MarkerBoxes, { MarkerHeadings, PhaseMarkerStack, accountTarget } from '../MarkerBoxes'
+import PhaseForm from './PhaseForm'
+import { addPhaseAction } from '../account-actions'
 import AccountDetailsForm from './AccountDetailsForm'
-import type { Client, ClientDocument, ConfigOption, Profile } from '@/lib/types'
+import type { Client, ClientDocument, ClientMarker, ClientPhase, ConfigOption, Profile } from '@/lib/types'
 
 function Stat({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -35,8 +37,10 @@ function DocLink({ doc, label, fallback }: { doc?: ClientDocument; label: string
 }
 
 /** The account at a glance: status, figures, markers, the blocker, and its edit panel. */
-export default function AccountHeader({ client, goLive, liveStores, documents, hasSignedScope, configOptions, members, isAdmin, isVisitor, canEdit, currentUserId }: {
+export default function AccountHeader({ client, phases, phaseMarkers, goLive, liveStores, documents, hasSignedScope, configOptions, members, isAdmin, isVisitor, canEdit, currentUserId }: {
   client: Client
+  phases: ClientPhase[]
+  phaseMarkers: Record<string, ClientMarker[]>
   goLive: string | null
   liveStores: number | null
   documents: ClientDocument[]
@@ -50,6 +54,8 @@ export default function AccountHeader({ client, goLive, liveStores, documents, h
 }) {
   const router = useRouter()
   const [editing, setEditing] = useState(false)
+  const [editTab, setEditTab] = useState<string>('account')
+  const [adding, startAdding] = useTransition()
   const [resolving, startResolve] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const stage = accountStage(client)
@@ -96,7 +102,25 @@ export default function AccountHeader({ client, goLive, liveStores, documents, h
         </div>
       </div>
 
-      {editing && <AccountDetailsForm client={client} configOptions={configOptions} members={members} isAdmin={isAdmin} currentUserId={currentUserId} onDone={() => setEditing(false)} />}
+      {editing && (
+        <div className="border-t border-gray-100 bg-gray-50/60">
+          {(client.rollout === 'phased' || phases.length > 0) && (
+            <div className="flex flex-wrap items-center gap-1 px-5 pt-3" role="tablist" aria-label="What to edit">
+              {[{ id: 'account', name: 'Account' }, ...phases].map(p => (
+                <button key={p.id} type="button" role="tab" aria-selected={editTab === p.id} onClick={() => setEditTab(p.id)}
+                  className={`px-3 py-1 text-xs rounded-md border ${editTab === p.id ? 'bg-white border-gray-300 font-semibold text-gray-900' : 'border-transparent text-gray-600 hover:bg-white'}`}>
+                  {p.name}{p.id !== 'account' && !documents.some(d => d.doc_type === 'pao' && d.phase_id === p.id) && <span className="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-red-500 align-middle" title="Phase Activation Order not linked" />}
+                </button>
+              ))}
+              <button type="button" disabled={adding} onClick={() => startAdding(async () => { const r = await addPhaseAction(client.id); if (r.error) setError(r.error); else { if (r.id) setEditTab(r.id); router.refresh() } })} className="px-2 py-1 text-xs font-medium text-blue-700 hover:underline disabled:opacity-50">+ Add phase</button>
+            </div>
+          )}
+          {editTab === 'account' || !phases.some(p => p.id === editTab)
+            ? <AccountDetailsForm client={client} configOptions={configOptions} members={members} isAdmin={isAdmin} currentUserId={currentUserId} onDone={() => setEditing(false)} />
+            : <div className="px-5 py-4"><PhaseForm key={editTab} phase={phases.find(p => p.id === editTab) as ClientPhase} clientId={client.id} configOptions={configOptions} members={members} pao={documents.find(d => d.doc_type === 'pao' && d.phase_id === editTab)} onDone={() => setEditing(false)} onAddPao={() => { setEditing(false); window.location.hash = 'documents' }} /></div>}
+          {error && <p role="alert" className="text-xs text-red-600 px-5 pb-2">{error}</p>}
+        </div>
+      )}
 
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-11 border-t border-gray-100">
         <Stat label="Stores">{client.stores_subscribed ?? <span className="text-gray-400">—</span>}{liveStores != null && <span className="block text-[11px] text-gray-500">{liveStores} live</span>}</Stat>
@@ -111,7 +135,9 @@ export default function AccountHeader({ client, goLive, liveStores, documents, h
         <div className="px-3 py-2.5 border-gray-100 border-b sm:border-b-0 sm:border-r min-w-0 lg:col-span-2">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 mb-0.5">Markers</p>
           <MarkerHeadings />
-          <MarkerBoxes client={client} clientName={client.name} canEdit={canEdit} />
+          {phases.length
+            ? <PhaseMarkerStack rows={phases.map(p => { const plan = phaseAsPlan(p, client.markers ?? [], phaseMarkers[p.id] ?? []); return { name: p.name, plan, markers: plan.markers } })} />
+            : <MarkerBoxes target={accountTarget(client)} canEdit={canEdit} />}
         </div>
         <Stat label="Go-live confirmed">{goLive ? <span className="font-semibold">{formatShort(goLive)}</span> : <span className="text-gray-400">Not confirmed</span>}</Stat>
         <Stat label="Sales · Impl"><span className="block truncate">{client.sales_spoc ?? '—'}</span><span className="block truncate text-xs text-gray-600">{owner?.full_name ?? owner?.email ?? 'Unassigned'}</span></Stat>

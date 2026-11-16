@@ -2,6 +2,7 @@ import { getSessionUser } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import ImplementationsTable, { type AccountRow } from './ImplementationsTable'
 import { latestStoreCounts } from '@/lib/store-counts'
+import { withPhases } from '@/lib/implementations'
 import type { NoteSummary } from '@/components/NotePreview'
 import type { Client, ConfigOption, Profile, StoreCount } from '@/lib/types'
 
@@ -16,7 +17,8 @@ export default async function DashboardPage() {
     supabase
       .from('clients')
       .select(`*, owner:profiles!owner_id(id, full_name, email, role), flagger:profiles!flagged_by(full_name, email),
-               markers:client_markers(client_id, marker, done_on, done_by, done_by_name),
+               markers:client_markers(client_id, phase_id, marker, done_on, done_by, done_by_name),
+               phases:client_phases(*, owner:profiles!owner_id(full_name, email)),
                rollout:rollout_confirmations(confirmed_date)`)
       .order('created_at', { ascending: false }),
     // Recent snapshots only; the newest per client is the live store count.
@@ -36,7 +38,7 @@ export default async function DashboardPage() {
 
   const clients: AccountRow[] = ((clientsRes.data ?? []) as (Client & { rollout: { confirmed_date: string } | { confirmed_date: string }[] | null })[]).map(c => {
     const rollout = Array.isArray(c.rollout) ? c.rollout[0] : c.rollout
-    return { ...c, go_live: rollout?.confirmed_date ?? null, live_stores: storeCounts[c.id]?.functional ?? null }
+    return { ...withPhases(c), go_live: rollout?.confirmed_date ?? null, live_stores: storeCounts[c.id]?.functional ?? null }
   })
   const role = profileRes.data?.role
 

@@ -1,9 +1,9 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { Fragment, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { format } from 'date-fns'
-import { ExternalLink, Plus, Search, X } from 'lucide-react'
+import { ChevronRight, ExternalLink, Plus, Search, X } from 'lucide-react'
 import MultiFilter, { unique } from '@/components/MultiFilter'
 import AccountFlag, { FlagComment } from '@/components/AccountFlag'
 import NotePreview, { type NoteSummary } from '@/components/NotePreview'
@@ -12,15 +12,16 @@ import { countryList } from '@/lib/countries'
 import { subdomainOf } from '@/lib/utils'
 import { formatUsd } from '@/lib/trials'
 import {
-  STAGE_COLOR, STAGE_LABEL, accountStage, attentionRank, daysLeft, formatShort, isActive, lateMarkers, markerMap, onboardingDay, periodOf, startOf,
+  STAGE_COLOR, STAGE_LABEL, accountStage, phaseAsPlan, attentionRank, daysLeft, formatShort, isActive, lateMarkers, markerMap, onboardingDay, periodOf, startOf,
 } from '@/lib/implementations'
-import MarkerBoxes, { MarkerHeadings } from '../clients/MarkerBoxes'
+import MarkerBoxes, { MarkerHeadings, PhaseMarkerStack, accountTarget } from '../clients/MarkerBoxes'
+import PhaseRows from '../clients/PhaseRows'
 import AddAccountPanel from './AddAccountPanel'
-import type { Client, ConfigOption, Profile } from '@/lib/types'
+import type { Client, ClientMarker, ConfigOption, Profile } from '@/lib/types'
 
-export interface AccountRow extends Client { go_live: string | null; live_stores: number | null }
+export interface AccountRow extends Client { go_live: string | null; live_stores: number | null; phaseMarkers: Record<string, ClientMarker[]> }
 
-type CardKey = 'active' | 'payment_due' | 'at_risk' | 'overdue' | 'blocked' | 'ending_soon' | 'handover_due' | 'handed_over' | 'all'
+type CardKey = 'active' | 'payment_due' | 'at_risk' | 'overdue' | 'blocked' | 'ending_soon' | 'handover_due' | 'phased' | 'handed_over' | 'all'
 
 const CARDS: { key: CardKey; label: string; dot: string; test: (c: AccountRow) => boolean }[] = [
   { key: 'active', label: 'Active', dot: 'bg-blue-600', test: c => isActive(accountStage(c)) },
@@ -30,6 +31,7 @@ const CARDS: { key: CardKey; label: string; dot: string; test: (c: AccountRow) =
   { key: 'blocked', label: 'Blocked', dot: 'bg-red-600', test: c => !!c.flagged },
   { key: 'ending_soon', label: 'Ending soon', dot: 'bg-amber-500', test: c => accountStage(c) === 'ending_soon' },
   { key: 'handover_due', label: 'Handover due', dot: 'bg-amber-500', test: c => { const s = accountStage(c); return s === 'overdue' || (isActive(s) && !!markerMap(c.markers).onboarded) } },
+  { key: 'phased' as CardKey, label: 'Phased', dot: 'bg-blue-500', test: (c: AccountRow) => (c.phases?.length ?? 0) > 0 },
   { key: 'handed_over', label: 'Handed over', dot: 'bg-green-600', test: c => accountStage(c) === 'handed_over' },
   { key: 'all', label: 'All accounts', dot: 'bg-gray-400', test: () => true },
 ]
@@ -49,6 +51,7 @@ export default function ImplementationsTable({ clients, latestNotes, configOptio
   const addPanel = useRef<HTMLDivElement>(null)
   const [adding, setAdding] = useState(false)
   const [card, setCard] = useState<CardKey>('active')
+  const [open, setOpen] = useState<Record<string, boolean>>({})
   const [search, setSearch] = useState('')
   const [salesF, setSalesF] = useState<string[]>([])
   const [implF, setImplF] = useState<string[]>([])
@@ -94,7 +97,7 @@ export default function ImplementationsTable({ clients, latestNotes, configOptio
         {!isVisitor && <button type="button" onClick={openAdd} className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700"><Plus className="w-4 h-4" aria-hidden="true" />Add account</button>}
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-5 xl:grid-cols-10 gap-2 mb-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-11 gap-2 mb-3">
         {CARDS.map(c => (
           <button key={c.key} type="button" onClick={() => setCard(c.key)} aria-pressed={card === c.key}
             className={`trial-card text-left rounded-lg border px-3 py-2 transition-colors ${card === c.key ? 'border-blue-500 bg-blue-50/60 ring-1 ring-blue-400' : 'border-gray-200 bg-white'}`}>
@@ -159,14 +162,18 @@ export default function ImplementationsTable({ clients, latestNotes, configOptio
                   const note = latestNotes[c.id] ?? null
                   const running = ['in_progress', 'ending_soon', 'overdue'].includes(stage)
                   const start = startOf(c)
+                  const phases = c.phases ?? []
+                  const phasesDone = phases.filter(ph => markerMap(c.phaseMarkers[ph.id]).handed_over).length
                   return (
-                    <tr key={c.id}
+                    <Fragment key={c.id}>
+                    <tr
                       onClick={e => { if (!(e.target as HTMLElement).closest('a,button,[role=dialog],[role=tooltip]')) router.push(`/clients/${c.id}`) }}
                       className={`cursor-pointer group text-sm ${c.flagged ? 'bg-red-50/50 hover:bg-red-50' : 'hover:bg-blue-50/30'}`}>
                       <td className="pl-2.5 py-2.5"><AccountFlag kind="client" id={c.id} name={c.name} state={c} canEdit={!isVisitor} /></td>
                       <td className="px-2.5 py-2.5 min-w-[170px]">
                         <NotePreview href={`/clients/${c.id}`} heading="Latest note" note={note} label={`Open ${c.name}`} className="font-semibold text-gray-900 hover:text-blue-700">{c.name}</NotePreview>
-                        <p className="text-xs text-gray-500">{c.industry || '—'}{c.rollout === 'phased' ? ' · Phased' : ''}</p>
+                        <p className="text-xs text-gray-500">{c.industry || '—'}</p>
+                        {phases.length > 0 && <button type="button" onClick={() => setOpen(prev => ({ ...prev, [c.id]: !prev[c.id] }))} aria-expanded={!!open[c.id]} className="flex items-center gap-0.5 text-xs font-medium text-blue-700 hover:underline"><ChevronRight className={`w-3.5 h-3.5 transition-transform ${open[c.id] ? 'rotate-90' : ''}`} aria-hidden="true" />Phased · {phasesDone}/{phases.length} done</button>}
                         <FlagComment state={c} className="mt-0.5" />
                       </td>
                       <td className="px-2.5 py-2.5 text-gray-700">{c.country ?? '—'}</td>
@@ -193,7 +200,7 @@ export default function ImplementationsTable({ clients, latestNotes, configOptio
                       <td className="px-2.5 py-2.5 whitespace-nowrap">
                         {running && left !== null ? (left < 0 ? <span className="font-semibold text-red-600">{-left} days over</span> : <span className={`font-semibold ${stage === 'ending_soon' ? 'text-amber-700' : 'text-gray-900'}`}>{left} {left === 1 ? 'day' : 'days'}</span>) : <span className="text-gray-400">—</span>}
                       </td>
-                      <td className="px-2.5 py-2.5"><MarkerBoxes client={c} clientName={c.name} canEdit={canEdit(c)} /></td>
+                      <td className="px-2.5 py-2.5">{phases.length ? <PhaseMarkerStack rows={phases.map(ph => { const plan = phaseAsPlan(ph, c.markers ?? [], c.phaseMarkers[ph.id] ?? []); return { name: ph.name, plan, markers: plan.markers } })} /> : <MarkerBoxes target={accountTarget(c)} canEdit={canEdit(c)} />}</td>
                       <td className="px-2.5 py-2.5 whitespace-nowrap">{c.go_live ? format(new Date(`${c.go_live}T00:00:00`), 'd MMM') : <span className="text-gray-400">Set date</span>}</td>
                       <td className="px-2.5 py-2.5"><span className={`inline-flex text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${STAGE_COLOR[stage]}`}>{STAGE_LABEL[stage]}</span></td>
                       <td className="px-2.5 py-2.5 whitespace-nowrap text-gray-700">{c.sales_spoc ?? '—'}</td>
@@ -204,6 +211,8 @@ export default function ImplementationsTable({ clients, latestNotes, configOptio
                           : <span className="text-gray-400">—</span>}
                       </td>
                     </tr>
+                    {open[c.id] && <PhaseRows client={c} phases={phases} phaseMarkers={c.phaseMarkers} canEdit={canEdit(c)} />}
+                    </Fragment>
                   )
                 })}
               </tbody>

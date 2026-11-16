@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { requireMutation, requireClientOwner, requireEligibleOwner, requireSaved, actionError, logAction, type MutationSession } from '@/lib/mutations'
 import { requiredText, dateOnly, httpUrl } from '@/lib/validation'
 import { ticketForMrr } from '@/lib/trials'
-import { DOCUMENT_TYPES, MARKERS } from '@/lib/implementations'
+import { DOCUMENT_TYPES, MARKERS, SCOPE_ROW_TYPES, STANDARD_SCOPE_ROWS } from '@/lib/implementations'
 import { formatDate } from '@/lib/utils'
 import { setRolloutDateAction } from './[id]/actions'
 import type { ClientMarkerKey } from '@/lib/types'
@@ -160,25 +160,30 @@ export async function updateAccountAction(clientId: string, fields: AccountField
 }
 
 /** Ticks or unticks a marker; dated today unless a date is given. Ticking CSM hands the account over. */
-export async function setMarkerAction(clientId: string, marker: string, done: boolean, doneOn?: string | null): Promise<Result> {
+export async function setMarkerAction(clientId: string, marker: string, done: boolean, doneOn?: string | null, phaseId?: string | null): Promise<Result> {
   try {
     const session = await requireMutation()
     await requireClientOwner(session, clientId)
     const def = MARKERS.find(m => m.key === marker)
     if (!def) throw new Error('Unknown marker.')
     const key = def.key as ClientMarkerKey
+    const phase = phaseId || null
+    // Markers of one phase, or of the account itself when there is no phase.
+    const scoped = <T extends { eq: (c: string, v: string) => T; is: (c: string, v: null) => T }>(q: T) => phase ? q.eq('phase_id', phase) : q.is('phase_id', null)
     if (done) {
       const date = dateOnly(doneOn, 'Marker date') ?? new Date().toISOString().slice(0, 10)
-      requireSaved(await session.supabase.from('client_markers').upsert({ client_id: clientId, marker: key, done_on: date }, { onConflict: 'client_id,marker' }).select('id').single(), 'tick the marker')
-      if (key === 'handed_over') {
+      const updated = await scoped(session.supabase.from('client_markers').update({ done_on: date }).eq('client_id', clientId).eq('marker', key)).select('id')
+      if (updated.error) throw new Error('Could not tick the marker. Try again.')
+      if (!updated.data?.length) requireSaved(await session.supabase.from('client_markers').insert({ client_id: clientId, phase_id: phase, marker: key, done_on: date }).select('id').single(), 'tick the marker')
+      if (key === 'handed_over' && !phase) {
         const { data } = await session.supabase.from('clients').select('csm_name').eq('id', clientId).single()
         requireSaved(await session.supabase.from('clients').update({ is_handed_over: true, handover_date: date, handed_over_to_kam: data?.csm_name ?? null }).eq('id', clientId).select('id').single(), 'hand over the account')
       }
       await logAction(session, clientId, `ticked ${def.label}`, formatDate(date))
     } else {
-      const { error } = await session.supabase.from('client_markers').delete().eq('client_id', clientId).eq('marker', key)
+      const { error } = await scoped(session.supabase.from('client_markers').delete().eq('client_id', clientId).eq('marker', key))
       if (error) throw new Error('Could not untick the marker. Try again.')
-      if (key === 'handed_over') requireSaved(await session.supabase.from('clients').update({ is_handed_over: false, handover_date: null }).eq('id', clientId).select('id').single(), 'reopen the account')
+      if (key === 'handed_over' && !phase) requireSaved(await session.supabase.from('clients').update({ is_handed_over: false, handover_date: null }).eq('id', clientId).select('id').single(), 'reopen the account')
       await logAction(session, clientId, `unticked ${def.label}`)
     }
     await touch(session, clientId)
@@ -216,7 +221,7 @@ export async function setHoldStatusAction(clientId: string, status: 'on_hold' | 
   } catch (error) { return actionError(error) }
 }
 
-export async function addDocumentAction(clientId: string, fields: { docType: string; reference: string; signedOn: string; title?: string | null; url: string }): Promise<Result> {
+export async function addDocumentAction(clientId: string, fields: { docType: string; reference: string; signedOn: string; title?: string | null; url: string; phaseId?: string | null }): Promise<Result> {
   try {
     const session = await requireMutation()
     if (!DOCUMENT_TYPES.some(t => t.value === fields.docType)) throw new Error('Choose a document type.')
@@ -224,7 +229,7 @@ export async function addDocumentAction(clientId: string, fields: { docType: str
     if (!url) throw new Error('Paste the link to the document.')
     requireSaved(await session.supabase.from('client_documents').insert({
       client_id: clientId, doc_type: fields.docType, reference: requiredText(fields.reference, 'Reference no.', 200),
-      signed_on: dateOnly(fields.signedOn, 'Signed on', false), title: shortText(fields.title, 'Title', 200), url,
+      signed_on: dateOnly(fields.signedOn, 'Signed on', false), title: shortText(fields.title, 'Title', 200), url, phase_id: fields.phaseId || null,
     }).select('id').single(), 'save the document')
     await logAction(session, clientId, 'added a document', fields.reference)
     revalidatePath(`/clients/${clientId}`)
@@ -238,6 +243,173 @@ export async function deleteDocumentAction(documentId: string, clientId: string)
     const session = await requireMutation()
     requireSaved(await session.supabase.from('client_documents').delete().eq('id', documentId).eq('client_id', clientId).select('id').single(), 'remove the document')
     await logAction(session, clientId, 'removed a document')
+    revalidatePath(`/clients/${clientId}`)
+    return {}
+  } catch (error) { return actionError(error) }
+}
+
+// ── Phases ──
+
+export interface PhaseFields {
+  name?: string
+  adds?: 'stores' | 'products' | 'stores_products'
+  scopeLabel?: string | null
+  additionalStores?: number | string | null
+  modules?: string[]
+  mrrUsd?: number | string | null
+  ownerId?: string | null
+  tentativeStart?: string | null
+  actualStart?: string | null
+  onboardingPeriodDays?: number | string
+}
+
+function phasePayload(fields: PhaseFields): Record<string, unknown> {
+  const payload: Record<string, unknown> = {}
+  if (fields.name !== undefined) payload.name = requiredText(fields.name, 'Phase name', 120)
+  if (fields.adds !== undefined) {
+    if (!['stores', 'products', 'stores_products'].includes(fields.adds)) throw new Error('Choose what this phase adds.')
+    payload.adds = fields.adds
+  }
+  if (fields.scopeLabel !== undefined) payload.scope_label = shortText(fields.scopeLabel, 'Scope', 200)
+  if (fields.additionalStores !== undefined) payload.additional_stores = wholeNumber(fields.additionalStores, 'Additional stores', 100000)
+  if (fields.modules !== undefined) {
+    if (!Array.isArray(fields.modules) || fields.modules.length > 40 || fields.modules.some(m => typeof m !== 'string' || m.length > 120)) throw new Error('Choose up to 40 products.')
+    payload.modules = fields.modules
+  }
+  if (fields.mrrUsd !== undefined) payload.mrr_usd = money(fields.mrrUsd)
+  if (fields.ownerId !== undefined) payload.owner_id = fields.ownerId || null
+  if (fields.tentativeStart !== undefined) payload.tentative_start = dateOnly(fields.tentativeStart, 'Tentative start')
+  if (fields.actualStart !== undefined) payload.actual_start = dateOnly(fields.actualStart, 'Actual start')
+  if (fields.onboardingPeriodDays !== undefined) payload.onboarding_period_days = period(fields.onboardingPeriodDays)
+  return payload
+}
+
+export async function addPhaseAction(clientId: string): Promise<Result & { id?: string }> {
+  try {
+    const session = await requireMutation()
+    await requireClientOwner(session, clientId)
+    const { data: last } = await session.supabase.from('client_phases').select('position').eq('client_id', clientId).order('position', { ascending: false }).limit(1)
+    const next = (last?.[0]?.position ?? 0) + 1
+    const { id } = requireSaved<{ id: string }>(await session.supabase.from('client_phases').insert({ client_id: clientId, position: next, name: `Phase ${next}` }).select('id').single(), 'add the phase')
+    // An account with phases is phased.
+    await session.supabase.from('clients').update({ rollout: 'phased' }).eq('id', clientId)
+    await logAction(session, clientId, 'added a phase', `Phase ${next}`)
+    await touch(session, clientId)
+    return { id }
+  } catch (error) { return actionError(error) }
+}
+
+/** Saves a phase. Changing its start dates or period once set needs a reason for the change log. */
+export async function updatePhaseAction(phaseId: string, clientId: string, fields: PhaseFields, reason?: string | null): Promise<Result> {
+  try {
+    const session = await requireMutation()
+    await requireClientOwner(session, clientId)
+    const payload = phasePayload(fields)
+    if (fields.ownerId) await requireEligibleOwner(session, fields.ownerId)
+    const current = requireSaved<Record<string, unknown>>(await session.supabase.from('client_phases').select('name, actual_start, tentative_start, onboarding_period_days').eq('id', phaseId).eq('client_id', clientId).single(), 'load the phase')
+    const logged = [
+      { field: 'start', column: 'actual_start', label: 'actual start' },
+      { field: 'tentative_start', column: 'tentative_start', label: 'tentative start' },
+      { field: 'onboarding_period', column: 'onboarding_period_days', label: 'onboarding period' },
+    ].filter(l => l.column in payload && current[l.column] != null && String(current[l.column]) !== String(payload[l.column] ?? ''))
+    const why = reason?.trim() || ''
+    if (logged.length && !why) throw new Error(`Say why the ${logged.map(l => l.label).join(' and ')} of ${current.name} changed.`)
+    if (why.length > 1000) throw new Error('Keep the reason under 1,000 characters.')
+    if (Object.keys(payload).length) requireSaved(await session.supabase.from('client_phases').update(payload).eq('id', phaseId).eq('client_id', clientId).select('id').single(), 'save the phase')
+    for (const l of logged) {
+      requireSaved(await session.supabase.from('client_date_changes').insert({ client_id: clientId, phase_id: phaseId, field: l.field, old_value: String(current[l.column]), new_value: payload[l.column] == null ? null : String(payload[l.column]), reason: why }).select('id').single(), 'log the change')
+    }
+    await touch(session, clientId)
+    return {}
+  } catch (error) { return actionError(error) }
+}
+
+export async function removePhaseAction(phaseId: string, clientId: string): Promise<Result> {
+  try {
+    const session = await requireMutation()
+    await requireClientOwner(session, clientId)
+    const removed = requireSaved<{ name: string }>(await session.supabase.from('client_phases').delete().eq('id', phaseId).eq('client_id', clientId).select('name').single(), 'remove the phase')
+    await logAction(session, clientId, 'removed a phase', removed.name)
+    await touch(session, clientId)
+    return {}
+  } catch (error) { return actionError(error) }
+}
+
+/** Sets or changes a phase's go-live date; a change needs a reason and goes into the change log. */
+export async function setPhaseGoLiveAction(phaseId: string, clientId: string, date: string | null, reason?: string | null): Promise<Result> {
+  try {
+    const session = await requireMutation()
+    await requireClientOwner(session, clientId)
+    const next = dateOnly(date, 'Go-live date')
+    const current = requireSaved<{ go_live_date: string | null; name: string }>(await session.supabase.from('client_phases').select('go_live_date, name').eq('id', phaseId).eq('client_id', clientId).single(), 'load the phase')
+    if (current.go_live_date === next) return {}
+    const why = reason?.trim() || ''
+    if (current.go_live_date && !why) throw new Error(`Say why the go-live date of ${current.name} is changing and who asked for it.`)
+    if (why.length > 1000) throw new Error('Keep the reason under 1,000 characters.')
+    requireSaved(await session.supabase.from('client_phases').update({ go_live_date: next }).eq('id', phaseId).select('id').single(), 'save the go-live date')
+    requireSaved(await session.supabase.from('client_date_changes').insert({ client_id: clientId, phase_id: phaseId, field: 'go_live', old_value: current.go_live_date, new_value: next, reason: why || 'Go-live date confirmed' }).select('id').single(), 'log the go-live change')
+    await logAction(session, clientId, `set the go-live date of ${current.name}`, next ? formatDate(next) : 'cleared')
+    await touch(session, clientId)
+    return {}
+  } catch (error) { return actionError(error) }
+}
+
+// ── Agreed scope rows ──
+
+export interface ScopeRowFields { label?: string; rowType?: string; agreed?: number | string | null; delivered?: number | string | null; status?: string; phaseId?: string | null; notes?: string | null }
+
+function scopeRowPayload(fields: ScopeRowFields): Record<string, unknown> {
+  const payload: Record<string, unknown> = {}
+  if (fields.label !== undefined) payload.label = shortText(fields.label, 'Item', 200) ?? ''
+  if (fields.rowType !== undefined) {
+    if (!SCOPE_ROW_TYPES.some(t => t.value === fields.rowType)) throw new Error('Choose a row type.')
+    payload.row_type = fields.rowType
+  }
+  if (fields.agreed !== undefined) payload.agreed = wholeNumber(fields.agreed, 'Agreed', 1000000)
+  if (fields.delivered !== undefined) payload.delivered = wholeNumber(fields.delivered, 'Delivered', 1000000)
+  if (fields.status !== undefined) {
+    if (!['planned', 'in_progress', 'delivered', 'dropped'].includes(fields.status)) throw new Error('Choose a valid status.')
+    payload.status = fields.status
+  }
+  if (fields.phaseId !== undefined) payload.phase_id = fields.phaseId || null
+  if (fields.notes !== undefined) payload.notes = shortText(fields.notes, 'Notes', 1000)
+  return payload
+}
+
+/** Adds scope rows: one blank row, the standard set, or an extra request logged after signing. */
+export async function addScopeRowsAction(clientId: string, kind: 'blank' | 'standard' | 'extra'): Promise<Result> {
+  try {
+    const session = await requireMutation()
+    await requireClientOwner(session, clientId)
+    const { data: last } = await session.supabase.from('client_scope_rows').select('position').eq('client_id', clientId).order('position', { ascending: false }).limit(1)
+    let position = last?.[0]?.position ?? 0
+    const rows: Record<string, unknown>[] = kind === 'standard'
+      ? STANDARD_SCOPE_ROWS.map(r => ({ client_id: clientId, label: r.label, row_type: r.row_type, position: ++position }))
+      : [{ client_id: clientId, label: kind === 'extra' ? 'Extra request' : '', row_type: 'other', is_extra: kind === 'extra', position: ++position }]
+    const { error } = await session.supabase.from('client_scope_rows').insert(rows)
+    if (error) throw new Error('Could not add the scope rows. Try again.')
+    if (kind === 'extra') await logAction(session, clientId, 'logged an extra request')
+    revalidatePath(`/clients/${clientId}`)
+    return {}
+  } catch (error) { return actionError(error) }
+}
+
+export async function updateScopeRowAction(rowId: string, clientId: string, fields: ScopeRowFields): Promise<Result> {
+  try {
+    const session = await requireMutation()
+    await requireClientOwner(session, clientId)
+    const payload = scopeRowPayload(fields)
+    if (Object.keys(payload).length) requireSaved(await session.supabase.from('client_scope_rows').update(payload).eq('id', rowId).eq('client_id', clientId).select('id').single(), 'save the scope row')
+    revalidatePath(`/clients/${clientId}`)
+    return {}
+  } catch (error) { return actionError(error) }
+}
+
+export async function deleteScopeRowAction(rowId: string, clientId: string): Promise<Result> {
+  try {
+    const session = await requireMutation()
+    await requireClientOwner(session, clientId)
+    requireSaved(await session.supabase.from('client_scope_rows').delete().eq('id', rowId).eq('client_id', clientId).select('id').single(), 'remove the scope row')
     revalidatePath(`/clients/${clientId}`)
     return {}
   } catch (error) { return actionError(error) }

@@ -1,5 +1,5 @@
 import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
-import type { Client, ClientMarker, ClientMarkerKey } from '@/lib/types'
+import type { Client, ClientMarker, ClientMarkerKey, ClientPhase, ScopeRowType } from '@/lib/types'
 
 /**
  * The nine markers every implementation follows, in order. Each is planned at a share of the
@@ -73,7 +73,10 @@ export function daysLeft(client: Plan, today = new Date()): number | null {
 
 export type AccountStage = 'cancelled' | 'on_hold' | 'handed_over' | 'payment_due' | 'not_scheduled' | 'scheduled' | 'overdue' | 'ending_soon' | 'in_progress'
 
-type StageInput = Plan & Pick<Client, 'hold_status' | 'is_handed_over'> & { markers?: ClientMarker[] }
+type StageInput = Plan & Pick<Client, 'hold_status' | 'is_handed_over'> & { markers?: ClientMarker[]; phases?: ClientPhase[] }
+
+/** A phased account tracks its work per phase; only Paid is the account's own marker. */
+const ownMarkers = (client: StageInput) => (client.phases?.length ? MARKERS.filter(m => m.key === 'paid') : MARKERS)
 
 /** Where an account stands. On hold and Cancelled are set by hand; everything else follows the plan. */
 export function accountStage(client: StageInput, today = new Date()): AccountStage {
@@ -108,7 +111,7 @@ export function lateMarkers(client: StageInput, today = new Date()): ClientMarke
   if (['cancelled', 'on_hold', 'handed_over', 'not_scheduled', 'scheduled'].includes(stage)) return []
   const done = markerMap(client.markers)
   const now = iso(today)
-  return MARKERS.filter(m => !done[m.key]).map(m => m.key).filter(key => { const p = plannedOn(client, key); return !!p && p < now })
+  return ownMarkers(client).filter(m => !done[m.key]).map(m => m.key).filter(key => { const p = plannedOn(client, key); return !!p && p < now })
 }
 
 export function isActive(stage: AccountStage): boolean {
@@ -124,9 +127,10 @@ export function attentionRank(client: StageInput & { flagged?: boolean }, today 
 export interface AccountTodo { key: string; text: string; detail?: string; due?: string | null; overdue?: boolean; href?: string }
 
 /** What is still open: missing documents, an unconfirmed go-live date, and late markers. */
-export function accountTodos({ client, documents, goLive, hasSignedScope, today = new Date() }: {
+export function accountTodos({ client, documents, goLive, hasSignedScope, phases = [], today = new Date() }: {
   client: StageInput
-  documents: { doc_type: string }[]
+  documents: { doc_type: string; phase_id?: string | null }[]
+  phases?: ClientPhase[]
   goLive: string | null
   hasSignedScope: boolean
   today?: Date
@@ -138,9 +142,12 @@ export function accountTodos({ client, documents, goLive, hasSignedScope, today 
   if (stage === 'cancelled' || stage === 'handed_over') return todos
   if (!documents.some(d => d.doc_type === 'cof') && !hasSignedScope) todos.push({ key: 'cof', text: 'Attach the signed COF', detail: 'Add it under Signed documents', due: start, overdue: !!start && start < now, href: '#documents' })
   if (!documents.some(d => d.doc_type === 'scope') && !hasSignedScope) todos.push({ key: 'scope', text: 'Upload the signed scope document', detail: 'The scope governs what this onboarding covers', due: start, overdue: !!start && start < now, href: '#documents' })
-  if (!goLive) { const due = plannedOn(client, 'onboarded'); todos.push({ key: 'go-live', text: 'Confirm the go-live date', detail: 'Needed for the Go-Live Confirmation Report', due, overdue: !!due && due < now, href: '#go-live' }) }
+  for (const p of phases) {
+    if (!documents.some(d => d.doc_type === 'pao' && d.phase_id === p.id)) todos.push({ key: `pao-${p.id}`, text: `Link the signed PAO for ${p.name}`, detail: 'Phase Activation Order', due: p.tentative_start ?? p.actual_start, overdue: !!(p.actual_start ?? p.tentative_start) && (p.actual_start ?? p.tentative_start)! < now, href: '#documents' })
+  }
+  if (!goLive && !phases.length) { const due = plannedOn(client, 'onboarded'); todos.push({ key: 'go-live', text: 'Confirm the go-live date', detail: 'Needed for the Go-Live Confirmation Report', due, overdue: !!due && due < now, href: '#go-live' }) }
   const done = markerMap(client.markers)
-  for (const m of MARKERS) {
+  for (const m of ownMarkers(client)) {
     if (done[m.key]) continue
     const due = plannedOn(client, m.key)
     if (due && due < now) todos.push({ key: m.key, text: m.label, detail: 'Late against the onboarding plan', due, overdue: true, href: '#plan' })
@@ -151,3 +158,58 @@ export function accountTodos({ client, documents, goLive, hasSignedScope, today 
 export function formatShort(date: string | null | undefined): string {
   return date ? format(parseISO(date), 'd MMM') : '—'
 }
+
+// ── Phased roll-outs ──
+
+export const PHASE_ADDS = [{ value: 'stores_products', label: 'Stores + products' }, { value: 'stores', label: 'Stores' }, { value: 'products', label: 'Products' }] as const
+
+/** A phase seen through the same plan fields as an account, so the account helpers apply to it. */
+export function phaseAsPlan(phase: ClientPhase, accountMarkers: ClientMarker[], phaseMarkers: ClientMarker[]) {
+  // Payment is made for the account, so every phase shares the account's Paid marker.
+  const paid = accountMarkers.find(m => m.marker === 'paid')
+  return {
+    kickoff_date: phase.actual_start, tentative_start: phase.tentative_start, onboarding_period_days: phase.onboarding_period_days,
+    hold_status: null, is_handed_over: false,
+    markers: [...phaseMarkers.filter(m => m.marker !== 'paid'), ...(paid ? [{ ...paid, phase_id: phase.id }] : [])],
+  }
+}
+
+/** Splits loaded markers into the account's own and each phase's, and sorts the phases. */
+export function withPhases<T extends Client>(client: T): T & { phaseMarkers: Record<string, ClientMarker[]> } {
+  const all = client.markers ?? []
+  const phaseMarkers: Record<string, ClientMarker[]> = {}
+  for (const m of all) if (m.phase_id) (phaseMarkers[m.phase_id] ??= []).push(m)
+  return { ...client, markers: all.filter(m => !m.phase_id), phases: [...(client.phases ?? [])].sort((a, b) => a.position - b.position), phaseMarkers }
+}
+
+export const SCOPE_ROW_TYPES: { value: ScopeRowType; label: string; tile: string }[] = [
+  { value: 'locations', label: 'Locations', tile: 'Locations' },
+  { value: 'user_ids', label: 'User IDs', tile: 'User IDs' },
+  { value: 'checklists', label: 'Checklist', tile: 'Checklists' },
+  { value: 'audits', label: 'Audit', tile: 'Audits' },
+  { value: 'vm_audits', label: 'VM audit', tile: 'VM audits' },
+  { value: 'forms', label: 'Form', tile: 'Forms' },
+  { value: 'workflows', label: 'Workflow', tile: 'Workflows' },
+  { value: 'issue_types', label: 'Issue type', tile: 'Issue types' },
+  { value: 'assets', label: 'Asset', tile: 'Assets' },
+  { value: 'training', label: 'Training session', tile: 'Training modules' },
+  { value: 'noticeboard', label: 'Noticeboard post', tile: 'Noticeboard posts' },
+  { value: 'reports', label: 'Report', tile: 'Reports' },
+  { value: 'other', label: 'Other', tile: 'Other' },
+]
+
+export const SCOPE_ROW_STATUSES = [
+  { value: 'planned', label: 'Planned' }, { value: 'in_progress', label: 'In progress' },
+  { value: 'delivered', label: 'Delivered' }, { value: 'dropped', label: 'Dropped' },
+] as const
+
+/** Rows to start from when an account has no scope sheet. */
+export const STANDARD_SCOPE_ROWS: { label: string; row_type: ScopeRowType }[] = [
+  { label: 'Store locations', row_type: 'locations' },
+  { label: 'Location user IDs', row_type: 'user_ids' },
+  { label: 'Admin / manager users', row_type: 'user_ids' },
+  { label: 'Checklists', row_type: 'checklists' },
+  { label: 'Audits', row_type: 'audits' },
+  { label: 'Forms', row_type: 'forms' },
+  { label: 'Training sessions', row_type: 'training' },
+]
