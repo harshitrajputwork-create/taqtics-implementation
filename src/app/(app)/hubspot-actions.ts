@@ -46,10 +46,13 @@ async function linkAndBackfill(session: Session, a: AccountRef, dealId: string) 
   after(() => pushPendingNotes(a))
 }
 
-async function dealIdsTakenElsewhere({ supabase }: Session, a: AccountRef, skip: AccountRef | null): Promise<string[]> {
+// Fails closed: if this read fails we must not auto-link, so the error is thrown.
+async function dealIdsTakenElsewhere({ supabase }: Session, a: AccountRef, skip: AccountRef | null, candidateIds: string[]): Promise<string[]> {
   const taken: string[] = []
+  if (!candidateIds.length) return taken
   for (const kind of ['client', 'trial'] as const) {
-    const { data } = await supabase.from(tableOf(kind)).select('id, hubspot_deal_id').not('hubspot_deal_id', 'is', null)
+    const { data, error } = await supabase.from(tableOf(kind)).select('id, hubspot_deal_id').in('hubspot_deal_id', candidateIds)
+    if (error) throw new Error('Could not check which HubSpot deals are already linked. Try again.')
     for (const row of (data ?? []) as { id: string; hubspot_deal_id: string }[]) {
       if ((kind === a.kind && row.id === a.id) || (skip && kind === skip.kind && row.id === skip.id)) continue
       taken.push(row.hubspot_deal_id)
@@ -58,8 +61,8 @@ async function dealIdsTakenElsewhere({ supabase }: Session, a: AccountRef, skip:
   return taken
 }
 
-// HubSpot's own error text can carry request detail, so the user only ever sees a fixed message.
-const hubspotMessage = (error: unknown) => error instanceof HubspotError ? { error: 'Could not reach HubSpot.' } : actionError(error)
+// hubspot.ts only throws fixed messages (never the token or request detail), so they pass through.
+const hubspotMessage = (error: unknown) => error instanceof HubspotError ? { error: error.message } : actionError(error)
 
 export async function loadHubspotLogsAction(kind: 'client' | 'trial', id: string): Promise<HubspotTabState | { error: string }> {
   try {
@@ -71,7 +74,7 @@ export async function loadHubspotLogsAction(kind: 'client' | 'trial', id: string
     // A trial and its converted client are one customer, so they may share one deal.
     let sibling: AccountRef | null = kind === 'trial' && account.converted_client_id ? { kind: 'client', id: account.converted_client_id } : null
 
-    if (!dealId && kind === 'client') {
+    if (!dealId && kind === 'client' && account.hubspot_auto_match) {
       const { data } = await session.supabase.from('trial_accounts').select('id, hubspot_deal_id').eq('converted_client_id', id)
       const trials = (data ?? []) as { id: string; hubspot_deal_id: string | null }[]
       if (trials[0]) sibling = { kind: 'trial', id: trials[0].id }
@@ -83,7 +86,7 @@ export async function loadHubspotLogsAction(kind: 'client' | 'trial', id: string
     if (!dealId) {
       candidates = await searchDeals(account.name)
       if (account.hubspot_auto_match) {
-        const match = autoMatchDeal(account.name, candidates, await dealIdsTakenElsewhere(session, a, sibling))
+        const match = autoMatchDeal(account.name, candidates, await dealIdsTakenElsewhere(session, a, sibling, candidates.map(d => d.id)))
         if (match) { dealId = match; await linkAndBackfill(session, a, match) }
       }
     }
@@ -196,12 +199,15 @@ export async function createHubspotDealAction(
     const dealName = requiredText(input.dealName, 'Deal name', 200)
     const pipelineId = requiredText(input.pipelineId, 'Pipeline', 100)
     const stageId = requiredText(input.stageId, 'Stage', 100)
-    const prospects = input.prospects.map(p => ({
+    const amount = input.amount ?? null
+    if (amount !== null && !(typeof amount === 'number' && Number.isFinite(amount) && amount >= 0)) throw new Error('Amount must be a number of 0 or more.')
+    const prospects = (input.prospects ?? []).map(p => ({
       name: requiredText(p.name, 'Contact name', 200),
       email: optionalEmail(p.email, 'Contact email'),
       phone: p.phone?.trim() || null,
     }))
     const a: AccountRef = { kind, id }
+    await loadAccount(session, a) // nothing is created in HubSpot for an account we cannot see
 
     if (!done.companyId) {
       done.companyId = input.companyId || await createCompany(requiredText(input.companyName, 'Company name', 200), input.country || null)
@@ -211,8 +217,8 @@ export async function createHubspotDealAction(
     for (const contactId of done.contactIds!) await associateContactToCompany(contactId, done.companyId)
     if (!done.dealId) {
       done.dealId = await createDeal({
-        name: dealName, pipelineId, stageId, amount: input.amount, ownerId: input.ownerId || null,
-        companyId: done.companyId, contactIds: [...input.existingContactIds, ...done.contactIds!],
+        name: dealName, pipelineId, stageId, amount, ownerId: input.ownerId || null,
+        companyId: done.companyId, contactIds: [...(input.existingContactIds ?? []),...done.contactIds!],
       })
     }
     await linkAndBackfill(session, a, done.dealId)
