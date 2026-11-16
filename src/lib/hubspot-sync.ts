@@ -34,8 +34,9 @@ export async function pushPendingNotes(account: AccountRef): Promise<{ sent: num
         .eq('id', note.id).is('hubspot_note_id', null).or(stale()).select('id')
       if (!claimed?.length) continue
       const hubspotId = await createNote({ dealId, companyIds, body: hubspotNoteBody(note), at: note.created_at })
-      const { error: saveError } = await admin.from('client_notes').update({ hubspot_note_id: hubspotId, hubspot_sending_at: null }).eq('id', note.id)
+      const { data: saved, error: saveError } = await admin.from('client_notes').update({ hubspot_note_id: hubspotId, hubspot_sending_at: null }).eq('id', note.id).select('id')
       if (saveError) throw saveError
+      if (!saved?.length) { await deleteNote(hubspotId).catch(() => {}); continue } // note was deleted mid-push: remove the copy we just made
       result.sent++
     } catch { result.failed++ } // the claim expires and a later page view or note retries it
   }

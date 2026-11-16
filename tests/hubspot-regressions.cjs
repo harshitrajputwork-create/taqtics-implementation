@@ -142,7 +142,7 @@ test('deal searches fetch the pipelines once for all results', async () => {
 })
 
 // ── Note sync ──
-let rows, created, hubspotFails, configured, dealId
+let rows, created, hubspotFails, configured, dealId, afterCreate, deletedInHs = []
 const ago = ms => new Date(Date.now() - ms).toISOString()
 function fakeAdmin() {
   const builder = (table) => {
@@ -172,14 +172,14 @@ const syncMod = () => loadTs('src/lib/hubspot-sync.ts', {
   '@/lib/hubspot': {
     hubspotConfigured: () => configured,
     getDeal: async () => ({ companyIds: ['c1'], contactIds: [] }),
-    createNote: async ({ body }) => { created.push(body); if (hubspotFails && body.includes('n4')) throw new Error('boom'); return 'hs-' + body.match(/n\d/)[0] },
-    deleteNote: async id => { if (id === 'bad') throw new Error('x') },
+    createNote: async ({ body }) => { created.push(body); if (hubspotFails && body.includes('n4')) throw new Error('boom'); const id = 'hs-' + body.match(/n\d/)[0]; if (afterCreate) afterCreate(); return id },
+    deleteNote: async id => { deletedInHs.push(id); if (id === 'bad') throw new Error('x') },
   },
 })
 const mkNote = (id, over = {}) => ({ id, content: id, note_team: 'sales', note_kind: 'note', is_blocker: false, spoke_with: null, deadline: null, author_name: 'A', created_at: '2026-11-01T00:00:00Z', is_personal: false, trial_account_id: 't1', hubspot_note_id: null, hubspot_sending_at: null, ...over })
 const resetSync = () => {
   rows = { n1: mkNote('n1'), n2: mkNote('n2', { is_personal: true }), n3: mkNote('n3', { hubspot_sending_at: ago(30_000) }), n4: mkNote('n4') }
-  created = []; hubspotFails = true; configured = true; dealId = '555'
+  created = []; deletedInHs = []; afterCreate = null; hubspotFails = true; configured = true; dealId = '555'
 }
 test('push sends unsent team notes once, skips private and claimed ones, and survives failures', async () => {
   resetSync()
@@ -204,6 +204,11 @@ test('nothing is pushed while HubSpot is not connected or the account has no dea
 test('a note with an unusable deadline fails alone and the rest still go', async () => {
   resetSync(); hubspotFails = false; rows.n1.deadline = 'not-a-date'
   assert.deepEqual(await syncMod().pushPendingNotes({ kind: 'trial', id: 't1' }), { sent: 1, failed: 1 })
+})
+test('a note deleted while it is being pushed has its new HubSpot copy removed and is not counted as sent', async () => {
+  resetSync(); hubspotFails = false; rows = { n1: rows.n1 }; afterCreate = () => { delete rows.n1 }
+  assert.deepEqual(await syncMod().pushPendingNotes({ kind: 'trial', id: 't1' }), { sent: 0, failed: 0 })
+  assert.deepEqual(deletedInHs, ['hs-n1'])
 })
 test('deleting a copy: no id is fine, a failure or missing token reports false', async () => {
   resetSync(); const s = syncMod()
