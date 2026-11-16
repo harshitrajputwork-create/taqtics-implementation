@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { format } from 'date-fns'
 import { ChevronRight, ExternalLink, Plus, Search, X } from 'lucide-react'
 import MultiFilter, { unique } from '@/components/MultiFilter'
+import ColumnPicker from '@/components/ColumnPicker'
 import AccountFlag, { FlagComment } from '@/components/AccountFlag'
 import NotePreview, { type NoteSummary } from '@/components/NotePreview'
 import { TicketSizeBadge } from '../clients/[id]/ClientMetaEditor'
@@ -37,6 +38,9 @@ const CARDS: { key: CardKey; label: string; dot: string; test: (c: AccountRow) =
 ]
 
 const ownerName = (c: Client) => c.owner?.full_name ?? c.owner?.email ?? null
+
+// Table columns in order; null ones (flag, account) are always shown.
+const COLUMNS = [null, null, 'Country', 'Stores', 'Ticket · MRR', 'Paid on', 'Onboarding period', 'Start', 'Progress', 'Days left', 'Markers', 'Go-live confirmed', 'Status', 'Sales', 'Impl', 'Subdomain']
 
 export default function ImplementationsTable({ clients, latestNotes, configOptions, members, currentUserId, isAdmin, isVisitor }: {
   clients: AccountRow[]
@@ -119,6 +123,7 @@ export default function ImplementationsTable({ clients, latestNotes, configOptio
         <MultiFilter label="Sales reps" options={unique(clients.map(c => c.sales_spoc))} selected={salesF} onChange={setSalesF} />
         <MultiFilter label="Impl reps" options={unique(clients.map(ownerName))} selected={implF} onChange={setImplF} />
         <MultiFilter label="Countries" options={unique(clients.flatMap(c => countryList(c.country)))} selected={countryF} onChange={setCountryF} />
+        <ColumnPicker tableClass="impl-table" storageKey="columns:implementations" columns={COLUMNS} />
         {!!anyFilter && <button onClick={() => { setSalesF([]); setImplF([]); setCountryF([]); setStatusF([]) }} className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700 px-2 py-1.5"><X className="w-3 h-3" />Clear filters</button>}
         <span className="text-xs text-gray-500">{filtered.length} of {clients.length} accounts · sorted by what needs attention</span>
         <span className="ml-auto flex items-center gap-3 text-[11px] text-gray-500">
@@ -134,7 +139,7 @@ export default function ImplementationsTable({ clients, latestNotes, configOptio
           <div className="py-16 text-center text-gray-400 text-sm">{search || anyFilter || card !== 'all' ? 'No accounts match these filters.' : 'No accounts yet. Use Add account to start one.'}</div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <table className="impl-table w-full">
               <thead className="bg-gray-50 border-b border-gray-200">
                 <tr>
                   <th className={`${th} w-8`}><span className="sr-only">Flag</span></th>

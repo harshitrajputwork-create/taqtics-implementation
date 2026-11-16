@@ -13,6 +13,7 @@ import { TrialIcon } from '@/components/icons'
 import { subdomainOf } from '@/lib/utils'
 import { TICKET_SIZE_COLOR, TRIAL_TICKET_BANDS } from '@/lib/ticket-size'
 import MultiFilter, { unique } from '@/components/MultiFilter'
+import ColumnPicker from '@/components/ColumnPicker'
 import AccountFlag, { FlagComment } from '@/components/AccountFlag'
 import NotePreview, { type NoteSummary } from '@/components/NotePreview'
 import MilestoneBoxes, { MilestoneHeadings } from './MilestoneBoxes'
@@ -152,6 +153,9 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
         <MultiFilter label="Impl reps" options={unique(trials.map(ownerName))} selected={implF} onChange={setImplF} accentColor="purple" />
         <MultiFilter label="Countries" options={unique(trials.flatMap(t => countryList(t.country)))} selected={countryF} onChange={setCountryF} accentColor="purple" />
         <MultiFilter label="Ticket sizes" options={unique(trials.map(t => t.company_size))} selected={sizeF} onChange={setSizeF} accentColor="purple" />
+        {/* Table columns in order; null ones (flag, account) are always shown. Feedback shows only on Completed. */}
+        <ColumnPicker tableClass="trial-table" storageKey="columns:trials" accentColor="purple"
+          columns={[null, null, 'Country', 'Stores', 'Ticket · MRR', 'Trial period', 'Start', 'Progress', 'Days left', 'Milestones', 'Status', ...(showFeedback ? ['Feedback'] : []), 'Sales', 'Impl', 'Subdomain']} />
         {!!anyFilter && <button onClick={() => { setSalesF([]); setImplF([]); setCountryF([]); setSizeF([]); setStatusF([]) }} className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700 px-2 py-1.5"><X className="w-3 h-3" />Clear filters</button>}
         <span className="text-xs text-gray-500">{filtered.length} of {trials.length} trials · sorted by what needs attention</span>
         <span className="ml-auto flex items-center gap-3 text-[11px] text-gray-500">
@@ -166,7 +170,7 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
           <div className="py-16 text-center text-gray-400 text-sm"><TrialIcon aria-hidden="true" className="w-8 h-8 mx-auto mb-3 text-purple-400" />{search || anyFilter || card !== 'all' ? 'No trials match these filters.' : 'No trial accounts yet. Use Add trial to start tracking one.'}</div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <table className="trial-table w-full">
               <thead className="bg-gray-50 border-b border-gray-200">
                 <tr>
                   <th className={`${th} w-8`}><span className="sr-only">Flag</span></th>

@@ -10,6 +10,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: 'v1.22',
     changes: [
       "Implementations and Free trials have a Status filter: pick one or more statuses to see those accounts across the whole list.",
+      "Columns: hide the columns you don't need on Implementations and Free trials. Your choice is remembered on this browser; Show all columns brings them back.",
       "Layout fixes: summary cards no longer squeeze their labels, marker and milestone headings are readable, the client and trial headers stack into rows on smaller screens, long Analytics labels wrap instead of being cut off, and the Planner's Add a task form no longer crams its fields.",
     ],
   },
