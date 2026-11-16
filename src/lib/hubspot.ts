@@ -1,0 +1,220 @@
+// Server-only HubSpot CRM client. Never import this from a 'use client' file.
+import { cache } from 'react'
+import { htmlToText, type HubspotActivity } from '@/lib/hubspot-format'
+
+const BASE = 'https://api.hubapi.com'
+
+// HUBSPOT_DEFINED association type ids (from-object -> to-object).
+// Verify against https://developers.hubspot.com/docs/api/crm/associations (default association type IDs).
+const ASSOC = { noteToDeal: 214, noteToCompany: 190, dealToCompany: 342, dealToContact: 3 } as const
+const assoc = (id: string, associationTypeId: number) => ({ to: { id }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId }] })
+
+export class HubspotError extends Error {
+  status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = 'HubspotError'
+    this.status = status
+  }
+}
+
+export const hubspotConfigured = () => Boolean(process.env.HUBSPOT_ACCESS_TOKEN)
+
+async function hsRaw(path: string, init: RequestInit = {}): Promise<Response> {
+  const token = process.env.HUBSPOT_ACCESS_TOKEN
+  if (!token) throw new HubspotError('HubSpot is not connected.', 0)
+  const res = await fetch(BASE + path, {
+    ...init,
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+  })
+  // status only; response bodies are never logged or echoed
+  if (!res.ok) throw new HubspotError(`HubSpot request failed (${res.status}).`, res.status)
+  return res
+}
+
+async function hs<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await hsRaw(path, init)
+  return (res.status === 204 ? {} : await res.json()) as T
+}
+
+const post = <T>(path: string, body: unknown) => hs<T>(path, { method: 'POST', body: JSON.stringify(body) })
+type Obj = { id: string; properties: Record<string, string | null | undefined> }
+type Page = { results: Obj[]; paging?: { next?: { after: string } } }
+
+export type DealSummary = { id: string; name: string; pipelineLabel: string | null; stageLabel: string | null; ownerId: string | null; amount: string | null }
+
+export const listPipelines = cache(async () => {
+  const r = await hs<{ results: { id: string; label: string; stages: { id: string; label: string }[] }[] }>('/crm/v3/pipelines/deals')
+  return r.results.map(p => ({ id: p.id, label: p.label, stages: p.stages.map(s => ({ id: s.id, label: s.label })) }))
+})
+
+const DEAL_PROPS = ['dealname', 'pipeline', 'dealstage', 'hubspot_owner_id', 'amount']
+
+async function toDealSummary(o: Obj): Promise<DealSummary> {
+  const pipelines = await listPipelines()
+  const p = pipelines.find(x => x.id === o.properties.pipeline)
+  const stage = (p ?? { stages: [] }).stages.find(s => s.id === o.properties.dealstage) ?? pipelines.flatMap(x => x.stages).find(s => s.id === o.properties.dealstage)
+  return {
+    id: o.id,
+    name: o.properties.dealname || '',
+    pipelineLabel: p?.label ?? null,
+    stageLabel: stage?.label ?? null,
+    ownerId: o.properties.hubspot_owner_id || null,
+    amount: o.properties.amount || null,
+  }
+}
+
+export async function searchDeals(query: string, limit = 20): Promise<DealSummary[]> {
+  const r = await post<Page>('/crm/v3/objects/deals/search', { query, limit, properties: DEAL_PROPS })
+  return Promise.all(r.results.map(toDealSummary))
+}
+
+const associatedIds = async (from: string, id: string, to: string) =>
+  (await hs<{ results: { toObjectId: number | string }[] }>(`/crm/v4/objects/${from}/${id}/associations/${to}`)).results.map(x => String(x.toObjectId))
+
+export async function getDeal(id: string): Promise<DealSummary & { companyIds: string[]; contactIds: string[] }> {
+  const enc = encodeURIComponent(id)
+  const [obj, companyIds, contactIds] = await Promise.all([
+    hs<Obj>(`/crm/v3/objects/deals/${enc}?properties=${DEAL_PROPS.join(',')}`),
+    associatedIds('deals', enc, 'companies'),
+    associatedIds('deals', enc, 'contacts'),
+  ])
+  return { ...(await toDealSummary(obj)), companyIds, contactIds }
+}
+
+const KINDS = [
+  { path: 'notes', type: 'note', title: null, body: 'hs_note_body' },
+  { path: 'emails', type: 'email', title: 'hs_email_subject', body: 'hs_email_text' },
+  { path: 'calls', type: 'call', title: 'hs_call_title', body: 'hs_call_body' },
+  { path: 'meetings', type: 'meeting', title: 'hs_meeting_title', body: 'hs_meeting_body' },
+  { path: 'tasks', type: 'task', title: 'hs_task_subject', body: 'hs_task_body' },
+] as const
+
+// hs_timestamp comes back as ISO text or epoch milliseconds; mergeActivities sorts `at` as a string, so normalise to ISO UTC.
+const toIso = (v: string | null | undefined) => {
+  const d = new Date(v && /^\d+$/.test(v) ? Number(v) : v || 0)
+  return (isNaN(d.getTime()) ? new Date(0) : d).toISOString()
+}
+
+async function searchKind(k: (typeof KINDS)[number], groups: { filters: unknown[] }[]): Promise<HubspotActivity[]> {
+  const properties = ['hs_timestamp', 'hubspot_owner_id', k.body, ...(k.title ? [k.title] : [])]
+  const out: HubspotActivity[] = []
+  // HubSpot allows at most 5 filter groups per search request
+  for (let i = 0; i < groups.length; i += 5) {
+    const r = await post<Page>(`/crm/v3/objects/${k.path}/search`, {
+      filterGroups: groups.slice(i, i + 5),
+      sorts: [{ propertyName: 'hs_timestamp', direction: 'DESCENDING' }],
+      properties,
+      limit: 100,
+    })
+    for (const o of r.results) {
+      const body = o.properties[k.body]
+      out.push({
+        id: o.id,
+        type: k.type,
+        at: toIso(o.properties.hs_timestamp),
+        ownerId: o.properties.hubspot_owner_id || null,
+        title: htmlToText(k.title ? o.properties[k.title] : null, 200) || k.type[0].toUpperCase() + k.type.slice(1),
+        preview: htmlToText(body, 300),
+        full: htmlToText(body, 5000),
+      })
+    }
+  }
+  return out
+}
+
+export async function listActivities(dealId: string, companyIds: string[], contactIds: string[]): Promise<HubspotActivity[]> {
+  const groups = [
+    ...[['deal', dealId], ...companyIds.map(i => ['company', i]), ...contactIds.map(i => ['contact', i])].map(([kind, id]) => ({
+      filters: [{ propertyName: `associations.${kind}`, operator: 'EQ', value: id }],
+    })),
+  ]
+  return (await Promise.all(KINDS.map(k => searchKind(k, groups)))).flat()
+}
+
+export async function listOwners(): Promise<{ id: string; name: string; email: string }[]> {
+  type Owner = { id: string; email?: string; firstName?: string; lastName?: string }
+  const out: { id: string; name: string; email: string }[] = []
+  let after = ''
+  do {
+    const r = await hs<{ results: Owner[]; paging?: { next?: { after: string } } }>(`/crm/v3/owners?limit=100${after ? `&after=${encodeURIComponent(after)}` : ''}`)
+    for (const o of r.results) {
+      const email = o.email || ''
+      out.push({ id: o.id, email, name: [o.firstName, o.lastName].filter(Boolean).join(' ') || email })
+    }
+    after = r.paging?.next?.after ?? ''
+  } while (after)
+  return out
+}
+
+export const portalId = cache(async () => String((await hs<{ portalId: number | string }>('/account-info/v3/details')).portalId))
+
+export async function recordUrl(objectTypeId: '0-1' | '0-2' | '0-3', id: string): Promise<string> {
+  return `https://app.hubspot.com/contacts/${await portalId()}/record/${objectTypeId}/${id}`
+}
+
+const fullName = (p: Obj['properties']) => [p.firstname, p.lastname].filter(Boolean).join(' ') || p.email || ''
+
+export async function searchCompanies(query: string): Promise<{ id: string; name: string; domain: string | null; country: string | null }[]> {
+  const r = await post<Page>('/crm/v3/objects/companies/search', { query, limit: 20, properties: ['name', 'domain', 'country'] })
+  return r.results.map(o => ({ id: o.id, name: o.properties.name || '', domain: o.properties.domain || null, country: o.properties.country || null }))
+}
+
+export async function companyContacts(companyId: string): Promise<{ id: string; name: string; email: string | null }[]> {
+  const r = await post<Page>('/crm/v3/objects/contacts/search', {
+    filterGroups: [{ filters: [{ propertyName: 'associations.company', operator: 'EQ', value: companyId }] }],
+    properties: ['firstname', 'lastname', 'email'],
+    limit: 100,
+  })
+  return r.results.map(o => ({ id: o.id, name: fullName(o.properties), email: o.properties.email || null }))
+}
+
+const createObject = async (path: string, body: unknown) => (await post<{ id: string }>(`/crm/v3/objects/${path}`, body)).id
+
+export const createCompany = (name: string, country: string | null) =>
+  createObject('companies', { properties: { name, ...(country ? { country } : {}) } })
+
+export async function findOrCreateContact(p: { name: string; email: string | null; phone: string | null }): Promise<string> {
+  if (p.email) {
+    const r = await post<Page>('/crm/v3/objects/contacts/search', {
+      filterGroups: [{ filters: [{ propertyName: 'email', operator: 'EQ', value: p.email }] }],
+      limit: 1,
+    })
+    if (r.results[0]) return r.results[0].id
+  }
+  const [first, ...rest] = p.name.trim().split(/\s+/)
+  return createObject('contacts', {
+    properties: { firstname: first, ...(rest.length ? { lastname: rest.join(' ') } : {}), ...(p.email ? { email: p.email } : {}), ...(p.phone ? { phone: p.phone } : {}) },
+  })
+}
+
+export async function createDeal(p: { name: string; pipelineId: string; stageId: string; amount: number | null; ownerId: string | null; companyId: string; contactIds: string[] }): Promise<string> {
+  return createObject('deals', {
+    properties: {
+      dealname: p.name, pipeline: p.pipelineId, dealstage: p.stageId,
+      ...(p.amount !== null ? { amount: String(p.amount) } : {}),
+      ...(p.ownerId ? { hubspot_owner_id: p.ownerId } : {}),
+    },
+    associations: [assoc(p.companyId, ASSOC.dealToCompany), ...p.contactIds.map(c => assoc(c, ASSOC.dealToContact))],
+  })
+}
+
+export async function associateContactToCompany(contactId: string, companyId: string): Promise<void> {
+  // v4 "default" association needs no type id
+  await hs(`/crm/v4/objects/contacts/${encodeURIComponent(contactId)}/associations/default/companies/${encodeURIComponent(companyId)}`, { method: 'PUT' })
+}
+
+export function createNote(p: { dealId: string; companyIds: string[]; body: string; at: string }): Promise<string> {
+  return createObject('notes', {
+    properties: { hs_note_body: p.body, hs_timestamp: p.at },
+    associations: [assoc(p.dealId, ASSOC.noteToDeal), ...p.companyIds.map(c => assoc(c, ASSOC.noteToCompany))],
+  })
+}
+
+export async function deleteNote(id: string): Promise<void> {
+  try {
+    await hsRaw(`/crm/v3/objects/notes/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  } catch (e) {
+    if (!(e instanceof HubspotError && e.status === 404)) throw e
+  }
+}

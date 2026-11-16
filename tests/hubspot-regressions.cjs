@@ -61,6 +61,46 @@ test('activities merge without duplicates or our own notes, newest first, capped
   assert.equal(f.mergeActivities(lists, [], 2).more, true)
 })
 
+const loadHs = () => loadTs('src/lib/hubspot.ts', { react: { cache: fn => fn } })
+test('without a token HubSpot reports not connected and sends nothing', async () => {
+  delete process.env.HUBSPOT_ACCESS_TOKEN; let called = 0; globalThis.fetch = async () => { called++ }
+  const hs = loadHs()
+  assert.equal(hs.hubspotConfigured(), false)
+  await assert.rejects(hs.searchDeals('FnF'), /not connected/); assert.equal(called, 0)
+})
+test('a pushed note goes to the deal and its company with the original time', async () => {
+  process.env.HUBSPOT_ACCESS_TOKEN = 'test'; let sent
+  globalThis.fetch = async (url, init) => { sent = { url, init }; return new Response(JSON.stringify({ id: '991' }), { status: 201 }) }
+  const hs = loadHs()
+  assert.equal(await hs.createNote({ dealId: '55', companyIds: ['77'], body: 'x', at: '2026-11-16T05:00:00.000Z' }), '991')
+  const body = JSON.parse(sent.init.body)
+  assert.equal(sent.url, 'https://api.hubapi.com/crm/v3/objects/notes'); assert.equal(sent.init.headers.Authorization, 'Bearer test')
+  assert.equal(body.properties.hs_timestamp, '2026-11-16T05:00:00.000Z')
+  assert.deepEqual(body.associations.map(a => [a.to.id, a.types[0].associationTypeId]), [['55', 214], ['77', 190]])
+})
+test('deleting a HubSpot note that is already gone counts as deleted', async () => {
+  process.env.HUBSPOT_ACCESS_TOKEN = 'test'; globalThis.fetch = async () => new Response('', { status: 404 })
+  await loadHs().deleteNote('991')
+})
+test('a failing HubSpot call throws an error carrying the status', async () => {
+  process.env.HUBSPOT_ACCESS_TOKEN = 'test'; globalThis.fetch = async () => new Response('{}', { status: 429 })
+  await assert.rejects(loadHs().listOwners(), e => e.status === 429)
+})
+test('activities batch filter groups by five and map to ISO time and plain text', async () => {
+  process.env.HUBSPOT_ACCESS_TOKEN = 'test'; const bodies = []
+  globalThis.fetch = async (url, init) => {
+    const b = JSON.parse(init.body); bodies.push([url, b])
+    const results = url.endsWith('/notes/search') && bodies.length === 1
+      ? [{ id: '9', properties: { hs_note_body: '<p>Hi &amp; bye</p>', hs_timestamp: '2026-11-01T10:00:00Z', hubspot_owner_id: '4' } }] : []
+    return new Response(JSON.stringify({ results }), { status: 200 })
+  }
+  const items = await loadHs().listActivities('1', ['2', '3', '4'], ['5', '6'])
+  const notes = bodies.filter(([u]) => u.endsWith('/notes/search'))
+  assert.deepEqual(notes.map(([, b]) => b.filterGroups.length), [5, 1]); assert.equal(bodies.length, 10)
+  assert.deepEqual(notes[0][1].filterGroups[0].filters[0], { propertyName: 'associations.deal', operator: 'EQ', value: '1' })
+  assert.deepEqual(items.map(i => [i.id, i.type, i.at, i.ownerId, i.preview]), [['9', 'note', '2026-11-01T10:00:00.000Z', '4', 'Hi & bye']])
+})
+
 ;(async () => {
   for (const [name, fn] of queue) {
     try { await fn(); passed++; console.log(`PASS ${name}`) } catch (e) { failed++; console.error(`FAIL ${name}\n${e && e.stack || e}`) }
