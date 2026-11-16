@@ -6,6 +6,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-11-13',
+    version: 'v1.18',
+    changes: [
+      "Free trials open on every trial, most urgent first. Cards at the top count Running now, Planning, Ending soon, Overdue, Blocked, No usage yet, Closure due, Completed, Converted, Lost / stalled and stores in trial; click one to filter the list.",
+      "Active trials show as Planning until their start date, then Running. Ending soon means 2 days or fewer left; Overdue means the trial period is over.",
+      "Each trial has five milestone boxes: Configured, Training call, Usage, Closure call and End. Tick them in any order from the list or the trial page; the trial page shows when each was done and by whom. Ticking End marks the trial Completed.",
+      "Trials record stores in trial, total stores and the monthly billing value (MRR); the ticket size follows the MRR. Trials run 5 days unless you set another period.",
+      "Add trial opens a form at the bottom of the list with every field, including the implementation SPOC and a first note.",
+      "Hover a trial's name or subdomain on the list to read its latest note.",
+      "The trial page shows the figures in one row, a red Blocked banner with Resolve, a Use cases table (module, form ID, who uses it, status), and Notes split into Sales and IMPL with meeting, call and email types, follow-ups and Post as blocker.",
+    ],
+  },
+  {
     date: '2026-11-12',
     version: 'v1.17',
     changes: [

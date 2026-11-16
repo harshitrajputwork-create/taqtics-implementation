@@ -1,44 +1,170 @@
-import { differenceInCalendarDays, parseISO } from 'date-fns'
-import type { TrialAccount, TrialSentiment, TrialStatus } from '@/lib/types'
+import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
+import type { TrialAccount, TrialMilestone, TrialMilestoneKey, TrialSentiment, TrialStatus } from '@/lib/types'
 
-/** Trial statuses in the order they are shown. A trial becomes Converted only through client creation. */
+/** Trial statuses as stored. Active is shown as Planning or Running (see trialStage). */
 export const TRIAL_STATUSES: TrialStatus[] = ['Active', 'Completed', 'Stalled', 'Converted', 'Lost']
 
 /** Statuses in which the trial period is over, so its day count stops at the end date. */
 const ENDED: TrialStatus[] = ['Completed', 'Converted', 'Lost']
 
+/** Trials usually run 5 days; the period is set per trial. */
+export const DEFAULT_TRIAL_DAYS = 5
+export const TRIAL_PERIOD_OPTIONS = [3, 5, 7, 10, 14, 15, 21, 30, 45, 60, 90]
+
+/** A running trial is "ending soon" once this many days or fewer are left. */
+export const ENDING_SOON_DAYS = 2
+
+type Dates = Pick<TrialAccount, 'status' | 'trial_start_date' | 'trial_end_date'> & { trial_period_days?: number | null }
+
+const iso = (date: Date) => format(date, 'yyyy-MM-dd')
+
+/** Planned length in days. */
+export function trialLength(trial: { trial_period_days?: number | null }): number {
+  return trial.trial_period_days && trial.trial_period_days > 0 ? trial.trial_period_days : DEFAULT_TRIAL_DAYS
+}
+
+/** The planned last day: start date plus the trial period. */
+export function trialEndsOn(trial: Dates): string | null {
+  return trial.trial_start_date ? iso(addDays(parseISO(trial.trial_start_date), trialLength(trial))) : null
+}
+
+/** True once Day 1 has come: the start date is today or earlier. */
+export function hasStarted(trial: Pick<TrialAccount, 'trial_start_date'>, today = new Date()): boolean {
+  return !!trial.trial_start_date && trial.trial_start_date <= iso(today)
+}
+
 /**
  * Days the trial ran: from the start date to today while it runs, or to its end date once it is
- * Completed, Converted or Lost. Null without a start date, or for an ended trial without an end date.
+ * Completed, Converted or Lost. Null before it starts, or for an ended trial without an end date.
  */
-export function trialDays(trial: Pick<TrialAccount, 'status' | 'trial_start_date' | 'trial_end_date'>, today = new Date()): number | null {
+export function trialDays(trial: Dates, today = new Date()): number | null {
   if (!trial.trial_start_date) return null
   const ended = ENDED.includes(trial.status)
   if (ended && !trial.trial_end_date) return null
+  if (!ended && !hasStarted(trial, today)) return null
   const end = ended ? parseISO(trial.trial_end_date as string) : today
   return Math.max(0, differenceInCalendarDays(end, parseISO(trial.trial_start_date)))
 }
 
-/** Planned length in days: start to target end date, or the usual week when either is missing. */
-export function trialLength(trial: Pick<TrialAccount, 'trial_start_date' | 'trial_end_date'>): number {
-  if (!trial.trial_start_date || !trial.trial_end_date) return 7
-  return Math.max(1, differenceInCalendarDays(parseISO(trial.trial_end_date), parseISO(trial.trial_start_date)))
+/** Days left until the planned end of a started trial; negative once it is over time. */
+export function trialDaysLeft(trial: Dates, today = new Date()): number | null {
+  const endsOn = trialEndsOn(trial)
+  if (!endsOn || !hasStarted(trial, today)) return null
+  return differenceInCalendarDays(parseISO(endsOn), today)
+}
+
+/**
+ * Where a trial stands. Active trials are worked out from their dates:
+ * Not scheduled (no start date) and Planned (starts later) are Planning;
+ * Running, Ending soon (2 days or fewer left) and Overdue are Running.
+ */
+export type TrialStage = 'not_scheduled' | 'planned' | 'running' | 'ending_soon' | 'overdue' | 'completed' | 'stalled' | 'converted' | 'lost'
+
+export function trialStage(trial: Dates, today = new Date()): TrialStage {
+  switch (trial.status) {
+    case 'Completed': return 'completed'
+    case 'Stalled': return 'stalled'
+    case 'Converted': return 'converted'
+    case 'Lost': return 'lost'
+  }
+  if (!trial.trial_start_date) return 'not_scheduled'
+  if (!hasStarted(trial, today)) return 'planned'
+  const left = trialDaysLeft(trial, today) ?? 0
+  if (left < 0) return 'overdue'
+  if (left <= ENDING_SOON_DAYS) return 'ending_soon'
+  return 'running'
+}
+
+export const STAGE_LABEL: Record<TrialStage, string> = {
+  not_scheduled: 'Not scheduled', planned: 'Planned', running: 'Running', ending_soon: 'Ending soon', overdue: 'Overdue',
+  completed: 'Completed', stalled: 'Stalled', converted: 'Converted', lost: 'Lost',
+}
+
+export const STAGE_COLOR: Record<TrialStage, string> = {
+  not_scheduled: 'bg-gray-100 text-gray-600 border-gray-200',
+  planned: 'bg-sky-50 text-sky-700 border-sky-200',
+  running: 'bg-purple-100 text-purple-700 border-purple-200',
+  ending_soon: 'bg-amber-50 text-amber-800 border-amber-200',
+  overdue: 'bg-red-50 text-red-700 border-red-200',
+  completed: 'bg-blue-100 text-blue-700 border-blue-200',
+  stalled: 'bg-amber-100 text-amber-700 border-amber-200',
+  converted: 'bg-green-100 text-green-700 border-green-200',
+  lost: 'bg-gray-100 text-gray-500 border-gray-200',
+}
+
+/** Planning: not started yet. Running: Day 1 has come and it is not over. */
+export function isPlanning(trial: Dates, today = new Date()): boolean {
+  const stage = trialStage(trial, today)
+  return stage === 'not_scheduled' || stage === 'planned'
+}
+export function isRunning(trial: Dates, today = new Date()): boolean {
+  const stage = trialStage(trial, today)
+  return stage === 'running' || stage === 'ending_soon' || stage === 'overdue'
+}
+
+/** The five milestone boxes. They are ticked in any order; a box left empty was not done. */
+export const TRIAL_MILESTONES: { key: TrialMilestoneKey; short: string; label: string; hint: string }[] = [
+  { key: 'configured', short: 'Conf', label: 'Trial configured', hint: 'Account and use cases set up' },
+  { key: 'trained', short: 'Train', label: 'User training done', hint: 'Training call held with their users' },
+  { key: 'used', short: 'Use', label: 'In use', hint: 'Their team is using it' },
+  { key: 'closure_call', short: 'Cl.Call', label: 'Closure call done', hint: 'Wrap-up call or email held with the prospect' },
+  { key: 'ended', short: 'End', label: 'Trial completed successfully', hint: 'Trial ended and met its success criteria' },
+]
+
+export function milestoneMap(milestones: TrialMilestone[] | null | undefined): Partial<Record<TrialMilestoneKey, TrialMilestone>> {
+  return Object.fromEntries((milestones ?? []).map(m => [m.milestone, m]))
+}
+
+/** Running trials past Day 2 whose Usage box is still empty. */
+export function noUsageYet(trial: TrialAccount, today = new Date()): boolean {
+  return isRunning(trial, today) && (trialDays(trial, today) ?? 0) >= 2 && !milestoneMap(trial.milestones).used
+}
+
+/** Running trials ending within 2 days, or over time, without the closure call. */
+export function closureDue(trial: TrialAccount, today = new Date()): boolean {
+  const stage = trialStage(trial, today)
+  return (stage === 'ending_soon' || stage === 'overdue') && !milestoneMap(trial.milestones).closure_call
+}
+
+/** Most urgent first: flagged, over time, ending soon, running, deciding, planned, then the rest. */
+export function attentionRank(trial: TrialAccount, today = new Date()): number {
+  const order: Record<TrialStage, number> = { overdue: 1, ending_soon: 2, running: 3, completed: 4, planned: 5, not_scheduled: 6, stalled: 7, converted: 8, lost: 9 }
+  return (trial.flagged ? 0 : 10) + order[trialStage(trial, today)]
+}
+
+/** Ticket size from the expected monthly value: under 300, 300–750, 750–1,500, over 1,500 USD. */
+export function ticketForMrr(mrr: number | null | undefined): string | null {
+  if (mrr === null || mrr === undefined || !Number.isFinite(mrr) || mrr <= 0) return null
+  if (mrr < 300) return 'Small'
+  if (mrr < 750) return 'Medium'
+  if (mrr <= 1500) return 'Large'
+  return 'Enterprise'
+}
+
+export function formatUsd(value: number | null | undefined): string | null {
+  return value === null || value === undefined ? null : `USD ${Number(value).toLocaleString('en-US', { maximumFractionDigits: 0 })}/mo`
 }
 
 export interface TrialNextStep { text: string; action?: 'start' | 'complete' | 'convert' }
 
 /** What to do next on a trial, shown at the top of its page. */
-export function trialNextStep(trial: Pick<TrialAccount, 'status' | 'trial_start_date' | 'trial_end_date'>, today = new Date()): TrialNextStep {
-  const days = trialDays(trial, today)
-  switch (trial.status) {
-    case 'Active':
-      if (days === null) return { text: 'Set the trial start date when the client begins.', action: 'start' }
-      if (days > trialLength(trial)) return { text: 'The trial period is over. Mark it Completed with a sales remark, or convert it.', action: 'complete' }
-      return { text: 'Show the use case and log each call in Notes.' }
-    case 'Completed': return { text: 'The client is deciding. Follow up, then convert it or mark it Lost.', action: 'convert' }
-    case 'Stalled': return { text: 'No progress. Add a note with a due date for the next follow-up.' }
-    case 'Converted': return { text: 'Converted to an implementation client.' }
-    case 'Lost': return { text: 'The client did not go ahead.' }
+export function trialNextStep(trial: TrialAccount, today = new Date()): TrialNextStep {
+  const stage = trialStage(trial, today)
+  const done = milestoneMap(trial.milestones)
+  switch (stage) {
+    case 'not_scheduled': return { text: 'Set the start date when the client begins.', action: 'start' }
+    case 'planned': return { text: done.configured ? 'Configured. The trial starts on its start date.' : 'Configure the account and use cases before the start date.' }
+    case 'running':
+      if (!done.configured) return { text: 'Tick Configured once the account and use cases are set up.' }
+      if (!done.trained) return { text: 'Hold the training call with their users.' }
+      if (!done.used) return { text: 'Check that their team is using it, and log each call in Notes.' }
+      return { text: 'Show the use cases and log each call in Notes.' }
+    case 'ending_soon': return { text: done.closure_call ? 'Ending soon. Mark it Completed when it ends.' : 'Ending soon. Hold the closure call.', action: done.closure_call ? 'complete' : undefined }
+    case 'overdue': return { text: 'The trial period is over. Mark it Completed with a sales remark, or convert it.', action: 'complete' }
+    case 'completed': return { text: 'The client is deciding. Follow up, then convert it or mark it Lost.', action: 'convert' }
+    case 'stalled': return { text: 'No progress. Add a note with a follow-up date.' }
+    case 'converted': return { text: 'Converted to an implementation client.' }
+    case 'lost': return { text: 'The client did not go ahead.' }
   }
 }
 
@@ -53,7 +179,13 @@ export function sentimentOf(value: string | null | undefined) {
   return TRIAL_SENTIMENTS.find(item => item.value === value) ?? null
 }
 
-/** An Active trial whose Day 1 is set, so the client is using it now. */
-export function isRunning(trial: Pick<TrialAccount, 'status' | 'trial_start_date'>): boolean {
-  return trial.status === 'Active' && !!trial.trial_start_date
-}
+export const USE_CASE_STATUSES: { value: string; label: string }[] = [
+  { value: 'to_build', label: 'To build' },
+  { value: 'configured', label: 'Configured' },
+  { value: 'shared', label: 'Shared' },
+  { value: 'in_use', label: 'In use' },
+  { value: 'dropped', label: 'Dropped' },
+]
+
+export const NOTE_TEAMS = [{ value: 'impl', label: 'IMPL note' }, { value: 'sales', label: 'Sales note' }] as const
+export const NOTE_KINDS = [{ value: 'note', label: 'Note' }, { value: 'meeting', label: 'Meeting' }, { value: 'call', label: 'Call' }, { value: 'email', label: 'Email' }] as const

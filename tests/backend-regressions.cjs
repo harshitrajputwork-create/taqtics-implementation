@@ -182,6 +182,8 @@ async function main() {
     const migrations = fs.readdirSync(path.join(root,'supabase/migrations')).filter(n => n.endsWith('.sql')).sort()
     for(const file of migrations) {
       // Demo logins saved before they moved to trial_credentials must be copied, not lost.
+      // Old target end dates of running trials become their trial period; completed ones get the Ended milestone.
+      if (file === '20261113120000_trial_tracker.sql') await db.exec(`INSERT INTO public.trial_accounts(name,status,trial_start_date,trial_end_date) VALUES ('Old running','Active','2026-11-01','2026-11-11'),('Old completed','Completed','2026-10-01','2026-10-08'),('Old unscheduled','Active',NULL,NULL)`)
       if (file === '20261016220000_security_hardening.sql') await db.exec(`INSERT INTO public.trial_accounts(name,demo_credentials) VALUES ('Legacy logins','[{"id":"legacy@client.example","password":"Old-1"}]'),('Malformed logins','"not a list"')`)
       try { await db.exec(fs.readFileSync(path.join(root,'supabase/migrations',file),'utf8')) }
       catch(error) { throw new Error(`${file}: ${error.message}`) }
@@ -329,6 +331,45 @@ async function main() {
       assert.equal(await scalar('SELECT sales_spoc FROM public.trial_accounts WHERE id=$1',[shared]),'Shared edit')
       await as('member')
     })
+    await test('trial tracker: period from old end dates, milestones, use cases, store counts and blocker notes',async()=>{
+      await db.exec('RESET ROLE'); await db.query("SELECT set_config('request.jwt.claim.sub','',false)")
+      const old=Object.fromEntries((await db.query("SELECT name,trial_period_days,trial_end_date FROM public.trial_accounts WHERE name LIKE 'Old %'")).rows.map(r=>[r.name,r]))
+      assert.equal(old['Old running'].trial_period_days,10); assert.equal(old['Old running'].trial_end_date,null)
+      assert.equal(old['Old completed'].trial_period_days,7); assert.ok(old['Old completed'].trial_end_date)
+      assert.equal(old['Old unscheduled'].trial_period_days,5)
+      assert.equal(await scalar("SELECT m.done_on::text FROM public.trial_milestones m JOIN public.trial_accounts t ON t.id=m.trial_account_id WHERE t.name='Old completed' AND m.milestone='ended'"),'2026-10-08')
+      await db.query("DELETE FROM public.trial_accounts WHERE name LIKE 'Old %'")
+      await as('member')
+      const trial=await scalar("INSERT INTO public.trial_accounts(name,owner_id,created_by,stores_in_trial,total_stores,mrr_usd) VALUES ('Tracker',$1,$1,12,310,2400) RETURNING id",[ids.member])
+      assert.equal(await scalar('SELECT trial_period_days FROM public.trial_accounts WHERE id=$1',[trial]),5,'trials run 5 days by default')
+      await assert.rejects(db.query('UPDATE public.trial_accounts SET stores_in_trial=400 WHERE id=$1',[trial]), e => e.code === '23514')
+      // Milestones are ticked in any order and record who ticked them, whatever is sent.
+      await db.query("INSERT INTO public.trial_milestones(trial_account_id,milestone,done_on,done_by) VALUES ($1,'used','2026-11-10',$2)",[trial,ids.admin])
+      const tick=(await db.query("SELECT done_by,done_by_name,done_on::text FROM public.trial_milestones WHERE trial_account_id=$1",[trial])).rows[0]
+      assert.equal(tick.done_by,ids.member); assert.equal(tick.done_on,'2026-11-10'); assert.ok(tick.done_by_name)
+      await assert.rejects(db.query("INSERT INTO public.trial_milestones(trial_account_id,milestone) VALUES ($1,'celebrated')",[trial]), e => e.code === '23514')
+      await assert.rejects(db.query("INSERT INTO public.trial_milestones(trial_account_id,milestone) VALUES ($1,'used')",[trial]), e => e.code === '23505')
+      await db.query("UPDATE public.trial_milestones SET done_on='2026-11-11' WHERE trial_account_id=$1",[trial])
+      await assert.rejects(db.query("UPDATE public.trial_milestones SET done_by=$1 WHERE trial_account_id=$2",[ids.admin,trial]),/permission denied/)
+      const useCase=await scalar("INSERT INTO public.trial_use_cases(trial_account_id,title,module,form_id,assigned_to) VALUES ($1,'Daily store opening checklist','Tasks & Checklists','IPLFORM001','Store managers') RETURNING id",[trial])
+      await db.query("UPDATE public.trial_use_cases SET status='in_use' WHERE id=$1",[useCase])
+      await assert.rejects(db.query("UPDATE public.trial_use_cases SET status='launched' WHERE id=$1",[useCase]), e => e.code === '23514')
+      await assert.rejects(db.query("UPDATE public.trial_use_cases SET trial_account_id=$1 WHERE id=$2",[trial,useCase]),/permission denied/)
+      // A blocker note raises the flag; clearing the flag resolves it.
+      const blocker=await scalar("INSERT INTO public.client_notes(trial_account_id,author_id,content,note_team,note_kind,is_blocker) VALUES ($1,$2,'SSO pending from client IT','impl','note',true) RETURNING id",[trial,ids.member])
+      await assert.rejects(db.query("INSERT INTO public.client_notes(trial_account_id,author_id,content,note_team) VALUES ($1,$2,'x','finance')",[trial,ids.member]), e => e.code === '23514')
+      await db.query("SELECT public.set_account_flag('trial',$1,true,'SSO pending from client IT')",[trial])
+      await as('other'); await db.query("SELECT public.set_account_flag('trial',$1,false,NULL)",[trial])
+      assert.ok(await scalar('SELECT blocker_resolved_at FROM public.client_notes WHERE id=$1',[blocker]))
+      assert.equal(await scalar('SELECT author_name FROM public.client_notes WHERE id=$1',[blocker]),'member@taqtics.co','resolving keeps the author')
+      await as('visitor')
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.trial_milestones WHERE trial_account_id=$1',[trial])),1)
+      await assert.rejects(db.query("INSERT INTO public.trial_milestones(trial_account_id,milestone) VALUES ($1,'trained')",[trial]),/row-level security/)
+      await assert.rejects(db.query("INSERT INTO public.trial_use_cases(trial_account_id,title) VALUES ($1,'x')",[trial]),/row-level security/)
+      await as('admin'); await db.query('DELETE FROM public.trial_accounts WHERE id=$1',[trial])
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.trial_milestones WHERE trial_account_id=$1',[trial])),0)
+      await as('member')
+    })
     await test('any workspace member can flag a client or trial for the scrum, visitors cannot, and outcomes are checked',async()=>{
       // clientId now belongs to another member; the flag still goes through for this member.
       await as('member')
@@ -381,7 +422,11 @@ async function main() {
       const linked=await scalar('SELECT converted_client_id FROM public.trial_accounts WHERE id=$1',[trialId])
       await assert.rejects(db.query("INSERT INTO public.trial_accounts(name,owner_id,created_by,converted_client_id) VALUES ('Forged',$1,$1,$2)",[ids.member,linked]),/Convert to implementation/)
       await assert.rejects(db.query("INSERT INTO public.trial_accounts(name,owner_id,created_by,status) VALUES ('Forged',$1,$1,'Converted')",[ids.member]),/Convert to implementation/)
-      await assert.rejects(db.query("INSERT INTO public.trial_accounts(name,owner_id,created_by) VALUES ('Forged',$1,$2)",[ids.other,ids.member]),/admin/)
+      // Sales name the implementation SPOC when they request a trial; it must be a member or admin.
+      await assert.rejects(db.query("INSERT INTO public.trial_accounts(name,owner_id,created_by) VALUES ('Forged',$1,$2)",[ids.visitor,ids.member]),/implementation SPOC/)
+      const requested=await scalar("INSERT INTO public.trial_accounts(name,owner_id,created_by) VALUES ('Requested by sales',$1,$2) RETURNING id",[ids.other,ids.member])
+      assert.equal(await scalar('SELECT owner_id FROM public.trial_accounts WHERE id=$1',[requested]),ids.other)
+      await assert.rejects(db.query('UPDATE public.trial_accounts SET owner_id=$1 WHERE id=$2',[ids.member,requested]),/trial owner or an admin/)
       await as('admin'); await db.query("INSERT INTO public.trial_accounts(name,owner_id,created_by) VALUES ('Assigned by an admin',$1,$2)",[ids.member,ids.admin])
       await as('member'); assert.equal(Number(await scalar("SELECT count(*) FROM public.trial_accounts WHERE name='Forged'")),0)
     })

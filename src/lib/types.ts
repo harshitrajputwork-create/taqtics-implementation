@@ -59,6 +59,31 @@ export type TrialStatus = 'Active' | 'Completed' | 'Stalled' | 'Converted' | 'Lo
 
 export type TrialSentiment = 'happy' | 'neutral' | 'unhappy'
 
+export type TrialMilestoneKey = 'configured' | 'trained' | 'used' | 'closure_call' | 'ended'
+
+/** A ticked milestone box: when it was done and who ticked it. */
+export interface TrialMilestone {
+  trial_account_id: string
+  milestone: TrialMilestoneKey
+  done_on: string
+  done_by: string | null
+  done_by_name: string | null
+}
+
+export type UseCaseStatus = 'to_build' | 'configured' | 'shared' | 'in_use' | 'dropped'
+
+export interface TrialUseCase {
+  id: string
+  trial_account_id: string
+  position: number
+  title: string
+  module: string | null
+  form_id: string | null
+  assigned_to: string | null
+  status: UseCaseStatus
+  details: string | null
+}
+
 export interface DemoCredential {
   id: string
   password: string
@@ -91,6 +116,13 @@ export interface TrialAccount {
   flagged_by?: string | null
   flagger?: { full_name: string | null; email: string } | null
   demo_credential_columns: string[] | null
+  stores_in_trial?: number | null
+  total_stores?: number | null
+  /** Expected monthly value in USD; the ticket size follows it. */
+  mrr_usd?: number | null
+  /** Planned length in days (5 unless set). The planned end is the start date plus this. */
+  trial_period_days?: number | null
+  milestones?: TrialMilestone[]
   status: TrialStatus
   trial_start_date: string | null
   trial_end_date: string | null
@@ -244,6 +276,12 @@ export interface ClientNoteEntry {
   deadline_done: boolean
   mentioned_ids: string[]
   spoke_with: string | null
+  /** Who wrote it: the sales or the implementation team. */
+  note_team?: 'sales' | 'impl' | null
+  note_kind?: 'note' | 'meeting' | 'call' | 'email' | null
+  /** A blocker note raised the account's flag; it is resolved when the flag is cleared. */
+  is_blocker?: boolean
+  blocker_resolved_at?: string | null
   created_at: string
 }
 
