@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import Select from '@/components/ui/Select'
+import HubspotProgress from './HubspotProgress'
 import { companyContactsAction, createHubspotDealAction, hubspotCreateOptionsAction, type CreateProgress } from '@/app/(app)/hubspot-actions'
 
 type Options = Exclude<Awaited<ReturnType<typeof hubspotCreateOptionsAction>>, { error: string }>
@@ -85,7 +86,7 @@ export default function HubspotCreateDeal({ kind, accountId, accent, onDone, onC
   }
 
   if (loadError) return <div role="alert" className="py-4 text-center space-y-2"><p className="text-sm text-gray-700">{loadError}</p><button type="button" onClick={onCancel} className={ghost}>Back</button></div>
-  if (!opts) return <p aria-live="polite" className="text-sm text-gray-500 text-center py-5">Loading HubSpot…</p>
+  if (!opts) return <HubspotProgress accent={accent} steps={['Finding the company…', 'Reading pipelines and owners…']} />
   const created = progressText(progress)
   const hasRadio = opts.companies.length > 0
   const locked = Boolean(progress.companyId || progress.contactIds?.length)

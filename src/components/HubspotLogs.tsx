@@ -6,6 +6,7 @@ import { format, parseISO } from 'date-fns'
 import { Calendar, ExternalLink, Mail, NotebookPen, Phone, SquareCheck } from 'lucide-react'
 import { linkHubspotDealAction, loadHubspotLogsAction, searchHubspotDealsAction, unlinkHubspotDealAction, type DealCandidate, type HubspotItem, type HubspotTabState } from '@/app/(app)/hubspot-actions'
 import HubspotCreateDeal from './HubspotCreateDeal'
+import HubspotProgress from './HubspotProgress'
 
 type Accent = 'blue' | 'purple'
 type Kind = 'client' | 'trial'
@@ -128,7 +129,7 @@ export default function HubspotLogs({ kind, accountId, accountName, accent, hubs
       <div className="flex justify-center gap-2"><button type="button" onClick={load} className={ghost}>Try again</button>{hubspotLinked && unlinkButton}</div>
     </div>
   )
-  if (!data) return <p aria-live="polite" className="text-sm text-gray-500 text-center py-5">Loading HubSpot…</p>
+  if (!data) return <HubspotProgress accent={accent} steps={['Finding the deal…', 'Reading notes…', 'Reading emails and calls…', 'Reading meetings and tasks…']} />
   if (data.status === 'not_connected') return <p className="text-sm text-gray-500 text-center py-5">HubSpot is not connected. An admin adds the HubSpot key in Vercel.</p>
 
   const linked = data.status === 'linked' ? data : null
