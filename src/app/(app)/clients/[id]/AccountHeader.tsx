@@ -122,7 +122,7 @@ export default function AccountHeader({ client, phases, phaseMarkers, goLive, li
           )}
           {editTab === 'account' || !phases.some(p => p.id === editTab)
             ? <AccountDetailsForm client={client} configOptions={configOptions} members={members} isAdmin={isAdmin} currentUserId={currentUserId} onDone={() => setEditing(false)} />
-            : <div className="px-5 py-4"><PhaseForm key={editTab} phase={phases.find(p => p.id === editTab) as ClientPhase} clientId={client.id} configOptions={configOptions} members={members} pao={documents.find(d => d.doc_type === 'pao' && d.phase_id === editTab)} onDone={() => setEditing(false)} onAddPao={() => { setEditing(false); window.location.hash = 'documents' }} /></div>}
+            : <div className="px-5 py-4"><PhaseForm key={editTab} phase={phases.find(p => p.id === editTab) as ClientPhase} clientId={client.id} account={client} otherPhases={phases.filter(p => p.id !== editTab)} members={members} pao={documents.find(d => d.doc_type === 'pao' && d.phase_id === editTab)} onDone={() => setEditing(false)} onAddPao={() => { setEditing(false); window.location.hash = 'documents' }} /></div>}
           {error && <p role="alert" className="text-xs text-red-600 px-5 pb-2">{error}</p>}
         </div>
       )}

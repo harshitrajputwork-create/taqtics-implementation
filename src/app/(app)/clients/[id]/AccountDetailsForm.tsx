@@ -39,6 +39,9 @@ export default function AccountDetailsForm({ client, configOptions, members, isA
   const [f, setF] = useState(initial)
   const [reason, setReason] = useState('')
   const [modules, setModules] = useState<string[]>(client.modules ?? [])
+  const phases = client.phases ?? []
+  const phased = f.rollout === 'phased' || phases.length > 0
+  const inPhases = { stores: phases.reduce((s, p) => s + (p.additional_stores ?? 0), 0), mrr: phases.reduce((s, p) => s + Number(p.mrr_usd ?? 0), 0) }
   const set = (key: keyof typeof initial) => (value: string) => setF(prev => ({ ...prev, [key]: value }))
   const spocs = configOptions.filter(o => o.config_key === 'sales_spoc')
   const moduleLabels = [...new Set([...configOptions.filter(o => o.config_key === 'module').map(o => o.label), ...modules])]
@@ -75,8 +78,8 @@ export default function AccountDetailsForm({ client, configOptions, members, isA
         <div className="tracker-field"><span id="account-countries">Country</span><CountryMultiSelect value={f.country} onChange={set('country')} aria-labelledby="account-countries" className={inputCls} /></div>
         <label className="tracker-field"><span>Sales SPOC</span><Select value={f.salesSpoc} onChange={e => set('salesSpoc')(e.target.value)} className={inputCls}><option value="">Select…</option>{f.salesSpoc && !spocs.some(o => o.label === f.salesSpoc) && <option value={f.salesSpoc}>{f.salesSpoc}</option>}{spocs.map(o => <option key={o.id} value={o.label}>{o.label}</option>)}</Select></label>
         <label className="tracker-field"><span>Implementation SPOC</span><Select value={f.ownerId} disabled={!canReassign} title={canReassign ? undefined : 'Only the current SPOC or an admin can hand this account over.'} onChange={e => set('ownerId')(e.target.value)} className={inputCls}><option value="">Unassigned</option>{members.map(m => <option key={m.id} value={m.id}>{m.full_name ?? m.email}</option>)}</Select></label>
-        <label className="tracker-field"><span>Stores subscribed</span><input type="number" min={0} value={f.stores} onChange={e => set('stores')(e.target.value)} className={inputCls} /></label>
-        <label className="tracker-field"><span>MRR (USD / month)</span><input type="number" min={0} value={f.mrr} onChange={e => set('mrr')(e.target.value)} className={inputCls} /></label>
+        <label className="tracker-field"><span>{phased ? 'Total stores (all phases)' : 'Stores subscribed'}</span><input type="number" min={0} value={f.stores} onChange={e => set('stores')(e.target.value)} className={inputCls} /></label>
+        <label className="tracker-field"><span>{phased ? 'Total MRR (USD / month, all phases)' : 'MRR (USD / month)'}</span><input type="number" min={0} value={f.mrr} onChange={e => set('mrr')(e.target.value)} className={inputCls} /></label>
         <label className="tracker-field"><span>Ticket size</span>
           {mrrSize ? <span className="block text-sm px-2.5 py-1.5 rounded-lg border border-gray-100 bg-white text-gray-700" title="Worked out from the MRR">{mrrSize} · {TRIAL_TICKET_BANDS[mrrSize]}</span>
             : <Select value={f.ticketSize} onChange={e => set('ticketSize')(e.target.value)} className={inputCls}><option value="">From the MRR, or pick…</option>{f.ticketSize && !TICKET_SIZES.includes(f.ticketSize) && <option value={f.ticketSize}>{f.ticketSize}</option>}{TICKET_SIZES.map(s => <option key={s} value={s}>{s}</option>)}</Select>}
@@ -93,7 +96,7 @@ export default function AccountDetailsForm({ client, configOptions, members, isA
       </div>
       {moduleLabels.length > 0 && (
         <div className="mt-3">
-          <p className="text-xs text-gray-500 mb-1.5">Modules</p>
+          <p className="text-xs text-gray-500 mb-1.5">{phased ? 'Modules (all phases): each phase takes some of these' : 'Modules'}</p>
           <div className="flex flex-wrap gap-1.5">
             {moduleLabels.map(module => {
               const active = modules.includes(module)
@@ -101,6 +104,12 @@ export default function AccountDetailsForm({ client, configOptions, members, isA
             })}
           </div>
         </div>
+      )}
+      {phases.length > 0 && (
+        <p className="mt-3 text-xs text-gray-600">
+          Across {phases.length} phases: <b>{inPhases.stores}</b>{f.stores ? ` of ${f.stores}` : ''} stores · <b>USD {Math.round(inPhases.mrr).toLocaleString('en-US')}</b>{f.mrr ? ` of USD ${Number(f.mrr).toLocaleString('en-US')}` : ''} MRR
+          {modules.filter(m => !phases.some(p => p.modules.includes(m))).length > 0 && <> · not yet in a phase: {modules.filter(m => !phases.some(p => p.modules.includes(m))).join(', ')}</>}
+        </p>
       )}
       {needsReason && (
         <label className="tracker-field mt-3 block"><span>Why is the {[initial.actualStart && f.actualStart !== initial.actualStart && 'start date', initial.tentativeStart && f.tentativeStart !== initial.tentativeStart && 'tentative start', f.period !== initial.period && 'onboarding period'].filter(Boolean).join(' and ')} changing? *</span>

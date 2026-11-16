@@ -8,16 +8,19 @@ import DateInput from '@/components/ui/DateInput'
 import { ONBOARDING_PERIOD_OPTIONS, PHASE_ADDS, formatShort } from '@/lib/implementations'
 import { actionErrorMessage } from '@/lib/action-error'
 import { removePhaseAction, setPhaseGoLiveAction, updatePhaseAction } from '../account-actions'
-import type { ClientDocument, ClientPhase, ConfigOption, Profile } from '@/lib/types'
+import type { ClientDocument, ClientPhase, Profile } from '@/lib/types'
 
+const usd = (n: number) => `USD ${Math.round(n).toLocaleString('en-US')}`
 const inputCls = 'w-full text-sm border border-gray-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white'
 const str = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v))
 
 /** One phase: what it adds, its MRR, SPOC, dates and go-live, and its signed Phase Activation Order. */
-export default function PhaseForm({ phase, clientId, configOptions, members, pao, onDone, onAddPao }: {
+export default function PhaseForm({ phase, clientId, account, otherPhases, members, pao, onDone, onAddPao }: {
   phase: ClientPhase
   clientId: string
-  configOptions: ConfigOption[]
+  /** The account's totals across all phases; each phase takes a share. */
+  account: { stores_subscribed?: number | null; mrr_usd?: number | null; modules: string[] | null }
+  otherPhases: ClientPhase[]
   members: Profile[]
   pao?: ClientDocument
   onDone: () => void
@@ -35,7 +38,16 @@ export default function PhaseForm({ phase, clientId, configOptions, members, pao
   const [modules, setModules] = useState<string[]>(phase.modules)
   const [reason, setReason] = useState('')
   const set = (key: keyof typeof initial) => (value: string) => setF(prev => ({ ...prev, [key]: value }))
-  const moduleLabels = [...new Set([...configOptions.filter(o => o.config_key === 'module').map(o => o.label), ...modules])]
+  // A phase takes its modules from the account's full set.
+  const accountModules = account.modules ?? []
+  const moduleLabels = [...new Set([...accountModules, ...modules])]
+  const usedElsewhere = (m: string) => otherPhases.filter(p => p.modules.includes(m)).map(p => p.name)
+  const totalStores = account.stores_subscribed ?? null
+  const totalMrr = account.mrr_usd != null ? Number(account.mrr_usd) : null
+  const otherStores = otherPhases.reduce((s, p) => s + (p.additional_stores ?? 0), 0)
+  const otherMrr = otherPhases.reduce((s, p) => s + Number(p.mrr_usd ?? 0), 0)
+  const storesLeft = totalStores === null ? null : totalStores - otherStores - (Number(f.stores) || 0)
+  const mrrLeft = totalMrr === null ? null : totalMrr - otherMrr - (Number(f.mrr) || 0)
   const periods = [...new Set([...ONBOARDING_PERIOD_OPTIONS, Number(f.period)])].sort((a, b) => a - b)
   const changed = [
     initial.actualStart && f.actualStart !== initial.actualStart && 'actual start',
@@ -77,18 +89,21 @@ export default function PhaseForm({ phase, clientId, configOptions, members, pao
         <label className="tracker-field"><span>Phase name</span><input value={f.name} onChange={e => set('name')(e.target.value)} className={inputCls} /></label>
         <label className="tracker-field"><span>This phase adds</span><Select value={f.adds} onChange={e => set('adds')(e.target.value)} className={inputCls}>{PHASE_ADDS.map(a => <option key={a.value} value={a.value}>{a.label}</option>)}</Select></label>
         <label className="tracker-field"><span>Scope (region / store group)</span><input value={f.scopeLabel} onChange={e => set('scopeLabel')(e.target.value)} placeholder="e.g. Dubai flagships" className={inputCls} /></label>
-        <label className="tracker-field"><span>Additional stores</span><input type="number" min={0} value={f.stores} onChange={e => set('stores')(e.target.value)} className={inputCls} /></label>
+        <label className="tracker-field"><span>Stores in this phase</span><input type="number" min={0} value={f.stores} onChange={e => set('stores')(e.target.value)} className={inputCls} />
+          {totalStores !== null && <span className={`block text-[11px] mt-0.5 ${storesLeft !== null && storesLeft < 0 ? 'text-red-600' : 'text-gray-500'}`}>of {totalStores} on the account · {storesLeft !== null && storesLeft < 0 ? `${-storesLeft} more than the total` : `${storesLeft} not yet in a phase`}</span>}</label>
       </div>
+      {moduleLabels.length === 0 && <p className="mt-3 text-xs text-amber-700">Pick the account's modules on the Account tab first; each phase then takes some of them.</p>}
       {moduleLabels.length > 0 && (
         <div className="mt-3">
-          <p className="text-xs text-gray-500 mb-1.5">Products / modules added in this phase</p>
+          <p className="text-xs text-gray-500 mb-1.5">Modules going live in this phase <span className="text-gray-400">(from the account's {accountModules.length})</span></p>
           <div className="flex flex-wrap gap-1.5">
-            {moduleLabels.map(m => { const on = modules.includes(m); return <button key={m} type="button" aria-pressed={on} onClick={() => setModules(prev => on ? prev.filter(x => x !== m) : [...prev, m])} className={`text-xs font-medium px-2.5 py-1 rounded-full border ${on ? 'bg-blue-50 text-blue-700 border-blue-300' : 'bg-white text-gray-500 border-gray-200 hover:border-gray-300'}`}>{on ? '✓ ' : ''}{m}</button> })}
+            {moduleLabels.map(m => { const on = modules.includes(m); const elsewhere = usedElsewhere(m); const offAccount = !accountModules.includes(m); return <button key={m} type="button" aria-pressed={on} title={offAccount ? 'Not in the account\'s modules' : elsewhere.length ? `Also in ${elsewhere.join(', ')}` : undefined} onClick={() => setModules(prev => on ? prev.filter(x => x !== m) : [...prev, m])} className={`text-xs font-medium px-2.5 py-1 rounded-full border ${on ? 'bg-blue-50 text-blue-700 border-blue-300' : 'bg-white text-gray-500 border-gray-200 hover:border-gray-300'} ${offAccount ? 'border-dashed' : ''}`}>{on ? '✓ ' : ''}{m}{elsewhere.length > 0 && <span className="ml-1 text-[10px] text-gray-400">· {elsewhere.join(', ')}</span>}</button> })}
           </div>
         </div>
       )}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 mt-3">
-        <label className="tracker-field"><span>Phase MRR (USD / month)</span><input type="number" min={0} value={f.mrr} onChange={e => set('mrr')(e.target.value)} className={inputCls} /></label>
+        <label className="tracker-field"><span>MRR in this phase (USD / month)</span><input type="number" min={0} value={f.mrr} onChange={e => set('mrr')(e.target.value)} className={inputCls} />
+          {totalMrr !== null && <span className={`block text-[11px] mt-0.5 ${mrrLeft !== null && mrrLeft < 0 ? 'text-red-600' : 'text-gray-500'}`}>of {usd(totalMrr)} · {mrrLeft !== null && mrrLeft < 0 ? `${usd(-mrrLeft)} over` : `${usd(mrrLeft ?? 0)} left`}</span>}</label>
         <label className="tracker-field"><span>Implementation SPOC</span><Select value={f.ownerId} onChange={e => set('ownerId')(e.target.value)} className={inputCls}><option value="">Account SPOC</option>{members.map(m => <option key={m.id} value={m.id}>{m.full_name ?? m.email}</option>)}</Select></label>
         <label className="tracker-field"><span>Tentative start</span><DateInput value={f.tentativeStart} onChange={e => set('tentativeStart')(e.target.value)} className={inputCls} /></label>
         <label className="tracker-field"><span>Actual start (Day 1)</span><DateInput value={f.actualStart} onChange={e => set('actualStart')(e.target.value)} className={inputCls} /></label>
