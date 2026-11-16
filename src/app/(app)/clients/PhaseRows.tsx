@@ -30,7 +30,7 @@ export default function PhaseRows({ client, phases, phaseMarkers, canEdit, onRem
             <td className="px-2.5 py-2 min-w-[170px]">
               <span className="block font-medium text-gray-900">{p.name}</span>
               <span className="block text-xs text-gray-500">{p.scope_label ?? ''}</span>
-              <span className="block text-[11px] text-blue-700 truncate max-w-[220px]">{[p.additional_stores ? `+${p.additional_stores} stores` : null, ...p.modules.map(m => `+${m}`)].filter(Boolean).join(' · ')}</span>
+              <span className="block text-[11px] text-blue-700 truncate max-w-[220px]">{[p.additional_stores ? `${p.additional_stores} stores` : null, ...p.modules].filter(Boolean).join(' · ')}</span>
             </td>
             <td className="px-2.5 py-2 text-gray-500">{client.country ?? '—'}</td>
             <td className="px-2.5 py-2 text-right text-gray-700">{p.additional_stores ?? '—'}</td>

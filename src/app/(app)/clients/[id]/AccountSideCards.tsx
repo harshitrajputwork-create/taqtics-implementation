@@ -49,7 +49,7 @@ function PhaseGoLive({ clientId, phase, log, canEdit }: { clientId: string; phas
   }
   return (
     <div className="border-t border-amber-200 pt-2 first:border-t-0 first:pt-0">
-      <p className="text-xs"><span className="font-semibold text-gray-900">{phase.name}</span><span className="text-gray-500">{[phase.additional_stores ? ` · +${phase.additional_stores} stores` : '', ...phase.modules.map(m => ` · +${m}`)].join('')}</span></p>
+      <p className="text-xs"><span className="font-semibold text-gray-900">{phase.name}</span><span className="text-gray-500">{[phase.additional_stores ? ` · ${phase.additional_stores} stores` : '', ...phase.modules.map(m => ` · ${m}`)].join('')}</span></p>
       <div className="flex items-center justify-between gap-2">
         <p className={`font-semibold ${phase.go_live_date ? 'text-lg text-gray-900' : 'text-sm text-amber-700'}`}>{phase.go_live_date ? formatDate(phase.go_live_date) : 'Not confirmed'}</p>
         {canEdit && !editing && <button type="button" onClick={() => { setDate(phase.go_live_date ?? ''); setEditing(true) }} className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-md border border-amber-200 bg-white text-gray-700"><Pencil className="w-3 h-3" aria-hidden="true" />{phase.go_live_date ? 'Change' : 'Set'}</button>}

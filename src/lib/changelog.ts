@@ -7,6 +7,14 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-11-16',
+    version: 'v1.24',
+    changes: [
+      "For a phased account, the Account tab holds the totals for all phases: total stores, total MRR and every module. Each phase takes its share: the stores going live in it, its MRR, and modules picked only from the account's list.",
+      "Each phase shows how much is left (\"of 60 on the account · 40 not yet in a phase\", \"USD 2,700 left\") and which modules another phase already has; the Account tab shows what the phases cover so far.",
+    ],
+  },
+  {
+    date: '2026-11-16',
     version: 'v1.23',
     changes: [
       "HubSpot logs tab on every implementation and trial page (members and admins only): the emails, calls, meetings and notes logged on the account's HubSpot deal, right next to our notes.",
