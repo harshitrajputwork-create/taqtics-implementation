@@ -5,8 +5,9 @@ import { htmlToText, type HubspotActivity } from '@/lib/hubspot-format'
 const BASE = 'https://api.hubapi.com'
 
 // HUBSPOT_DEFINED association type ids (from-object -> to-object).
-// Verify against https://developers.hubspot.com/docs/api/crm/associations (default association type IDs).
-const ASSOC = { noteToDeal: 214, noteToCompany: 190, dealToCompany: 342, dealToContact: 3 } as const
+// Checked against https://developers.hubspot.com/docs/api-reference/crm-associations-v4/guide
+// (deal->company 341, deal->primary company 5, contact->company 279, note->contact 202 are not all used here).
+const ASSOC = { noteToDeal: 214, noteToCompany: 190, dealToPrimaryCompany: 5, dealToContact: 3 } as const
 const assoc = (id: string, associationTypeId: number) => ({ to: { id }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId }] })
 
 export class HubspotError extends Error {
@@ -23,10 +24,16 @@ export const hubspotConfigured = () => Boolean(process.env.HUBSPOT_ACCESS_TOKEN)
 async function hsRaw(path: string, init: RequestInit = {}): Promise<Response> {
   const token = process.env.HUBSPOT_ACCESS_TOKEN
   if (!token) throw new HubspotError('HubSpot is not connected.', 0)
-  const res = await fetch(BASE + path, {
-    ...init,
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-  })
+  let res: Response
+  try {
+    res = await fetch(BASE + path, {
+      signal: AbortSignal.timeout(10_000),
+      ...init,
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    })
+  } catch {
+    throw new HubspotError('Could not reach HubSpot.', 0)
+  }
   // status only; response bodies are never logged or echoed
   if (!res.ok) throw new HubspotError(`HubSpot request failed (${res.status}).`, res.status)
   return res
@@ -50,8 +57,9 @@ export const listPipelines = cache(async () => {
 
 const DEAL_PROPS = ['dealname', 'pipeline', 'dealstage', 'hubspot_owner_id', 'amount']
 
-async function toDealSummary(o: Obj): Promise<DealSummary> {
-  const pipelines = await listPipelines()
+type Pipelines = Awaited<ReturnType<typeof listPipelines>>
+
+function toDealSummary(o: Obj, pipelines: Pipelines): DealSummary {
   const p = pipelines.find(x => x.id === o.properties.pipeline)
   const stage = (p ?? { stages: [] }).stages.find(s => s.id === o.properties.dealstage) ?? pipelines.flatMap(x => x.stages).find(s => s.id === o.properties.dealstage)
   return {
@@ -66,7 +74,9 @@ async function toDealSummary(o: Obj): Promise<DealSummary> {
 
 export async function searchDeals(query: string, limit = 20): Promise<DealSummary[]> {
   const r = await post<Page>('/crm/v3/objects/deals/search', { query, limit, properties: DEAL_PROPS })
-  return Promise.all(r.results.map(toDealSummary))
+  if (!r.results.length) return []
+  const pipelines = await listPipelines()
+  return r.results.map(o => toDealSummary(o, pipelines))
 }
 
 const associatedIds = async (from: string, id: string, to: string) =>
@@ -74,12 +84,13 @@ const associatedIds = async (from: string, id: string, to: string) =>
 
 export async function getDeal(id: string): Promise<DealSummary & { companyIds: string[]; contactIds: string[] }> {
   const enc = encodeURIComponent(id)
-  const [obj, companyIds, contactIds] = await Promise.all([
+  const [obj, companyIds, contactIds, pipelines] = await Promise.all([
     hs<Obj>(`/crm/v3/objects/deals/${enc}?properties=${DEAL_PROPS.join(',')}`),
     associatedIds('deals', enc, 'companies'),
     associatedIds('deals', enc, 'contacts'),
+    listPipelines(),
   ])
-  return { ...(await toDealSummary(obj)), companyIds, contactIds }
+  return { ...toDealSummary(obj, pipelines), companyIds, contactIds }
 }
 
 const KINDS = [
@@ -123,13 +134,19 @@ async function searchKind(k: (typeof KINDS)[number], groups: { filters: unknown[
   return out
 }
 
+// Bounded: deal + 3 companies + 20 contacts, one kind at a time, so a big account cannot flood HubSpot's rate limit.
 export async function listActivities(dealId: string, companyIds: string[], contactIds: string[]): Promise<HubspotActivity[]> {
-  const groups = [
-    ...[['deal', dealId], ...companyIds.map(i => ['company', i]), ...contactIds.map(i => ['contact', i])].map(([kind, id]) => ({
-      filters: [{ propertyName: `associations.${kind}`, operator: 'EQ', value: id }],
-    })),
-  ]
-  return (await Promise.all(KINDS.map(k => searchKind(k, groups)))).flat()
+  const groups = [['deal', dealId], ...companyIds.slice(0, 3).map(i => ['company', i]), ...contactIds.slice(0, 20).map(i => ['contact', i])].map(([kind, id]) => ({
+    filters: [{ propertyName: `associations.${kind}`, operator: 'EQ', value: id }],
+  }))
+  const out: HubspotActivity[] = []
+  let firstError: unknown
+  let ok = 0
+  for (const k of KINDS) {
+    try { out.push(...(await searchKind(k, groups))); ok++ } catch (e) { firstError ??= e }
+  }
+  if (!ok) throw firstError
+  return out
 }
 
 export async function listOwners(): Promise<{ id: string; name: string; email: string }[]> {
@@ -195,7 +212,7 @@ export async function createDeal(p: { name: string; pipelineId: string; stageId:
       ...(p.amount !== null ? { amount: String(p.amount) } : {}),
       ...(p.ownerId ? { hubspot_owner_id: p.ownerId } : {}),
     },
-    associations: [assoc(p.companyId, ASSOC.dealToCompany), ...p.contactIds.map(c => assoc(c, ASSOC.dealToContact))],
+    associations: [assoc(p.companyId, ASSOC.dealToPrimaryCompany), ...p.contactIds.map(c => assoc(c, ASSOC.dealToContact))],
   })
 }
 

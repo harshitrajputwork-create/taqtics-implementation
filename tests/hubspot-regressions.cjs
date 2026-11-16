@@ -101,6 +101,46 @@ test('activities batch filter groups by five and map to ISO time and plain text'
   assert.deepEqual(items.map(i => [i.id, i.type, i.at, i.ownerId, i.preview]), [['9', 'note', '2026-11-01T10:00:00.000Z', '4', 'Hi & bye']])
 })
 
+test('a network failure or timeout surfaces as HubspotError status 0 without the token', async () => {
+  process.env.HUBSPOT_ACCESS_TOKEN = 'secret-token'
+  for (const err of [new TypeError('fetch failed'), Object.assign(new Error('t'), { name: 'AbortError' })]) {
+    globalThis.fetch = async () => { throw err }
+    await assert.rejects(loadHs().listOwners(), e => e.status === 0 && e.message === 'Could not reach HubSpot.' && !e.message.includes('secret'))
+  }
+})
+test('a deal is created with its company as primary (5) and contacts as 3', async () => {
+  process.env.HUBSPOT_ACCESS_TOKEN = 'test'; let body
+  globalThis.fetch = async (url, init) => { body = JSON.parse(init.body); return new Response(JSON.stringify({ id: '8' }), { status: 201 }) }
+  assert.equal(await loadHs().createDeal({ name: 'D', pipelineId: 'p', stageId: 's', amount: null, ownerId: null, companyId: '7', contactIds: ['1', '2'] }), '8')
+  assert.deepEqual(body.associations.map(a => [a.to.id, a.types[0].associationTypeId]), [['7', 5], ['1', 3], ['2', 3]])
+})
+test('activity reads are bounded, sequential and survive one failing kind', async () => {
+  process.env.HUBSPOT_ACCESS_TOKEN = 'test'; const seen = []; let active = 0, overlap = false
+  globalThis.fetch = async (url, init) => {
+    active++; if (active > 1) overlap = true; await new Promise(r => setTimeout(r, 1)); active--
+    const b = JSON.parse(init.body); seen.push([url, b.filterGroups.length])
+    if (url.includes('/emails/')) return new Response('{}', { status: 429 })
+    return new Response(JSON.stringify({ results: url.includes('/notes/') ? [{ id: '1', properties: { hs_timestamp: '2026-11-01T00:00:00Z' } }] : [] }), { status: 200 })
+  }
+  const ids = n => Array.from({ length: n }, (_, i) => String(i))
+  const items = await loadHs().listActivities('d', ids(10), ids(30))
+  assert.equal(overlap, false); assert.deepEqual([...new Set(items.map(i => i.id))], ['1']); assert.ok(items.every(i => i.type === 'note'))
+  for (const kind of ['notes', 'calls']) assert.equal(seen.filter(([u]) => u.includes('/' + kind + '/')).reduce((n, [, g]) => n + g, 0), 24)
+  globalThis.fetch = async () => new Response('{}', { status: 429 })
+  await assert.rejects(loadHs().listActivities('d', [], []), e => e.status === 429)
+})
+test('deal searches fetch the pipelines once for all results', async () => {
+  process.env.HUBSPOT_ACCESS_TOKEN = 'test'; let calls = 0
+  globalThis.fetch = async url => {
+    calls++
+    if (url.includes('/pipelines/')) return new Response(JSON.stringify({ results: [{ id: 'p', label: 'Sales', stages: [{ id: 's', label: 'Won' }] }] }), { status: 200 })
+    const o = id => ({ id, properties: { dealname: 'D' + id, pipeline: 'p', dealstage: 's' } })
+    return new Response(JSON.stringify({ results: [o('1'), o('2'), o('3')] }), { status: 200 })
+  }
+  const r = await loadHs().searchDeals('x')
+  assert.equal(calls, 2); assert.deepEqual(r.map(d => d.stageLabel), ['Won', 'Won', 'Won'])
+})
+
 ;(async () => {
   for (const [name, fn] of queue) {
     try { await fn(); passed++; console.log(`PASS ${name}`) } catch (e) { failed++; console.error(`FAIL ${name}\n${e && e.stack || e}`) }
