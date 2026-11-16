@@ -218,6 +218,132 @@ test('deleting a copy: no id is fine, a failure or missing token reports false',
   configured = false; assert.equal(await s.deleteHubspotNoteCopy('ok'), false)
 })
 
+// ---- server actions ----
+{
+let role, configured, db, rpcCalls, afterCalls, searchHits, dealFails, companiesCreated, hubspotDown, pushed
+function resetActions() {
+  role = 'member'; configured = true; rpcCalls = []; afterCalls = []; dealFails = false; companiesCreated = 0; hubspotDown = false; pushed = []
+  searchHits = [{ id: '4', name: 'Quickmart Kenya - Renewal' }]
+  db = {
+    clients: [{ id: 'c1', name: 'Quickmart Kenya', hubspot_deal_id: null, hubspot_auto_match: true, sales_spoc: 'Asha', mrr_usd: 500, country: 'Kenya' }],
+    trial_accounts: [{ id: 't1', name: 'Quickmart Kenya', hubspot_deal_id: null, hubspot_auto_match: true, sales_spoc: 'Asha', mrr_usd: 500, country: 'Kenya', converted_client_id: null }],
+    client_notes: [{ trial_account_id: 't1', hubspot_note_id: 'own1' }],
+    client_spocs: [{ client_id: 'c1', name: 'Ravi', email: 'ravi@x.com', phone: null, sort_order: 1 }],
+    config_options: [{ config_key: 'sales_spoc', label: 'Asha', hubspot_owner_id: 'o1' }],
+  }
+}
+function query(table) {
+  const filters = []; const q = {
+    select: () => q, order: () => q,
+    eq: (col, val) => (filters.push(r => r[col] === val), q),
+    not: (col) => (filters.push(r => r[col] != null), q),
+    maybeSingle: async () => ({ data: run()[0] ?? null, error: null }),
+    then: (res, rej) => Promise.resolve({ data: run(), error: null }).then(res, rej),
+  }
+  const run = () => db[table].filter(r => filters.every(f => f(r)))
+  return q
+}
+const supabase = {
+  from: query,
+  rpc: async (name, args) => { rpcCalls.push(args); const row = db[args.p_kind === 'client' ? 'clients' : 'trial_accounts'].find(r => r.id === args.p_id); if (row) row.hubspot_deal_id = args.p_deal_id; return { error: null } },
+}
+const down = () => { if (hubspotDown) throw new (hsErrors.HubspotError)('boom token-123', 500) }
+const hsErrors = { HubspotError: class HubspotError extends Error { constructor(m, status) { super(m); this.status = status } } }
+const actionsMod = () => loadTs('src/app/(app)/hubspot-actions.ts', {
+  'next/cache': { revalidatePath() {} },
+  'next/server': { after: fn => afterCalls.push(fn) },
+  '@/lib/mutations': {
+    requireMutation: async () => { if (role === 'visitor') throw new Error('Visitors have read-only access.'); return { supabase, user: { id: 'u1' }, role } },
+    actionError: e => ({ error: e instanceof Error ? e.message : 'The change could not be saved. Try again.' }),
+    databaseErrorDetail: e => e.message,
+  },
+  '@/lib/hubspot-sync': { pushPendingNotes: async a => { pushed.push(a) } },
+  '@/lib/hubspot': {
+    ...hsErrors,
+    hubspotConfigured: () => configured,
+    searchDeals: async () => { down(); return searchHits },
+    getDeal: async id => { down(); return { id, name: 'Quickmart Kenya - Renewal', pipelineLabel: 'Sales', stageLabel: 'Won', ownerId: 'o1', amount: '500', companyIds: ['77'], contactIds: ['88'] } },
+    listActivities: async () => [{ id: 'own1', type: 'note', at: '2026-11-01', ownerId: 'o1', title: 'ours', preview: '', full: '' }, { id: 'a2', type: 'call', at: '2026-11-02', ownerId: 'o1', title: 'Call', preview: '', full: '' }],
+    listOwners: async () => [{ id: 'o1', name: 'Asha Rao', email: 'a@x.com' }],
+    listPipelines: async () => [],
+    recordUrl: async (type, id) => `https://hs/${type}/${id}`,
+    searchCompanies: async () => [],
+    companyContacts: async () => [],
+    createCompany: async () => { companiesCreated++; return 'co1' },
+    findOrCreateContact: async p => `ct-${p.name}`,
+    associateContactToCompany: async () => {},
+    createDeal: async () => { if (dealFails) throw new Error('deal failed'); return 'd1' },
+  },
+})
+const act = new Proxy({}, { get: (_, k) => (...args) => actionsMod()[k](...args) })
+test('visitors get no HubSpot data', async () => {
+  resetActions(); role = 'visitor'
+  for (const r of [await act.loadHubspotLogsAction('trial', 't1'), await act.searchHubspotDealsAction('Quick'), await act.linkHubspotDealAction('trial', 't1', '4'), await act.unlinkHubspotDealAction('trial', 't1'), await act.hubspotCreateOptionsAction('trial', 't1'), await act.companyContactsAction('1')]) assert.match(r.error, /read-only/)
+  assert.match((await act.createHubspotDealAction('trial', 't1', {}, {})).error, /read-only/)
+})
+test('the tab says not connected without a token', async () => {
+  resetActions(); configured = false
+  assert.deepEqual(await act.loadHubspotLogsAction('trial', 't1'), { status: 'not_connected' })
+})
+test('an unlinked account links its one clear deal and shows its logs', async () => {
+  resetActions()
+  const r = await act.loadHubspotLogsAction('trial', 't1')
+  assert.equal(rpcCalls[0].p_deal_id, '4'); assert.equal(r.status, 'linked')
+  assert.deepEqual(r.items.map(i => i.id), ['a2']); assert.equal(r.items[0].ownerName, 'Asha Rao')
+  assert.equal(r.deal.url, 'https://hs/0-3/4'); assert.equal(r.allUrl, 'https://hs/0-3/4')
+  await afterCalls[0](); assert.deepEqual(pushed, [{ kind: 'trial', id: 't1' }])
+})
+test('an account someone unlinked is not auto-linked again', async () => {
+  resetActions(); db.trial_accounts[0].hubspot_auto_match = false
+  const r = await act.loadHubspotLogsAction('trial', 't1')
+  assert.equal(r.status, 'unlinked'); assert.equal(rpcCalls.length, 0); assert.equal(r.candidates.length, 1)
+})
+test('a deal already on another account is not auto-linked', async () => {
+  resetActions(); db.clients[0].hubspot_deal_id = '4'
+  assert.equal((await act.loadHubspotLogsAction('trial', 't1')).status, 'unlinked'); assert.equal(rpcCalls.length, 0)
+})
+test('a trial and its converted client may share the deal', async () => {
+  resetActions(); db.trial_accounts[0].converted_client_id = 'c1'; db.clients[0].hubspot_deal_id = '4'
+  assert.equal((await act.loadHubspotLogsAction('trial', 't1')).status, 'linked'); assert.equal(rpcCalls[0].p_deal_id, '4')
+})
+test('a converted client takes its trial’s deal', async () => {
+  resetActions(); db.trial_accounts[0].converted_client_id = 'c1'; db.trial_accounts[0].hubspot_deal_id = '9'
+  await act.loadHubspotLogsAction('client', 'c1'); assert.equal(rpcCalls[0].p_deal_id, '9')
+})
+test('HubSpot being down shows a plain message without the token', async () => {
+  resetActions(); hubspotDown = true
+  assert.deepEqual(await act.loadHubspotLogsAction('trial', 't1'), { error: 'Could not reach HubSpot.' })
+})
+test('deal search ignores one-letter queries; link and unlink call the rpc', async () => {
+  resetActions()
+  assert.deepEqual(await act.searchHubspotDealsAction(' a '), [])
+  assert.equal((await act.searchHubspotDealsAction(' Quick ')).length, 1)
+  assert.deepEqual(await act.linkHubspotDealAction('client', 'c1', '4'), {}); assert.equal(rpcCalls[0].p_deal_id, '4')
+  assert.deepEqual(await act.unlinkHubspotDealAction('client', 'c1'), {}); assert.equal(rpcCalls[1].p_deal_id, null)
+})
+test('create options carry the owner, contacts and amount', async () => {
+  resetActions()
+  const r = await act.hubspotCreateOptionsAction('client', 'c1')
+  assert.equal(r.ownerId, 'o1'); assert.deepEqual(r.prospects, [{ name: 'Ravi', email: 'ravi@x.com', phone: null }]); assert.equal(r.amount, 500); assert.equal(r.dealName, 'Quickmart Kenya')
+  assert.deepEqual((await act.hubspotCreateOptionsAction('trial', 't1')).prospects, [])
+})
+const createInput = { companyId: null, companyName: 'Quickmart Kenya', country: 'Kenya', prospects: [{ name: 'Ravi', email: 'ravi@x.com', phone: null }], existingContactIds: [], dealName: 'Quickmart Kenya', pipelineId: 'p', stageId: 's', amount: 500, ownerId: 'o1' }
+test('a failed create resumes without creating the company twice', async () => {
+  resetActions(); dealFails = true
+  const firstTry = await act.createHubspotDealAction('trial', 't1', createInput, {}); assert.ok(firstTry.progress.companyId)
+  dealFails = false
+  assert.deepEqual(await act.createHubspotDealAction('trial', 't1', createInput, firstTry.progress), { dealId: 'd1' })
+  assert.equal(companiesCreated, 1); assert.equal(rpcCalls[0].p_deal_id, 'd1')
+})
+test('create checks the deal name, pipeline, stage, prospect names and emails', async () => {
+  resetActions()
+  for (const bad of [{ dealName: ' ' }, { dealName: 'x'.repeat(201) }, { pipelineId: '' }, { stageId: '' }, { prospects: [{ name: '', email: null, phone: null }] }, { prospects: [{ name: 'A', email: 'nope', phone: null }] }]) {
+    const r = await act.createHubspotDealAction('trial', 't1', { ...createInput, ...bad }, {})
+    assert.ok(r.error); assert.equal(companiesCreated, 0)
+  }
+})
+}
+
 ;(async () => {
   for (const [name, fn] of queue) {
     try { await fn(); passed++; console.log(`PASS ${name}`) } catch (e) { failed++; console.error(`FAIL ${name}\n${e && e.stack || e}`) }

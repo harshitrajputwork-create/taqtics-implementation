@@ -67,3 +67,11 @@ export function safeReturnPath(value: string | null): string {
   if (!value || !value.startsWith('/') || value.startsWith('//') || /[\\\u0000-\u001f]/.test(value)) return '/dashboard'
   return value
 }
+
+/** Optional email: blank becomes null, anything else must look like an address. */
+export function optionalEmail(value: unknown, label: string): string | null {
+  if (value === null || value === undefined || value === '') return null
+  const email = typeof value === 'string' ? value.trim() : ''
+  if (email.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error(`${label} must be a valid email address.`)
+  return email
+}
