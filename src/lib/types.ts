@@ -45,6 +45,20 @@ export interface Client {
   billing_type: string | null
   /** Which Taqtics operations group the account is in; picks the password the store-count job signs in with. */
   operations_group?: string | null
+  stores_subscribed?: number | null
+  mrr_usd?: number | null
+  /** Onboarding period in days (30 unless set). */
+  onboarding_period_days?: number | null
+  /** The planned start; kickoff_date is the actual start (Day 1). */
+  tentative_start?: string | null
+  rollout?: 'single' | 'phased'
+  cof_number?: string | null
+  payment_reference?: string | null
+  /** Customer Success Manager the account is handed to. */
+  csm_name?: string | null
+  /** Set by hand; otherwise the status follows the plan. */
+  hold_status?: 'on_hold' | 'cancelled' | null
+  markers?: ClientMarker[]
   /** A red flag raised for the morning scrum, with the blocker in a short comment. Anyone in the workspace can set or clear it. */
   flagged?: boolean
   flag_note?: string | null
@@ -58,6 +72,41 @@ export interface Client {
 export type TrialStatus = 'Active' | 'Completed' | 'Stalled' | 'Converted' | 'Lost'
 
 export type TrialSentiment = 'happy' | 'neutral' | 'unhappy'
+
+export type ClientMarkerKey = 'paid' | 'requested' | 'received' | 'configured' | 'approved' | 'trained' | 'adopted' | 'onboarded' | 'handed_over'
+
+/** A ticked implementation marker. */
+export interface ClientMarker {
+  client_id: string
+  marker: ClientMarkerKey
+  done_on: string
+  done_by: string | null
+  done_by_name: string | null
+}
+
+export interface ClientDocument {
+  id: string
+  client_id: string
+  doc_type: string
+  reference: string
+  signed_on: string
+  title: string | null
+  url: string
+  created_by: string | null
+  created_by_name: string | null
+  created_at: string
+}
+
+export interface ClientDateChange {
+  id: string
+  client_id: string
+  field: 'go_live' | 'start' | 'tentative_start' | 'onboarding_period'
+  old_value: string | null
+  new_value: string | null
+  reason: string
+  changed_by_name: string | null
+  changed_at: string
+}
 
 export type TrialMilestoneKey = 'configured' | 'trained' | 'used' | 'closure_call' | 'ended'
 

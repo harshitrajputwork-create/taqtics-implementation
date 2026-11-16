@@ -1,0 +1,153 @@
+import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
+import type { Client, ClientMarker, ClientMarkerKey } from '@/lib/types'
+
+/**
+ * The nine markers every implementation follows, in order. Each is planned at a share of the
+ * onboarding period from the start date; they are ticked in any order.
+ */
+export const MARKERS: { key: ClientMarkerKey; short: string; label: string; at: (period: number) => number }[] = [
+  { key: 'paid', short: 'Paid', label: 'Payment received', at: () => 0 },
+  { key: 'requested', short: 'Req', label: 'Data requested from client', at: p => Math.round(p * 0.03) },
+  { key: 'received', short: 'Rcvd', label: 'Data received from client', at: p => Math.round(p * 0.15) },
+  { key: 'configured', short: 'Conf', label: 'Platform configured as per scope', at: p => Math.round(p * 0.47) },
+  { key: 'approved', short: 'Appr', label: 'Configuration approved by client', at: p => Math.round(p * 0.55) },
+  { key: 'trained', short: 'Train', label: 'User training completed', at: p => Math.round(p * 0.73) },
+  { key: 'adopted', short: 'Adopt', label: 'Adoption levels good', at: p => Math.round(p * 0.87) },
+  { key: 'onboarded', short: 'Onb', label: 'Onboarding period completed', at: p => Math.max(0, p - 1) },
+  { key: 'handed_over', short: 'CSM', label: 'Handed over to Customer Success Manager', at: p => p },
+]
+
+/** Who a marker was ticked by when the migration dated it on the handover because the old plan had no date. */
+export const FILLED_ON_HANDOVER = 'Dated on the handover (carried over)'
+
+export const ROLLOUTS = [{ value: 'single', label: 'Single go-live' }, { value: 'phased', label: 'Phased by stores & products' }] as const
+export const ONBOARDING_PERIOD_OPTIONS = [7, 10, 15, 21, 30, 45, 60, 90, 120]
+
+export const DOCUMENT_TYPES: { value: string; label: string; short: string }[] = [
+  { value: 'cof', label: 'Customer Order Form (COF)', short: 'COF' },
+  { value: 'scope', label: 'Scope document', short: 'Scope' },
+  { value: 'pao', label: 'Phase Activation Order (PAO)', short: 'PAO' },
+  { value: 'msa', label: 'MSA', short: 'MSA' },
+  { value: 'payment_receipt', label: 'Payment receipt', short: 'Receipt' },
+  { value: 'purchase_order', label: 'Purchase order', short: 'PO' },
+  { value: 'nda', label: 'NDA', short: 'NDA' },
+  { value: 'change_request', label: 'Change request (CRF)', short: 'CRF' },
+  { value: 'other', label: 'Other', short: 'Other' },
+]
+
+type Plan = Pick<Client, 'kickoff_date' | 'tentative_start' | 'onboarding_period_days'>
+const iso = (date: Date) => format(date, 'yyyy-MM-dd')
+
+export function periodOf(client: Pick<Client, 'onboarding_period_days'>): number {
+  return client.onboarding_period_days && client.onboarding_period_days > 0 ? client.onboarding_period_days : 30
+}
+
+/** Day 1: the actual start, or the tentative start until work begins. */
+export function startOf(client: Plan): string | null {
+  return client.kickoff_date ?? client.tentative_start ?? null
+}
+
+/** The planned date of each marker: from the tentative start when one was set, else the actual start. */
+export function plannedOn(client: Plan, key: ClientMarkerKey): string | null {
+  const base = client.tentative_start ?? client.kickoff_date
+  const marker = MARKERS.find(m => m.key === key)
+  return base && marker ? iso(addDays(parseISO(base), marker.at(periodOf(client)))) : null
+}
+
+export function markerMap(markers: ClientMarker[] | null | undefined): Partial<Record<ClientMarkerKey, ClientMarker>> {
+  return Object.fromEntries((markers ?? []).map(m => [m.marker, m]))
+}
+
+/** Day of the onboarding period (Day 1 is the start date), or null before it starts. */
+export function onboardingDay(client: Plan, today = new Date()): number | null {
+  const start = startOf(client)
+  if (!start || start > iso(today)) return null
+  return differenceInCalendarDays(today, parseISO(start)) + 1
+}
+
+/** Days left in the onboarding period; negative once it is over. */
+export function daysLeft(client: Plan, today = new Date()): number | null {
+  const day = onboardingDay(client, today)
+  return day === null ? null : periodOf(client) - day
+}
+
+export type AccountStage = 'cancelled' | 'on_hold' | 'handed_over' | 'payment_due' | 'not_scheduled' | 'scheduled' | 'overdue' | 'ending_soon' | 'in_progress'
+
+type StageInput = Plan & Pick<Client, 'hold_status' | 'is_handed_over'> & { markers?: ClientMarker[] }
+
+/** Where an account stands. On hold and Cancelled are set by hand; everything else follows the plan. */
+export function accountStage(client: StageInput, today = new Date()): AccountStage {
+  if (client.hold_status === 'cancelled') return 'cancelled'
+  if (client.hold_status === 'on_hold') return 'on_hold'
+  const done = markerMap(client.markers)
+  if (client.is_handed_over || done.handed_over) return 'handed_over'
+  if (!done.paid) return 'payment_due'
+  const start = startOf(client)
+  if (!start) return 'not_scheduled'
+  if (start > iso(today)) return 'scheduled'
+  const left = daysLeft(client, today) ?? 0
+  if (left < 0) return 'overdue'
+  if (left <= 3) return 'ending_soon'
+  return 'in_progress'
+}
+
+export const STAGE_LABEL: Record<AccountStage, string> = {
+  cancelled: 'Cancelled', on_hold: 'On hold', handed_over: 'Handed over', payment_due: 'Payment due', not_scheduled: 'Not scheduled',
+  scheduled: 'Scheduled', overdue: 'Overdue', ending_soon: 'Ending soon', in_progress: 'In progress',
+}
+
+export const STAGE_COLOR: Record<AccountStage, string> = {
+  cancelled: 'bg-gray-100 text-gray-500', on_hold: 'bg-amber-50 text-amber-800', handed_over: 'bg-green-50 text-green-700',
+  payment_due: 'bg-amber-50 text-amber-800', not_scheduled: 'bg-gray-100 text-gray-600', scheduled: 'bg-sky-50 text-sky-700',
+  overdue: 'bg-red-50 text-red-700', ending_soon: 'bg-amber-50 text-amber-800', in_progress: 'bg-blue-50 text-blue-700',
+}
+
+/** A marker is late once its planned date has passed while the account is still being onboarded. */
+export function lateMarkers(client: StageInput, today = new Date()): ClientMarkerKey[] {
+  const stage = accountStage(client, today)
+  if (['cancelled', 'on_hold', 'handed_over', 'not_scheduled', 'scheduled'].includes(stage)) return []
+  const done = markerMap(client.markers)
+  const now = iso(today)
+  return MARKERS.filter(m => !done[m.key]).map(m => m.key).filter(key => { const p = plannedOn(client, key); return !!p && p < now })
+}
+
+export function isActive(stage: AccountStage): boolean {
+  return stage !== 'handed_over' && stage !== 'cancelled'
+}
+
+/** Most urgent first. */
+export function attentionRank(client: StageInput & { flagged?: boolean }, today = new Date()): number {
+  const order: Record<AccountStage, number> = { overdue: 1, ending_soon: 2, payment_due: 3, in_progress: 4, scheduled: 5, not_scheduled: 6, on_hold: 7, handed_over: 8, cancelled: 9 }
+  return (client.flagged ? 0 : 10) + order[accountStage(client, today)] + (lateMarkers(client, today).length ? -0.5 : 0)
+}
+
+export interface AccountTodo { key: string; text: string; detail?: string; due?: string | null; overdue?: boolean; href?: string }
+
+/** What is still open: missing documents, an unconfirmed go-live date, and late markers. */
+export function accountTodos({ client, documents, goLive, hasSignedScope, today = new Date() }: {
+  client: StageInput
+  documents: { doc_type: string }[]
+  goLive: string | null
+  hasSignedScope: boolean
+  today?: Date
+}): AccountTodo[] {
+  const todos: AccountTodo[] = []
+  const now = iso(today)
+  const start = startOf(client)
+  const stage = accountStage(client, today)
+  if (stage === 'cancelled' || stage === 'handed_over') return todos
+  if (!documents.some(d => d.doc_type === 'cof') && !hasSignedScope) todos.push({ key: 'cof', text: 'Attach the signed COF', detail: 'Add it under Signed documents', due: start, overdue: !!start && start < now, href: '#documents' })
+  if (!documents.some(d => d.doc_type === 'scope') && !hasSignedScope) todos.push({ key: 'scope', text: 'Upload the signed scope document', detail: 'The scope governs what this onboarding covers', due: start, overdue: !!start && start < now, href: '#documents' })
+  if (!goLive) { const due = plannedOn(client, 'onboarded'); todos.push({ key: 'go-live', text: 'Confirm the go-live date', detail: 'Needed for the Go-Live Confirmation Report', due, overdue: !!due && due < now, href: '#go-live' }) }
+  const done = markerMap(client.markers)
+  for (const m of MARKERS) {
+    if (done[m.key]) continue
+    const due = plannedOn(client, m.key)
+    if (due && due < now) todos.push({ key: m.key, text: m.label, detail: 'Late against the onboarding plan', due, overdue: true, href: '#plan' })
+  }
+  return todos
+}
+
+export function formatShort(date: string | null | undefined): string {
+  return date ? format(parseISO(date), 'd MMM') : '—'
+}

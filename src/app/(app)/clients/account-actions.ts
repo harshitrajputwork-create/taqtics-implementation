@@ -1,0 +1,244 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { requireMutation, requireClientOwner, requireEligibleOwner, requireSaved, actionError, logAction, type MutationSession } from '@/lib/mutations'
+import { requiredText, dateOnly, httpUrl } from '@/lib/validation'
+import { ticketForMrr } from '@/lib/trials'
+import { DOCUMENT_TYPES, MARKERS } from '@/lib/implementations'
+import { formatDate } from '@/lib/utils'
+import { setRolloutDateAction } from './[id]/actions'
+import type { ClientMarkerKey } from '@/lib/types'
+
+type Result = { error?: string }
+
+function wholeNumber(value: unknown, label: string, max: number): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const n = Number(value)
+  if (!Number.isInteger(n) || n < 0 || n > max) throw new Error(`${label} must be a whole number from 0 to ${max.toLocaleString('en-US')}.`)
+  return n
+}
+function money(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const n = Number(value)
+  if (!Number.isFinite(n) || n < 0 || n > 10000000) throw new Error('MRR must be a number of US dollars.')
+  return Math.round(n * 100) / 100
+}
+function shortText(value: unknown, label: string, max: number): string | null {
+  if (value === null || value === undefined) return null
+  if (typeof value !== 'string') throw new Error(`${label} must be text.`)
+  const text = value.trim()
+  if (text.length > max) throw new Error(`${label} must be ${max} characters or fewer.`)
+  return text || null
+}
+function period(value: unknown): number {
+  const n = Number(value)
+  if (!Number.isInteger(n) || n < 1 || n > 730) throw new Error('Onboarding period must be 1 to 730 days.')
+  return n
+}
+
+async function touch(session: MutationSession, clientId: string) {
+  const { error } = await session.supabase.from('clients').update({ last_activity_at: new Date().toISOString() }).eq('id', clientId)
+  if (error) console.error('Last activity could not be updated:', error.message)
+  revalidatePath(`/clients/${clientId}`)
+  revalidatePath('/dashboard')
+}
+
+export interface AccountFields {
+  name?: string
+  industry?: string | null
+  country?: string | null
+  salesSpoc?: string | null
+  ownerId?: string | null
+  storesSubscribed?: number | string | null
+  mrrUsd?: number | string | null
+  ticketSize?: string | null
+  onboardingPeriodDays?: number | string
+  tentativeStart?: string | null
+  actualStart?: string | null
+  rollout?: 'single' | 'phased'
+  cofNumber?: string | null
+  paymentReference?: string | null
+  accountUrl?: string | null
+  csmName?: string | null
+  modules?: string[]
+}
+
+function accountPayload(fields: AccountFields): Record<string, unknown> {
+  const payload: Record<string, unknown> = {}
+  if (fields.name !== undefined) payload.name = requiredText(fields.name, 'Account name', 200)
+  if (fields.industry !== undefined) payload.industry = shortText(fields.industry, 'Sector', 120)
+  if (fields.country !== undefined) payload.country = shortText(fields.country, 'Country', 500)
+  if (fields.salesSpoc !== undefined) payload.sales_spoc = shortText(fields.salesSpoc, 'Sales SPOC', 120)
+  if (fields.storesSubscribed !== undefined) {
+    payload.stores_subscribed = wholeNumber(fields.storesSubscribed, 'Stores subscribed', 100000)
+    payload.company_size = payload.stores_subscribed === null ? null : String(payload.stores_subscribed)
+  }
+  if (fields.ticketSize !== undefined) payload.ticket_size = shortText(fields.ticketSize, 'Ticket size', 40)
+  if (fields.mrrUsd !== undefined) {
+    payload.mrr_usd = money(fields.mrrUsd)
+    // The ticket size follows the monthly value when there is one.
+    const size = ticketForMrr(payload.mrr_usd as number | null)
+    if (size) payload.ticket_size = size
+  }
+  if (fields.onboardingPeriodDays !== undefined) payload.onboarding_period_days = period(fields.onboardingPeriodDays)
+  if (fields.tentativeStart !== undefined) payload.tentative_start = dateOnly(fields.tentativeStart, 'Tentative start')
+  if (fields.actualStart !== undefined) payload.kickoff_date = dateOnly(fields.actualStart, 'Actual start')
+  if (fields.rollout !== undefined) {
+    if (!['single', 'phased'].includes(fields.rollout)) throw new Error('Choose a valid roll-out.')
+    payload.rollout = fields.rollout
+  }
+  if (fields.cofNumber !== undefined) payload.cof_number = shortText(fields.cofNumber, 'COF number', 120)
+  if (fields.paymentReference !== undefined) payload.payment_reference = shortText(fields.paymentReference, 'Payment reference', 200)
+  if (fields.accountUrl !== undefined) payload.account_url = httpUrl(fields.accountUrl, 'Platform URL')
+  if (fields.csmName !== undefined) payload.csm_name = shortText(fields.csmName, 'Customer Success Manager', 120)
+  if (fields.modules !== undefined) {
+    if (!Array.isArray(fields.modules) || fields.modules.length > 40 || fields.modules.some(m => typeof m !== 'string' || m.length > 120)) throw new Error('Choose up to 40 modules.')
+    payload.modules = fields.modules
+  }
+  return payload
+}
+
+/** Creates an account with no COF needed. A COF and scope can be attached later as documents. */
+export async function createAccountAction(fields: AccountFields & { paidOn?: string | null; firstNote?: string | null }): Promise<Result & { id?: string }> {
+  try {
+    const session = await requireMutation()
+    const payload = accountPayload(fields)
+    if (!payload.name) throw new Error('Account name is required.')
+    const ownerId = fields.ownerId || session.user.id
+    if (ownerId !== session.user.id) await requireEligibleOwner(session, ownerId)
+    const { id } = requireSaved<{ id: string }>(await session.supabase.from('clients').insert({
+      ...payload, owner_id: ownerId, created_by: session.user.id, billing_type: 'Store-wise', last_activity_at: new Date().toISOString(),
+    }).select('id').single(), 'create the account')
+    // Paid is the first marker; only the SPOC or an admin can tick markers, so this may wait for them.
+    const paidOn = dateOnly(fields.paidOn, 'Paid on')
+    if (paidOn) {
+      const { error } = await session.supabase.from('client_markers').insert({ client_id: id, marker: 'paid', done_on: paidOn })
+      if (error) console.error('Paid marker could not be saved at creation:', error.message)
+    }
+    if (fields.firstNote?.trim()) {
+      const { error } = await session.supabase.from('client_notes').insert({ client_id: id, author_id: session.user.id, content: requiredText(fields.firstNote, 'First note', 10000), is_personal: false, note_team: 'sales', note_kind: 'note' })
+      if (error) console.error('First note could not be saved:', error.message)
+    }
+    await logAction(session, id, 'created the account')
+    revalidatePath('/dashboard')
+    return { id }
+  } catch (error) { return actionError(error) }
+}
+
+const LOGGED: { field: 'start' | 'tentative_start' | 'onboarding_period'; column: string; label: string }[] = [
+  { field: 'start', column: 'kickoff_date', label: 'Actual start' },
+  { field: 'tentative_start', column: 'tentative_start', label: 'Tentative start' },
+  { field: 'onboarding_period', column: 'onboarding_period_days', label: 'Onboarding period' },
+]
+
+/**
+ * Saves account details. Changing a start date or the onboarding period once it is set needs a
+ * reason, which goes into the change log.
+ */
+export async function updateAccountAction(clientId: string, fields: AccountFields, reason?: string | null): Promise<Result> {
+  try {
+    const session = await requireMutation()
+    await requireClientOwner(session, clientId)
+    const payload = accountPayload(fields)
+    if (fields.ownerId !== undefined) {
+      if (fields.ownerId && fields.ownerId !== session.user.id) await requireEligibleOwner(session, fields.ownerId)
+      payload.owner_id = fields.ownerId || null
+    }
+    const current = requireSaved<Record<string, unknown>>(await session.supabase.from('clients').select('kickoff_date, tentative_start, onboarding_period_days').eq('id', clientId).single(), 'load the account')
+    const changes = LOGGED.filter(l => l.column in payload && current[l.column] !== null && current[l.column] !== undefined && String(current[l.column]) !== String(payload[l.column] ?? ''))
+    const why = reason?.trim() || ''
+    if (changes.length && !why) throw new Error(`Say why the ${changes.map(c => c.label.toLowerCase()).join(' and ')} changed.`)
+    if (why.length > 1000) throw new Error('Keep the reason under 1,000 characters.')
+    if (Object.keys(payload).length) requireSaved(await session.supabase.from('clients').update(payload).eq('id', clientId).select('id').single(), 'save the account')
+    for (const change of changes) {
+      requireSaved(await session.supabase.from('client_date_changes').insert({ client_id: clientId, field: change.field, old_value: String(current[change.column]), new_value: payload[change.column] === null ? null : String(payload[change.column]), reason: why }).select('id').single(), 'log the change')
+    }
+    await logAction(session, clientId, 'updated account details')
+    await touch(session, clientId)
+    return {}
+  } catch (error) { return actionError(error) }
+}
+
+/** Ticks or unticks a marker; dated today unless a date is given. Ticking CSM hands the account over. */
+export async function setMarkerAction(clientId: string, marker: string, done: boolean, doneOn?: string | null): Promise<Result> {
+  try {
+    const session = await requireMutation()
+    await requireClientOwner(session, clientId)
+    const def = MARKERS.find(m => m.key === marker)
+    if (!def) throw new Error('Unknown marker.')
+    const key = def.key as ClientMarkerKey
+    if (done) {
+      const date = dateOnly(doneOn, 'Marker date') ?? new Date().toISOString().slice(0, 10)
+      requireSaved(await session.supabase.from('client_markers').upsert({ client_id: clientId, marker: key, done_on: date }, { onConflict: 'client_id,marker' }).select('id').single(), 'tick the marker')
+      if (key === 'handed_over') {
+        const { data } = await session.supabase.from('clients').select('csm_name').eq('id', clientId).single()
+        requireSaved(await session.supabase.from('clients').update({ is_handed_over: true, handover_date: date, handed_over_to_kam: data?.csm_name ?? null }).eq('id', clientId).select('id').single(), 'hand over the account')
+      }
+      await logAction(session, clientId, `ticked ${def.label}`, formatDate(date))
+    } else {
+      const { error } = await session.supabase.from('client_markers').delete().eq('client_id', clientId).eq('marker', key)
+      if (error) throw new Error('Could not untick the marker. Try again.')
+      if (key === 'handed_over') requireSaved(await session.supabase.from('clients').update({ is_handed_over: false, handover_date: null }).eq('id', clientId).select('id').single(), 'reopen the account')
+      await logAction(session, clientId, `unticked ${def.label}`)
+    }
+    await touch(session, clientId)
+    return {}
+  } catch (error) { return actionError(error) }
+}
+
+/** Sets or changes the go-live date. A change needs a reason; both go into the change log, and finance is emailed. */
+export async function setGoLiveDateAction(clientId: string, date: string, reason?: string | null): Promise<Result & { emailed?: boolean | null }> {
+  try {
+    const session = await requireMutation()
+    await requireClientOwner(session, clientId)
+    const next = dateOnly(date, 'Go-live date', false)
+    const { data: previous } = await session.supabase.from('rollout_confirmations').select('confirmed_date').eq('client_id', clientId).maybeSingle()
+    const why = reason?.trim() || ''
+    if (previous?.confirmed_date && previous.confirmed_date !== next && !why) throw new Error('Say why the go-live date is changing and who asked for it.')
+    if (why.length > 1000) throw new Error('Keep the reason under 1,000 characters.')
+    const { emailed } = await setRolloutDateAction(clientId, next as string, why || undefined)
+    if (previous?.confirmed_date !== next) {
+      requireSaved(await session.supabase.from('client_date_changes').insert({ client_id: clientId, field: 'go_live', old_value: previous?.confirmed_date ?? null, new_value: next, reason: why || 'Go-live date confirmed' }).select('id').single(), 'log the go-live change')
+    }
+    return { emailed }
+  } catch (error) { return actionError(error) }
+}
+
+export async function setHoldStatusAction(clientId: string, status: 'on_hold' | 'cancelled' | null): Promise<Result> {
+  try {
+    const session = await requireMutation()
+    await requireClientOwner(session, clientId)
+    if (status !== null && status !== 'on_hold' && status !== 'cancelled') throw new Error('Choose a valid account status.')
+    requireSaved(await session.supabase.from('clients').update({ hold_status: status }).eq('id', clientId).select('id').single(), 'save the account status')
+    await logAction(session, clientId, status ? `set the account ${status === 'on_hold' ? 'on hold' : 'cancelled'}` : 'set the account status back to automatic')
+    await touch(session, clientId)
+    return {}
+  } catch (error) { return actionError(error) }
+}
+
+export async function addDocumentAction(clientId: string, fields: { docType: string; reference: string; signedOn: string; title?: string | null; url: string }): Promise<Result> {
+  try {
+    const session = await requireMutation()
+    if (!DOCUMENT_TYPES.some(t => t.value === fields.docType)) throw new Error('Choose a document type.')
+    const url = httpUrl(fields.url, 'Link')
+    if (!url) throw new Error('Paste the link to the document.')
+    requireSaved(await session.supabase.from('client_documents').insert({
+      client_id: clientId, doc_type: fields.docType, reference: requiredText(fields.reference, 'Reference no.', 200),
+      signed_on: dateOnly(fields.signedOn, 'Signed on', false), title: shortText(fields.title, 'Title', 200), url,
+    }).select('id').single(), 'save the document')
+    await logAction(session, clientId, 'added a document', fields.reference)
+    revalidatePath(`/clients/${clientId}`)
+    revalidatePath('/dashboard')
+    return {}
+  } catch (error) { return actionError(error) }
+}
+
+export async function deleteDocumentAction(documentId: string, clientId: string): Promise<Result> {
+  try {
+    const session = await requireMutation()
+    requireSaved(await session.supabase.from('client_documents').delete().eq('id', documentId).eq('client_id', clientId).select('id').single(), 'remove the document')
+    await logAction(session, clientId, 'removed a document')
+    revalidatePath(`/clients/${clientId}`)
+    return {}
+  } catch (error) { return actionError(error) }
+}

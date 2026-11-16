@@ -311,3 +311,4 @@ svg.lucide { stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; fle
 .tracker-page button.trial-card { border-radius:10px !important; min-height:0; }
 .tracker-page button.trial-card[aria-pressed=false] { background:var(--surface) !important; border-color:rgb(var(--b-gray-200)) !important; }
 .tracker-page button.trial-card[aria-pressed=false]:hover { border-color:rgb(var(--b-gray-300)) !important; }
+.tracker-page button.milestone-box.milestone-late[aria-pressed=false] { background:rgb(var(--b-red-50)) !important; border-color:rgb(var(--b-red-300)) !important; }

@@ -7,6 +7,19 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-11-13',
+    version: 'v1.19',
+    changes: [
+      "Nothing blocks an implementation any more. Add account creates one without a COF; attach the signed COF and scope later under Signed documents. Uploading a COF to prefill still works.",
+      "Every account follows nine markers: Paid, Data requested, Data received, Configured, Approved, Training, Adoption good, Onboarding period completed and Handed over to CSM. Tick them from the list or the account page; late ones show in red. Done tasks from the old plans were carried over.",
+      "Implementations open on Active accounts, most urgent first, with cards for Payment due, At risk, Overdue, Blocked, Ending soon, Handover due, Handed over and MRR onboarding. Hover a name for the latest note.",
+      "The account page keeps everything on one screen: figures and markers at the top, the onboarding plan against today, activity tabs (Sales notes, IMPL notes, Client inputs, Deviations, Change log, Private notes), and Go-live, To do, Journey, Contacts, Account status and Signed documents on the right.",
+      "Changing the go-live date, start date or onboarding period asks why; every change is kept in the change log with who made it.",
+      "Accounts record stores subscribed, MRR (the ticket size follows it), onboarding period, tentative and actual start, roll-out, COF number, payment reference and Customer Success Manager.",
+      "Anyone in the team can write notes on any account, as Sales or IMPL notes, and post one as a blocker to raise the red flag.",
+    ],
+  },
+  {
+    date: '2026-11-13',
     version: 'v1.18',
     changes: [
       "Free trials open on every trial, most urgent first. Cards at the top count Running now, Planning, Ending soon, Overdue, Blocked, No usage yet, Closure due, Completed, Converted, Lost / stalled and stores in trial; click one to filter the list.",

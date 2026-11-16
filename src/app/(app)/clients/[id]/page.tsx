@@ -1,35 +1,27 @@
 import { getSessionUser } from '@/lib/supabase/server'
 import { redirect, notFound } from 'next/navigation'
 import Link from 'next/link'
-import StatusBadge from '@/components/StatusBadge'
-import PlanTimeline from './PlanTimeline'
-import { parsePlanDayRange } from './plan-dates'
 import DeviationLogSection from './DeviationLogSection'
-import HandoverSection from './HandoverSection'
 import GrowthTab from './GrowthTab'
 import StoreCountsTab from './StoreCountsTab'
 import ActivityLog from './ActivityLog'
-import ClientMetaEditor, { TicketSizeBadge } from './ClientMetaEditor'
 import DeleteClientButton from './DeleteClientButton'
-import { ActionChecklist } from './NextActions'
-import { clientActions } from '@/lib/client-actions'
 import ClientSpocs from './ClientSpocs'
-import ClientNotes from './ClientNotes'
-import ClientLifecycle from './ClientLifecycle'
 import ClientScope from './ClientScope'
 import DeliveryWorkflow from './DeliveryWorkflow'
-import { scopeTaskDone, stepBlockedReason, type DeliveryRecord, type ClientDependency, type GoLiveReport, type ReportShare } from '@/lib/cof-workflow'
+import { scopeTaskDone, type DeliveryRecord, type ClientDependency, type GoLiveReport, type ReportShare } from '@/lib/cof-workflow'
 import type { ClientScopeRecord } from '@/lib/cof-types'
 import ScrollToHashHighlight from '@/components/ScrollToHashHighlight'
-import RefreshButton from '@/components/RefreshButton'
-import FirstLoginGuideButton from '@/components/FirstLoginGuideButton'
-import AccountFlag from '@/components/AccountFlag'
-import { formatDate, effectiveStatus, getInitials, todayIso } from '@/lib/utils'
-import { ArrowLeft, MapPin, Boxes, ExternalLink, UserRound, CalendarDays, Clock3, Store } from 'lucide-react'
-import { countryClock } from '@/lib/timezones'
-import { scopeLocationCount } from '@/lib/ticket-size'
+import { todayIso } from '@/lib/utils'
+import { ArrowLeft, Store } from 'lucide-react'
 import { SIGNED_COF_BUCKET } from '@/lib/signed-cof'
-import { PlanIcon, GrowthIcon, ClientUpdateIcon, HandoverIcon, CompleteIcon } from '@/components/icons'
+import { PlanIcon, GrowthIcon } from '@/components/icons'
+import AccountHeader from './AccountHeader'
+import OnboardingPlan from './OnboardingPlan'
+import AccountActivity from './AccountActivity'
+import { AccountStatusCard, DocumentsCard, GoLiveCard, JourneyCard, TodoCard } from './AccountSideCards'
+import { accountTodos } from '@/lib/implementations'
+import type { ClientDocument, ClientDateChange } from '@/lib/types'
 import type { Client, PlanStep, DeviationLogEntry, RolloutConfirmation, Profile, UseCase, ClientUseCase, ActivityEntry, ConfigOption, ClientSpoc, ClientNoteEntry, StoreCount } from '@/lib/types'
 
 import { recordTitle } from '@/lib/page-title'
@@ -78,7 +70,7 @@ export default async function ClientDetailPage({
     supabase.from('profiles').select('*').eq('id', user.id).single(),
     supabase
       .from('clients')
-      .select('*, owner:profiles!owner_id(id, full_name, email, role), flagger:profiles!flagged_by(full_name, email)')
+      .select('*, owner:profiles!owner_id(id, full_name, email, role), flagger:profiles!flagged_by(full_name, email), markers:client_markers(client_id, marker, done_on, done_by, done_by_name)')
       .eq('id', id)
       .maybeSingle(),
   ])
@@ -100,6 +92,9 @@ export default async function ClientDetailPage({
     { data: spocs, error: spocsError },
     { data: notesRows, error: notesRowsError },
     { data: scopeRecord, error: scopeError },
+    { data: docs, error: docsError },
+    { data: changes, error: changesError },
+    { data: latestCount },
   ] = await Promise.all([
     supabase.from('plan_steps').select('*').eq('client_id', id).order('step_order'),
     supabase.from('deviation_log').select('*, author:profiles!author_id(id, full_name, email)').eq('client_id', id).order('created_at', { ascending: false }),
@@ -120,9 +115,12 @@ export default async function ClientDetailPage({
     p?.role === 'admin' || p?.role === 'member'
       ? supabase.from('client_scope').select('*').eq('client_id', id).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
+    supabase.from('client_documents').select('*').eq('client_id', id).order('signed_on', { ascending: false }),
+    supabase.from('client_date_changes').select('*').eq('client_id', id).order('changed_at', { ascending: false }),
+    supabase.from('store_counts').select('functional').eq('client_id', id).order('snapshot_date', { ascending: false }).limit(1).maybeSingle(),
   ])
 
-  if ([planStepsError, deviationLogError, rolloutError, ucGlobalError, ucIndustryError, cucError, actLogError, memError, optsError, spocsError, notesRowsError].some(Boolean)) {
+  if ([planStepsError, deviationLogError, rolloutError, ucGlobalError, ucIndustryError, cucError, actLogError, memError, optsError, spocsError, notesRowsError, docsError, changesError].some(Boolean)) {
     throw new Error('Could not load the client details. Try again.')
   }
   // Existing clients remain readable during rollout of the optional scope
@@ -178,230 +176,76 @@ export default async function ClientDetailPage({
   const signedScope = clientScope?.scope.version === 2 ? clientScope : null
   const owner = typedClient.owner as Profile | null
   const isAdmin = profile?.role === 'admin'
-  const { status: headerStatus, overdueDays } = effectiveStatus(
-    typedClient.is_handed_over,
-    typedClient.status_override,
-    typedClient.kickoff_date,
-    typedSteps.map((s) => ({ status: s.status, ideated_day_range: s.ideated_day_range })),
-  )
 
-  const { actions, progress } = clientActions({
-    steps: typedSteps,
-    kickoff: typedClient.kickoff_date,
-    isHandedOver: typedClient.is_handed_over,
-    signed: signedScope ? { days: signedScope.scope.implementationDays, delivery, dependencies, report: goLiveReport, fileStored: signedCofStored } : undefined,
-    today: todayIso(),
-  })
+  const documents = (docs ?? []) as ClientDocument[]
+  const dateChanges = (changes ?? []) as ClientDateChange[]
+  const goLive = typedRollout?.confirmed_date ?? null
+  const canWrite = profile?.role === 'admin' || profile?.role === 'member'
+  const todos = accountTodos({ client: typedClient, documents, goLive, hasSignedScope: !!signedScope })
+  const workflow = (parts: ('setup' | 'exclusions' | 'report')[], compact = false) => signedScope
+    ? <DeliveryWorkflow clientId={id} scope={signedScope.scope} delivery={delivery} dependencies={dependencies} report={goLiveReport} share={reportShare} taskDone={scopeTaskDone(typedSteps)} openTasks={typedSteps.filter(step => step.status !== 'done' && !step.scope_item_ids?.some(ref => ref === 'go-live-report' || ref === 'handover')).length} canEdit={canEdit} parts={parts} compact={compact} />
+    : null
 
   return (
-    <div className="tracker-page p-4 sm:p-6 lg:p-8 w-full">
+    <div className="tracker-page tracker-dense p-3 sm:p-4 lg:p-6 w-full space-y-4">
       <ScrollToHashHighlight />
-      {/* Back link */}
-      <Link
-        href="/dashboard"
-        className="md:hidden flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 mb-5 w-fit"
-      >
-        <ArrowLeft className="w-4 h-4" />
-        Overview
+      <Link href="/dashboard" className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700 w-fit">
+        <ArrowLeft className="w-3.5 h-3.5" />Implementations
       </Link>
 
-      {/* Client header */}
-      <div className="account-heading flex flex-col xl:flex-row xl:items-start xl:justify-between gap-4">
-        <div className="flex-1 min-w-0 flex items-start gap-3">
-          <span className="company-avatar company-avatar-large">{getInitials(typedClient.name)}</span>
-          <div className="min-w-0 flex-1 space-y-2">
-            {/* Name and its actions */}
-            <div className="flex items-center gap-1 flex-wrap">
-              <h1 className="text-2xl font-semibold text-gray-900 mr-1">{typedClient.name}</h1>
-              <ClientMetaEditor
-                client={typedClient}
-                members={members}
-                configOptions={configOptions}
-                canEdit={canEdit}
-                isAdmin={isAdmin}
-                compact
-                signedScope={!!clientScope}
-                scopeLocations={signedScope ? scopeLocationCount(signedScope.scope) : null}
-              />
-              <AccountFlag kind="client" id={id} name={typedClient.name} state={typedClient} canEdit={profile?.role === 'admin' || profile?.role === 'member'} size="md" />
-              {isAdmin && <DeleteClientButton clientId={id} clientName={typedClient.name} taskCount={typedSteps.length} hasSignedFile={signedCofStored} />}
-            </div>
-            {typedClient.flagged && typedClient.flag_note && <p className="text-sm font-medium text-red-600 whitespace-pre-wrap break-words">{typedClient.flag_note}</p>}
-            {/* Status chips and details on one row */}
-            <div className="flex items-center gap-x-3 gap-y-2 flex-wrap">
-              <div className="flex items-center gap-2 flex-wrap">
-              <StatusBadge status={headerStatus} overdueDays={overdueDays} />
-              {typedClient.ticket_size && <TicketSizeBadge size={typedClient.ticket_size} className="h-7 px-2.5" />}
-              {typedClient.account_url && (
-                <a
-                  href={typedClient.account_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 h-7 px-2.5 text-xs text-blue-600 hover:text-blue-700 font-medium bg-blue-50 hover:bg-blue-100 rounded-full transition-colors max-w-[220px]"
-                >
-                  <ExternalLink className="w-3.5 h-3.5 flex-shrink-0" />
-                  <span className="truncate">
-                    {(() => { try { return new URL(typedClient.account_url).hostname } catch { return typedClient.account_url } })()}
-                  </span>
-                </a>
-              )}
-              </div>
-              <div className="flex items-center gap-x-2 gap-y-1 text-sm text-gray-500 flex-wrap">
-              {[
-                typedClient.industry && <span key="industry">{typedClient.industry}</span>,
-                typedClient.company_size && <span key="size">{typedClient.company_size}</span>,
-                typedClient.country && <span key="country" className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{typedClient.country}</span>,
-                countryClock(typedClient.country) && <span key="clock" className="flex items-center gap-1 text-xs text-indigo-600"><Clock3 className="w-3 h-3" aria-hidden="true" />{countryClock(typedClient.country)?.replace(' local time', '')}</span>,
-              ].filter(Boolean).flatMap((item, i) => i ? [<span key={`dot${i}`} className="text-gray-300" aria-hidden="true">·</span>, item] : [item])}
-              </div>
-            </div>
-            {/* Modules in scope */}
-            {typedClient.modules && typedClient.modules.length > 0 && (
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <Boxes className="w-3.5 h-3.5 text-gray-400" aria-label="Modules" />
-                {typedClient.modules.map((m) => (
-                  <span key={m} className="inline-flex items-center h-6 px-2.5 text-xs bg-gray-100 text-gray-600 rounded-full">{m}</span>
-                ))}
-              </div>
-            )}
-            {typedClient.notes && (
-              <p className="text-sm text-gray-400 max-w-xl">{typedClient.notes}</p>
-            )}
-          </div>
-        </div>
+      <AccountHeader client={typedClient} goLive={goLive} liveStores={latestCount?.functional ?? null} documents={documents} hasSignedScope={!!signedScope}
+        configOptions={configOptions} members={members} isAdmin={isAdmin} isVisitor={profile?.role === 'visitor'} canEdit={canEdit} currentUserId={currentUserId} />
 
-        {/* Export buttons */}
-        <div className="tracker-account-actions flex items-center flex-wrap gap-2 w-full md:w-auto">
-          <RefreshButton />
-          <FirstLoginGuideButton accountUrl={typedClient.account_url} className="flex-1 md:flex-none" />
-          <Link
-            href={`/clients/${id}/client-update`}
-            className="flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium flex-1 md:flex-none"
-          >
-            <ClientUpdateIcon className="w-4 h-4" />
-            Client update
-          </Link>
-        </div>
-      </div>
-
-      <div className="account-summary">
-        <div><span className="flex items-center gap-1.5"><UserRound className="w-3.5 h-3.5" />Implementation owner</span><strong>{owner?.full_name || owner?.email || 'Unassigned'}</strong></div>
-        <div><span className="flex items-center gap-1.5"><CalendarDays className="w-3.5 h-3.5" />Kickoff</span><strong>{clientScope && !delivery?.fee_received_on ? 'Awaiting fee receipt' : formatDate(typedClient.kickoff_date)}</strong></div>
-        <div><span className="flex items-center gap-1.5"><CompleteIcon className="w-3.5 h-3.5" />Plan completion</span><strong>{typedSteps.filter(s => s.status === 'done').length} / {typedSteps.length} tasks</strong></div>
-      </div>
-      {/* Handover banner */}
-      {typedClient.is_handed_over && (
-        <div className="bg-violet-50 border border-violet-200 rounded-xl px-5 py-4 mb-6 flex items-center gap-3">
-          <HandoverIcon className="w-5 h-5 text-violet-600 flex-shrink-0" />
-          <p className="text-sm text-violet-700">
-            This account was handed over to{' '}
-            <strong>{typedClient.handed_over_to_kam}</strong> on{' '}
-            {formatDate(typedClient.handover_date)}.
-            {goLiveReport && <>{' '}<Link href={`/clients/${id}/go-live-report`} className="underline hover:no-underline">
-              View Go-Live Report
-            </Link></>}
-          </p>
-        </div>
-      )}
-
-      {/* Tab nav */}
-      <div className="account-tabs flex gap-1 mb-6 border-b border-gray-200">
+      <div className="account-tabs flex gap-1 border-b border-gray-200">
         {[
-          { value: 'plan', label: `${signedScope?.scope.implementationDays || Math.ceil(Math.max(30, ...typedSteps.map((step) => parsePlanDayRange(step.ideated_day_range)?.endDay ?? 1)) / 5) * 5}-day plan`, icon: PlanIcon },
+          { value: 'plan', label: 'Onboarding', icon: PlanIcon },
           { value: 'growth', label: 'Growth', icon: GrowthIcon },
           { value: 'stores', label: 'Store count', icon: Store },
         ].map(({ value, label, icon: Icon }) => (
-          <Link
-            key={value}
-            aria-current={activeTab === value ? 'page' : undefined}
-            href={value === 'plan' ? `/clients/${id}` : `/clients/${id}?tab=${value}`}
-            data-tour={`tab-${value}`}
-            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
-              activeTab === value
-                ? 'border-blue-600 text-blue-600'
-                : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
-          >
+          <Link key={value} aria-current={activeTab === value ? 'page' : undefined} href={value === 'plan' ? `/clients/${id}` : `/clients/${id}?tab=${value}`} data-tour={`tab-${value}`}
+            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px ${activeTab === value ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>
             <Icon className="w-4 h-4" />{label}
           </Link>
         ))}
       </div>
 
-      {/* Tab content */}
       {activeTab === 'stores' ? (
         <StoreCountsTab counts={storeCounts} accountUrl={typedClient.account_url} today={todayIso()} />
       ) : activeTab === 'growth' ? (
-        <div data-tour="growth-tab">
-          <GrowthTab
-            clientId={id}
-            industry={typedClient.industry}
-            useCases={useCases}
-            clientUseCases={clientUseCases}
-            canEdit={canEdit}
-          />
-        </div>
+        <div data-tour="growth-tab"><GrowthTab clientId={id} industry={typedClient.industry} useCases={useCases} clientUseCases={clientUseCases} canEdit={canEdit} /></div>
       ) : (
-        <div className="flex flex-col xl:flex-row gap-6 xl:items-start">
-          {/* Left: Plan timeline — fills all remaining space */}
-          <div className="flex-1 min-w-0 space-y-8">
-            <div id="plan" className="scroll-mt-24">
-            <PlanTimeline
-              steps={typedSteps}
-              clientId={id}
-              canEdit={canEdit}
-              kickoffDate={typedClient.kickoff_date}
-              signedDays={signedScope?.scope.implementationDays || undefined}
-              blockedSteps={signedScope ? Object.fromEntries(typedSteps.map(step => [step.id, stepBlockedReason(step, delivery, goLiveReport)])) : undefined}
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
+          <div className="space-y-4 min-w-0">
+            <OnboardingPlan client={typedClient} canEdit={canEdit} />
+            <AccountActivity
+              clientId={id} notes={clientNotes} dateChanges={dateChanges} members={members} currentUserId={currentUserId} canEdit={canEdit} canWrite={canWrite} flagged={!!typedClient.flagged}
+              inputs={workflow(['setup'])} inputsCount={signedScope ? `${dependencies.filter(d => d.received_on).length}/${dependencies.length}` : undefined}
+              deviations={<DeviationLogSection entries={typedLog} clientId={id} canEdit={canEdit} members={members} />} deviationsCount={typedLog.length}
+              activity={<ActivityLog entries={activityLog} />}
             />
-            </div>
-            {signedScope && <DeliveryWorkflow clientId={id} scope={signedScope.scope} delivery={delivery} dependencies={dependencies} report={goLiveReport} share={reportShare} taskDone={scopeTaskDone(typedSteps)} openTasks={typedSteps.filter(step => step.status !== 'done' && !step.scope_item_ids?.some(ref => ref === 'go-live-report' || ref === 'handover')).length} canEdit={canEdit} parts={['setup']} />}
-            <DeviationLogSection
-              entries={typedLog}
-              clientId={id}
-              canEdit={canEdit}
-              members={members}
-            />
-            {/* Reference: the agreed scope and signed file sit below the work. */}
-            {signedScope && <div id="cof-scope" className="scroll-mt-24"><ClientScope record={signedScope} canEdit={canEdit} fileStored={signedCofStored} /></div>}
-            {signedScope && <DeliveryWorkflow clientId={id} scope={signedScope.scope} delivery={delivery} dependencies={dependencies} report={goLiveReport} share={reportShare} taskDone={scopeTaskDone(typedSteps)} openTasks={typedSteps.filter(step => step.status !== 'done' && !step.scope_item_ids?.some(ref => ref === 'go-live-report' || ref === 'handover')).length} canEdit={canEdit} parts={['exclusions']} />}
-            <div id="activity" className="scroll-mt-24"><ActivityLog entries={activityLog} /></div>
+            {signedScope ? (
+              <>
+                <div id="cof-scope" className="scroll-mt-24"><ClientScope record={signedScope} canEdit={canEdit} fileStored={signedCofStored} /></div>
+                {workflow(['exclusions'])}
+              </>
+            ) : (
+              <div id="cof-scope" className="bg-white border border-gray-200 rounded-xl px-4 py-3 scroll-mt-24">
+                <p className="text-sm font-semibold text-gray-900">Agreed scope <span className="ml-1 text-[11px] font-medium px-1.5 py-0.5 rounded bg-red-50 text-red-700">No signed scope uploaded</span></p>
+                <p className="text-xs text-gray-500 mt-1">Add the signed COF and scope document under Signed documents. To prefill the scope rows from a COF with its scope sheet, use Add account &gt; upload the COF.</p>
+              </div>
+            )}
+            {isAdmin && <div className="flex justify-end"><DeleteClientButton clientId={id} clientName={typedClient.name} taskCount={typedSteps.length} hasSignedFile={signedCofStored} /></div>}
           </div>
 
-          {/* Right: actions, contacts and notes. It scrolls with the page, so there is only one scrollbar. */}
-          <div className="w-full xl:w-80 flex-shrink-0 space-y-4">
-            <ActionChecklist actions={actions} progress={progress} />
-            <div id="journey" className="scroll-mt-24">
-            <ClientLifecycle
-              client={typedClient}
-              owner={owner}
-              canEdit={canEdit}
-              configOptions={configOptions}
-              handoverBlocked={clientScope && !goLiveReport ? 'Save the Go-Live Report before handing over this client.' : null}
-            />
-            </div>
-            <HandoverSection
-              client={typedClient}
-              rollout={typedRollout}
-              canEdit={canEdit}
-              goLiveExtra={signedScope ? <DeliveryWorkflow clientId={id} scope={signedScope.scope} delivery={delivery} dependencies={dependencies} report={goLiveReport} share={reportShare} taskDone={scopeTaskDone(typedSteps)} openTasks={typedSteps.filter(step => step.status !== 'done' && !step.scope_item_ids?.some(ref => ref === 'go-live-report' || ref === 'handover')).length} canEdit={canEdit} parts={['report']} compact /> : undefined}
-
-            />
-            <ClientSpocs
-              spocs={clientSpocs}
-              clientId={id}
-              canEdit={canEdit}
-            />
-            <div id="notes" className="scroll-mt-24" data-tour="client-notes">
-              <ClientNotes
-                clientId={id}
-                currentUserId={currentUserId}
-                teamEntries={clientNotes.filter((n) => !n.is_personal)}
-                personalEntries={clientNotes.filter((n) => n.is_personal && n.author_id === currentUserId)}
-                members={members}
-                canEdit={canEdit}
-                canWritePersonal={profile?.role === 'admin' || profile?.role === 'member'}
-              />
-            </div>
+          <div className="space-y-3">
+            <GoLiveCard clientId={id} goLive={goLive} changes={dateChanges} canEdit={canEdit}>
+              {workflow(['report'], true) ?? (goLiveReport ? <Link href={`/clients/${id}/go-live-report`} className="text-xs font-medium text-blue-700 hover:underline">Go-Live Report</Link> : null)}
+            </GoLiveCard>
+            <TodoCard todos={todos} owner={owner?.full_name ?? owner?.email ?? 'Unassigned'} />
+            <JourneyCard client={typedClient} />
+            <ClientSpocs spocs={clientSpocs} clientId={id} canEdit={canEdit} />
+            <AccountStatusCard client={typedClient} canEdit={canEdit} />
+            <DocumentsCard clientId={id} documents={documents} currentUserId={currentUserId} canEdit={canEdit} canAdd={canWrite} />
           </div>
         </div>
       )}

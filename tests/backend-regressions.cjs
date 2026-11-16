@@ -183,6 +183,14 @@ async function main() {
     for(const file of migrations) {
       // Demo logins saved before they moved to trial_credentials must be copied, not lost.
       // Old target end dates of running trials become their trial period; completed ones get the Ended milestone.
+      // Old plans carry over to the nine markers: done tasks keep their dates, handed-over accounts finish every marker.
+      if (file === '20261113180000_implementation_tracker.sql') await db.exec(`
+        INSERT INTO public.clients(id,name,kickoff_date,company_size) VALUES ('20000000-0000-4000-8000-000000000001','Old running','2026-10-01','12 locations');
+        INSERT INTO public.plan_steps(client_id,step_name,ideated_day_range,step_order,status,real_date_completed) VALUES
+          ('20000000-0000-4000-8000-000000000001','Client data collection','D2–D5',2,'done','2026-10-04'),
+          ('20000000-0000-4000-8000-000000000001','Platform configuration','D6–D10',3,'done','2026-10-09'),
+          ('20000000-0000-4000-8000-000000000001','Configuration sign-off','D11',4,'in_progress',NULL);
+        INSERT INTO public.clients(id,name,kickoff_date,is_handed_over,handover_date,handed_over_to_kam) VALUES ('20000000-0000-4000-8000-000000000002','Old handed over','2026-09-01',true,'2026-10-15','Priya');`)
       if (file === '20261113120000_trial_tracker.sql') await db.exec(`INSERT INTO public.trial_accounts(name,status,trial_start_date,trial_end_date) VALUES ('Old running','Active','2026-11-01','2026-11-11'),('Old completed','Completed','2026-10-01','2026-10-08'),('Old unscheduled','Active',NULL,NULL)`)
       if (file === '20261016220000_security_hardening.sql') await db.exec(`INSERT INTO public.trial_accounts(name,demo_credentials) VALUES ('Legacy logins','[{"id":"legacy@client.example","password":"Old-1"}]'),('Malformed logins','"not a list"')`)
       try { await db.exec(fs.readFileSync(path.join(root,'supabase/migrations',file),'utf8')) }
@@ -263,7 +271,7 @@ async function main() {
       assert.equal(await scalar('SELECT role FROM public.profiles WHERE id=$1',[ids.visitor]),'visitor')
     })
     await test('visitor cannot directly insert a client or alter the shared library',async()=>{
-      await assert.rejects(db.query('INSERT INTO public.clients(name,owner_id,created_by) VALUES ($1,$2,$2)',['unauthorized',ids.visitor]), /signed COF in the app/)
+      await assert.rejects(db.query('INSERT INTO public.clients(name,owner_id,created_by) VALUES ($1,$2,$2)',['unauthorized',ids.visitor]), /row-level security/)
       // Even inside the creation path, RLS still refuses a visitor.
       await assert.rejects(created('INSERT INTO public.clients(name,owner_id,created_by) VALUES ($1,$2,$2) RETURNING id',['unauthorized',ids.visitor]), /row-level security/)
       const res=await db.query("UPDATE public.use_cases SET title='unauthorized' RETURNING id"); assert.equal(res.rows.length,0)
@@ -329,6 +337,50 @@ async function main() {
       await as('admin'); await db.query('UPDATE public.trial_accounts SET owner_id=$1 WHERE id=$2',[ids.member,shared])
       assert.equal(await scalar('SELECT owner_id FROM public.trial_accounts WHERE id=$1',[shared]),ids.member)
       assert.equal(await scalar('SELECT sales_spoc FROM public.trial_accounts WHERE id=$1',[shared]),'Shared edit')
+      await as('member')
+    })
+    await test('implementation tracker: carried-over markers, ticking, documents by link and dated changes with a reason',async()=>{
+      await db.exec('RESET ROLE'); await db.query("SELECT set_config('request.jwt.claim.sub','',false)")
+      const markers=async id=>Object.fromEntries((await db.query("SELECT marker,done_on::text AS d FROM public.client_markers WHERE client_id=$1",[id])).rows.map(r=>[r.marker,r.d]))
+      assert.deepEqual(await markers('20000000-0000-4000-8000-000000000001'),{paid:'2026-10-01',requested:'2026-10-04',received:'2026-10-04',configured:'2026-10-09'})
+      const handed=await markers('20000000-0000-4000-8000-000000000002')
+      assert.equal(Object.keys(handed).length,9); assert.equal(handed.handed_over,'2026-10-15'); assert.equal(handed.paid,'2026-09-01')
+      assert.deepEqual((await db.query("SELECT marker FROM public.client_markers WHERE client_id='20000000-0000-4000-8000-000000000002' AND done_by_name='Dated on the handover (carried over)' ORDER BY marker")).rows.map(r=>r.marker),['adopted','approved','configured','onboarded','received','requested','trained'],'filled dates are labelled; Paid and the handover itself are real')
+      assert.equal(await scalar("SELECT stores_subscribed FROM public.clients WHERE id='20000000-0000-4000-8000-000000000001'"),12)
+      assert.equal(await scalar("SELECT csm_name FROM public.clients WHERE id='20000000-0000-4000-8000-000000000002'"),'Priya')
+      await db.query("DELETE FROM public.clients WHERE id IN ('20000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002')")
+      // A member creates an account with no COF and ticks its markers in any order.
+      await as('member')
+      const acct=await scalar("INSERT INTO public.clients(name,owner_id,created_by,stores_subscribed,mrr_usd,onboarding_period_days,tentative_start) VALUES ('Saffron Grill',$1,$1,12,280,15,'2026-10-03') RETURNING id",[ids.member])
+      await db.query("INSERT INTO public.client_markers(client_id,marker,done_on,done_by) VALUES ($1,'trained','2026-10-13',$2)",[acct,ids.admin])
+      const tick=(await db.query('SELECT done_by,done_by_name FROM public.client_markers WHERE client_id=$1',[acct])).rows[0]
+      assert.equal(tick.done_by,ids.member); assert.equal(tick.done_by_name,'member@taqtics.co')
+      await assert.rejects(db.query("INSERT INTO public.client_markers(client_id,marker) VALUES ($1,'launched')",[acct]), e => e.code === '23514')
+      await db.query("UPDATE public.client_markers SET done_on='2026-10-14' WHERE client_id=$1",[acct])
+      await db.query("UPDATE public.clients SET hold_status='on_hold', rollout='phased', cof_number='TQ-COF-1' WHERE id=$1",[acct])
+      await assert.rejects(db.query("UPDATE public.clients SET hold_status='paused' WHERE id=$1",[acct]), e => e.code === '23514')
+      // Documents are links; any member can add one, only the account's SPOC, an admin or the adder removes it.
+      const doc=await scalar("INSERT INTO public.client_documents(client_id,doc_type,reference,signed_on,url,created_by) VALUES ($1,'cof','TQ-COF-1','2026-09-28','https://drive.example.com/cof',$2) RETURNING id",[acct,ids.admin])
+      assert.equal(await scalar('SELECT created_by FROM public.client_documents WHERE id=$1',[doc]),ids.member)
+      await assert.rejects(db.query("INSERT INTO public.client_documents(client_id,doc_type,reference,signed_on,url) VALUES ($1,'cof','X','2026-09-28','javascript:alert(1)')",[acct]), e => e.code === '23514')
+      await assert.rejects(db.query("INSERT INTO public.client_documents(client_id,doc_type,reference,signed_on,url) VALUES ($1,'invoice','X','2026-09-28','https://x.example')",[acct]), e => e.code === '23514')
+      // Date changes keep a reason and who made them.
+      await db.query("INSERT INTO public.client_date_changes(client_id,field,old_value,new_value,reason) VALUES ($1,'go_live','2026-10-14','2026-10-21','Client asked for a week to retrain staff')",[acct])
+      await assert.rejects(db.query("INSERT INTO public.client_date_changes(client_id,field,new_value,reason) VALUES ($1,'go_live','2026-10-22','  ')",[acct]), e => e.code === '23514')
+      assert.equal(await scalar('SELECT changed_by_name FROM public.client_date_changes WHERE client_id=$1',[acct]),'member@taqtics.co')
+      await assert.rejects(db.query('UPDATE public.client_date_changes SET reason=$1 WHERE client_id=$2',['edited',acct]),/permission denied/)
+      // Another member reads everything but cannot tick markers or log changes on an account they do not own.
+      await as('other')
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.client_markers WHERE client_id=$1',[acct])),1)
+      await assert.rejects(db.query("INSERT INTO public.client_markers(client_id,marker) VALUES ($1,'paid')",[acct]),/row-level security/)
+      await assert.rejects(db.query("INSERT INTO public.client_date_changes(client_id,field,new_value,reason) VALUES ($1,'start','2026-10-05','x')",[acct]),/row-level security/)
+      await db.query("INSERT INTO public.client_documents(client_id,doc_type,reference,signed_on,url) VALUES ($1,'payment_receipt','PTPL-1','2026-10-01','https://x.example/r')",[acct])
+      assert.equal((await db.query('DELETE FROM public.client_documents WHERE id=$1 RETURNING id',[doc])).rows.length,0,'another member cannot remove the document')
+      await db.query("INSERT INTO public.client_notes(client_id,author_id,content,note_team,note_kind) VALUES ($1,$2,'Emailed their GM','sales','email')",[acct,ids.other])
+      await as('visitor')
+      await assert.rejects(db.query("INSERT INTO public.client_documents(client_id,doc_type,reference,signed_on,url) VALUES ($1,'nda','N','2026-10-01','https://x.example/n')",[acct]),/row-level security/)
+      await as('admin'); await db.query('DELETE FROM public.clients WHERE id=$1',[acct])
+      assert.equal(Number(await scalar('SELECT count(*) FROM public.client_markers WHERE client_id=$1',[acct])),0)
       await as('member')
     })
     await test('trial tracker: period from old end dates, milestones, use cases, store counts and blocker notes',async()=>{
@@ -413,10 +465,14 @@ async function main() {
       assert.deepEqual(rows,[{actor_name:'member@taqtics.co',client_name:createFields.name},{actor_name:'member@taqtics.co',client_name:'Convert me'}])
       await as('member')
     })
-    await test('clients and converted trials cannot be created directly through the Data API',async()=>{
+    await test('members and admins create accounts without a COF; the SPOC must be a member; converted trials stay RPC-only',async()=>{
       for (const who of ['member','admin']) {
         await as(who)
-        await assert.rejects(db.query('INSERT INTO public.clients(name,owner_id,created_by) VALUES ($1,$2,$2)',['Direct client',ids[who]]),/signed COF in the app/)
+        const id=await scalar('INSERT INTO public.clients(name,owner_id,created_by) VALUES ($1,$2,$3) RETURNING id',[`Direct client ${who}`,ids.other,ids[who]])
+        assert.equal(await scalar('SELECT onboarding_period_days FROM public.clients WHERE id=$1',[id]),30)
+        await assert.rejects(db.query('INSERT INTO public.clients(name,owner_id,created_by) VALUES ($1,$2,$3)',['Visitor SPOC',ids.visitor,ids[who]]),/row-level security/)
+        await assert.rejects(db.query('INSERT INTO public.clients(name,owner_id,created_by) VALUES ($1,$2,$3)',['Forged creator',ids[who],ids.other]),/row-level security/)
+        await as('admin'); await db.query('DELETE FROM public.clients WHERE id=$1',[id])
       }
       await as('member')
       const linked=await scalar('SELECT converted_client_id FROM public.trial_accounts WHERE id=$1',[trialId])
@@ -604,7 +660,7 @@ async function main() {
         f=>{f.cof_scope.source.agreement.signerName='x'.repeat(201)}, f=>{f.cof_scope.source.agreement.documentUrl='http://example.com/signed.pdf'},
         f=>{f.cof_scope.source.agreement.documentUrl='https://user:pass@example.com/signed.pdf'}, f=>{f.cof_scope.source.agreement.documentUrl='https://example.com/a b'},
         f=>{f.cof_scope.scope.reference=''}, f=>{f.cof_scope.scope.implementationDays=null},
-        f=>{f.scoped_steps[0].scope_item_ids=['item:operational-audit']}, f=>{f.scoped_steps[0].scope_item_ids=['module:tasks']},
+        // The old task plan is no longer checked against the scope: accounts follow the nine markers.
       ]) {
         const input=structuredClone(scopedFields); input.cof_scope.source.sha256='9'.repeat(64); corrupt(input)
         await assert.rejects(scopedCreate(input))
