@@ -103,7 +103,7 @@ export default async function AuditLogPage({ searchParams }: { searchParams: Pro
         <span aria-current="page" className={`${tab} border-blue-600 text-blue-600`}><History className="w-4 h-4" aria-hidden="true" />Audit log</span>
       </nav>
 
-      <p className="mb-5 text-sm text-gray-500">Changes and sign-ins. Entries can't be edited. Times in IST.</p>
+      <p className="mb-5 text-sm text-gray-500">Times in IST.</p>
       <AuditFilters counts={counts} people={people} />
       <div className="mt-4 overflow-x-auto rounded-xl border border-gray-200 bg-white">
         <table className="w-full min-w-[760px] text-left text-sm">

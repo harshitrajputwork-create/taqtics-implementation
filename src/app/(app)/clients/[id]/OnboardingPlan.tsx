@@ -34,7 +34,6 @@ export default function OnboardingPlan({ target, canEdit, heading, extra, bare }
       <div className="flex items-center gap-2 px-4 py-2.5 border-b border-gray-100">
         <p className="text-sm font-semibold text-gray-900">{heading ?? `${period}-day onboarding plan`}</p>
         <span className="text-xs text-gray-500">{doneCount}/9 done{extra ? ` · ${extra}` : ''}</span>
-        <span className="ml-auto text-[11px] text-gray-500">Click a box to tick it · change the date to backdate</span>
       </div>
       {error && <p role="alert" className="text-xs text-red-600 px-4 pt-2">{error}</p>}
       {!base && <p className="px-4 py-2 text-xs text-amber-700 bg-amber-50">Set a tentative or actual start date in Edit details to plan the markers.</p>}

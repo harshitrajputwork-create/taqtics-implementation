@@ -111,7 +111,6 @@ export default async function PlannerPage() {
         </div>
         <div>
           <h1 className="text-2xl font-semibold text-gray-900">Planner</h1>
-          <p className="text-gray-500 text-sm">Private tasks for your teams and accounts.</p>
         </div>
       </div>
 

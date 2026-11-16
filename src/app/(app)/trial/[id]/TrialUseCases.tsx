@@ -123,7 +123,7 @@ export default function TrialUseCases({ trialId, requirement, useCases: initial,
         {canEdit && <button type="button" onClick={add} disabled={adding} className="ml-auto inline-flex items-center gap-1 px-3 py-1.5 bg-purple-600 text-white text-xs font-semibold rounded-lg hover:bg-purple-700 disabled:opacity-50"><Plus className="w-3.5 h-3.5" aria-hidden="true" />{adding ? 'Adding…' : 'Add use case'}</button>}
       </div>
       <div className="px-4 py-3">
-        <label htmlFor={`requirement-${trialId}`} className="text-xs font-medium text-gray-600 block mb-1">Client requirement (what the prospect asked for)</label>
+        <label htmlFor={`requirement-${trialId}`} className="text-xs font-medium text-gray-600 block mb-1">Client requirement</label>
         <textarea
           id={`requirement-${trialId}`}
           value={text}

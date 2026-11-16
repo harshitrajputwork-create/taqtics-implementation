@@ -109,7 +109,7 @@ export function GoLiveCard({ clientId, goLive, changes, canEdit, children, phase
           <div className="mt-2 space-y-2 rounded-lg border border-amber-200 bg-white p-3">
             <label className="block text-xs text-gray-600">New date<DateInput value={date} onChange={e => setDate(e.target.value)} className={`${inputCls} mt-1`} /></label>
             <label className="block text-xs text-gray-600">Reason{goLive ? ' *' : ' (optional)'}<textarea value={reason} onChange={e => setReason(e.target.value)} rows={2} maxLength={1000} placeholder="Why is the date changing? Who asked for it?" className={`${inputCls} mt-1 resize-y`} /></label>
-            <p className="text-[11px] text-gray-500">Every change is logged with who made it and when, and finance is emailed.</p>
+            <p className="text-[11px] text-gray-500">Changing it emails finance.</p>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setEditing(false)} className="px-2.5 py-1 text-xs border border-gray-200 rounded-md">Cancel</button>
               <button type="button" onClick={save} disabled={pending || !date || (!!goLive && !reason.trim() && date !== goLive)} className="px-3 py-1 text-xs font-semibold text-white bg-blue-600 rounded-md disabled:opacity-40">{pending ? 'Saving…' : 'Save'}</button>
@@ -240,7 +240,7 @@ export function DocumentsCard({ clientId, documents, currentUserId, canEdit, can
   return (
     <div id="documents" className={`${card} scroll-mt-24`}>
       <div className={head}><p className="text-sm font-semibold text-gray-900">Signed documents</p><span className="text-xs text-gray-500">{documents.length}</span></div>
-      {documents.length === 0 && !children && <p className="px-4 py-3 text-xs text-gray-500">No signed documents yet. Add the signed COF and scope document first: they decide what this onboarding covers.</p>}
+      {documents.length === 0 && !children && <p className="px-4 py-3 text-xs text-gray-500">No signed documents yet.</p>}
       {children}
       {phases.length > 0 && documents.length > 0 && (
         <div className="flex flex-wrap gap-1 px-4 pt-2">

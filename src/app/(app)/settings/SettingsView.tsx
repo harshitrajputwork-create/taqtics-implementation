@@ -65,7 +65,6 @@ export default function SettingsView({
           <div className="mb-10">
             <div className="mb-5">
               <h2 className="text-base font-semibold text-gray-900 flex items-center gap-2"><ListChecks className="w-4 h-4 text-gray-500" aria-hidden="true" />Dropdown options</h2>
-              <p className="text-sm text-gray-500 mt-1">Options for Sales SPOC, account manager and Modules.</p>
             </div>
             {optionsMigrationMissing && (
               <div className="mb-4 px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-800">

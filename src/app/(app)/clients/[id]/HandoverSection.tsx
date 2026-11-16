@@ -70,7 +70,6 @@ export default function HandoverSection({
       {/* Status */}
       <div className="bg-white rounded-xl border border-gray-200 p-5">
         <h3 className="font-semibold text-gray-900 mb-3 text-sm flex items-center gap-2"><Gauge className="w-4 h-4 text-gray-500" />Account status</h3>
-        <p className="text-xs text-gray-500 mb-3">Automatic status follows the plan. Select a status to override it.</p>
         {canEdit ? (
           <div className="relative">
             <Select

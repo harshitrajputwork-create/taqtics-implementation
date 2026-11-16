@@ -186,7 +186,6 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
           <div className="w-10 h-10 bg-purple-50 rounded-xl flex items-center justify-center"><TrialIcon aria-hidden="true" className="w-5 h-5 text-purple-500" /></div>
           <div>
             <h1 className="text-2xl font-semibold text-gray-900">Free trials</h1>
-            <p className="text-gray-500 text-sm">Shared with the team · {format(new Date(), 'EEE, d MMM yyyy')}</p>
           </div>
         </div>
         <label className="relative">
@@ -226,7 +225,6 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
         <span className="ml-auto flex items-center gap-3 text-[11px] text-gray-500">
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-green-700" aria-hidden="true" />Done</span>
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded border border-gray-300 bg-white" aria-hidden="true" />Pending</span>
-          <span>Click a box to tick it off · hover a name for notes</span>
         </span>
       </div>
 

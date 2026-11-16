@@ -80,7 +80,6 @@ export default function TrialDetailsForm({ trial, configOptions, members, isAdmi
     <fieldset disabled={pending} className="border-t border-gray-100 bg-gray-50/60 px-5 py-4 min-w-0">
       <div className="flex items-center gap-2 mb-3">
         <p className="text-sm font-semibold text-gray-900">Trial details</p>
-        <p className="text-xs text-gray-500">Every field here feeds the list row</p>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         <label className="tracker-field sm:col-span-2"><span>Account name</span><input value={f.name} onChange={e => set('name')(e.target.value)} className={inputCls} /></label>

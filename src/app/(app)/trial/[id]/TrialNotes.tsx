@@ -163,7 +163,7 @@ export default function TrialNotes({ trialId, trialName, showHubspot, hubspotLin
       {canEdit && tab !== 'hubspot' && (
         <fieldset disabled={pending} className="px-4 py-3 border-b border-gray-100 space-y-2 min-w-0">
           <MentionTextarea value={content} onChange={setContent} members={members} mentionedIds={mentionedIds} onMentionedIdsChange={setMentionedIds}
-            placeholder="Log an update: what happened, what the client said, what's next… type @ to tag someone" rows={3}
+            placeholder="Log a note, call, meeting or email… type @ to tag someone" rows={3}
             className={`w-full text-sm border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 resize-y placeholder-gray-400 bg-white ${blocker ? 'border-red-300 focus:ring-red-400' : 'border-gray-200 focus:ring-purple-500'}`} />
           <div className="flex flex-wrap items-center gap-2">
             <Select aria-label="Whose note" value={team} onChange={e => setTeam(e.target.value as Team)} className={field}>{NOTE_TEAMS.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}</Select>

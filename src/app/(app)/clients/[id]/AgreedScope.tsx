@@ -107,7 +107,7 @@ export default function AgreedScope({ clientId, rows: initial, modules, phases, 
                 <tbody>{rows.map(r => <Row key={r.id} row={r} clientId={clientId} phases={phases} canEdit={canEdit} onRemoved={() => setRows(prev => prev.filter(x => x.id !== r.id))} />)}</tbody>
               </table>
             </div>
-          ) : <p className="text-xs text-gray-500">No in-scope rows yet. Add one row per module, location batch, user batch, checklist, audit or form from the signed scope.</p>}
+          ) : <p className="text-xs text-gray-500">No in-scope rows yet.</p>}
           {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
           {canEdit && (
             <div className="flex gap-4 text-xs">

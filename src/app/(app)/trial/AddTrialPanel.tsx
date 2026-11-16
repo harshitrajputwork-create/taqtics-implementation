@@ -61,7 +61,6 @@ const AddTrialPanel = forwardRef<HTMLDivElement, {
       <button type="button" onClick={() => onOpenChange(!open)} aria-expanded={open} className="w-full flex items-center gap-2 px-4 py-3 text-left">
         <Plus className="w-4 h-4 text-purple-600" aria-hidden="true" />
         <span className="text-sm font-semibold text-gray-900">Add a trial</span>
-        <span className="text-xs text-gray-500">Requested by sales; the implementation team fills in the rest</span>
         <ChevronDown className={`ml-auto w-4 h-4 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
       </button>
       {open && (
@@ -87,7 +86,6 @@ const AddTrialPanel = forwardRef<HTMLDivElement, {
             <label className="tracker-field sm:col-span-2 lg:col-span-4 xl:col-span-3"><span>First note (optional)</span><input value={f.firstNote} onChange={e => set('firstNote')(e.target.value)} placeholder="Scope agreed with sales, modules, who on their side is driving it…" className={inputCls} /></label>
           </div>
           <div className="flex flex-wrap items-center gap-3 mt-4">
-            <p className="text-[11px] text-gray-500">Status is worked out from the start date, trial period and milestones. You set Completed, Stalled and Lost on the trial page.</p>
             {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
             <div className="ml-auto flex gap-2">
               <button type="button" onClick={() => onOpenChange(false)} className="px-3 py-1.5 text-sm text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50">Cancel</button>

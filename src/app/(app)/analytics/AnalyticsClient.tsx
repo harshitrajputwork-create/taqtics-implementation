@@ -82,7 +82,6 @@ export default function AnalyticsClient({ trials: allTrials, clients: allClients
     <div className="space-y-3">
       <div>
         <h1 className="text-xl font-semibold text-gray-900">Analytics</h1>
-        <p className="text-xs text-gray-500">Conversion, products, delays and blockers across trials and onboardings · internal only</p>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -358,7 +357,7 @@ function Delays({ trials, clients, blockers }: { trials: AnalyticsTrial[]; clien
                 <p className="text-xs text-red-800 mt-0.5">{b.content}</p>
               </li>
             ))}
-            {!blockers.length && <li className="text-xs text-gray-400 py-3">No blockers yet. Use Post as blocker on a note to raise one.</li>}
+            {!blockers.length && <li className="text-xs text-gray-400 py-3">No blockers yet.</li>}
           </ul>
         </div>
         <div className={card}>

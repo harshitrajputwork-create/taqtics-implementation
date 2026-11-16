@@ -317,7 +317,6 @@ export default function TrialDetailClient({
       <div className="bg-white border border-gray-200 rounded-xl p-5">
         <div className="flex items-center justify-between gap-2 mb-3">
           <p className="text-sm font-semibold text-gray-900 flex items-center gap-1.5"><CircleDot aria-hidden="true" className="w-4 h-4 text-gray-400" />Outcome</p>
-          <p className="text-[11px] text-gray-500">Auto = worked out from dates and milestones</p>
         </div>
         {saveError && errorSection === 'status' && <p role="alert" className="text-sm text-red-600 mb-3">{saveError}</p>}
         <div className="flex items-center gap-2 flex-wrap mb-4">

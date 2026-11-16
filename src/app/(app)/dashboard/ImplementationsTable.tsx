@@ -164,7 +164,6 @@ export default function ImplementationsTable({ clients, latestNotes, configOptio
       <div className="flex flex-wrap items-end gap-3 mb-4">
         <div className="mr-auto">
           <h1 className="text-2xl font-semibold text-gray-900">Implementations</h1>
-          <p className="text-gray-500 text-sm">Signed and paid accounts in onboarding, from payment to CSM handover</p>
         </div>
         <label className="relative">
           <span className="sr-only">Search accounts</span>
@@ -200,7 +199,6 @@ export default function ImplementationsTable({ clients, latestNotes, configOptio
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-green-700" aria-hidden="true" />Done</span>
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded border border-gray-300 bg-white" aria-hidden="true" />Pending</span>
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded border border-red-300 bg-red-50" aria-hidden="true" />Late</span>
-          <span>Hover a box for its date · click to tick · hover a name for notes</span>
         </span>
       </div>
 

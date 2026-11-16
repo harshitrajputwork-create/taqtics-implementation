@@ -195,7 +195,7 @@ export default function AccountActivity({ clientId, clientName, showHubspot, hub
           </>
         )}
         {tab === 'hubspot' && showHubspot && <HubspotLogs kind="client" accountId={clientId} accountName={clientName} accent="blue" hubspotLinked={hubspotLinked} onCount={setHubspotCount} />}
-        {tab === 'inputs' && (inputs ?? <p className="text-xs text-gray-400 text-center py-5">Client inputs come from a signed COF scope sheet. This account has none yet.</p>)}
+        {tab === 'inputs' && (inputs ?? <p className="text-xs text-gray-400 text-center py-5">No client inputs yet.</p>)}
         {tab === 'deviations' && deviations}
         {tab === 'changes' && (
           <div className="space-y-3">
