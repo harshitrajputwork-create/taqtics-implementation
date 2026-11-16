@@ -41,7 +41,7 @@ export default async function TrialDetailPage({ params }: { params: Promise<{ id
   const configOptions = (opts ?? []) as ConfigOption[]
 
   return (
-    <div className="tracker-page tracker-page--7xl p-4 sm:p-6 lg:p-8 w-full">
+    <div className="tracker-page p-4 sm:p-6 lg:p-8 w-full">
       <ScrollToHashHighlight />
       <Link href="/trial" className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 mb-5 w-fit">
         <ArrowLeft aria-hidden="true" className="w-4 h-4" />
