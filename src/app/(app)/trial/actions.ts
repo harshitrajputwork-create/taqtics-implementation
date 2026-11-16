@@ -4,6 +4,8 @@ import { requireMutation, requireEligibleOwner, requireSaved, actionError } from
 import { requiredText, dateOnly, httpUrl, demoCredentials } from '@/lib/validation'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
+import { after } from 'next/server'
+import { pushPendingNotes, deleteHubspotNoteCopy } from '@/lib/hubspot-sync'
 import { notifyMentions } from '@/lib/notify'
 import type { TrialStatus, TrialSentiment, DemoCredential, TrialMilestoneKey, UseCaseStatus } from '@/lib/types'
 import { DEFAULT_TRIAL_DAYS, TRIAL_MILESTONES, TRIAL_SENTIMENTS, TRIAL_STATUSES, USE_CASE_STATUSES, ticketForMrr } from '@/lib/trials'
@@ -244,6 +246,7 @@ export async function addTrialNoteAction(
     })
     .select('id')
     .single(), 'add the trial note')
+  after(() => pushPendingNotes({ kind: 'trial', id: trialAccountId }))
 
   // A blocker note raises the trial's red flag with the same text.
   if (options.blocker) {
@@ -266,11 +269,14 @@ export async function addTrialNoteAction(
   revalidatePath('/planner')
 }
 
-export async function deleteTrialNoteAction(noteId: string, trialAccountId: string) {
+export async function deleteTrialNoteAction(noteId: string, trialAccountId: string): Promise<{ hubspotWarning?: string }> {
   const { supabase, user } = await requireMutation()
+  const { data: copy } = await supabase.from('client_notes').select('hubspot_note_id').eq('id', noteId).eq('trial_account_id', trialAccountId).eq('author_id', user.id).maybeSingle()
   requireSaved(await supabase.from('client_notes').delete().eq('id', noteId).eq('trial_account_id', trialAccountId).eq('author_id', user.id).select('id').single(), 'delete the trial note')
   revalidatePath(`/trial/${trialAccountId}`)
   revalidatePath('/planner')
+  const removed = await deleteHubspotNoteCopy(copy?.hubspot_note_id ?? null).catch(() => false)
+  return removed ? {} : { hubspotWarning: 'Deleted here. The copy in HubSpot could not be removed; delete it there.' }
 }
 
 export async function toggleTrialNoteDeadlineDoneAction(noteId: string, trialAccountId: string, done: boolean) {

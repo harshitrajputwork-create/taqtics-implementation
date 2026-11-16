@@ -34,4 +34,18 @@ END $$;
 REVOKE ALL ON FUNCTION public.set_hubspot_deal(text, uuid, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.set_hubspot_deal(text, uuid, text) TO authenticated;
 
+-- Only the service role may set the HubSpot sync markers; anything a user inserts is cleared.
+CREATE OR REPLACE FUNCTION private.clear_hubspot_markers()
+RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
+BEGIN
+  IF current_user IS DISTINCT FROM 'service_role' THEN
+    NEW.hubspot_note_id := NULL;
+    NEW.hubspot_sending_at := NULL;
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION private.clear_hubspot_markers() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS clear_hubspot_markers ON public.client_notes;
+CREATE TRIGGER clear_hubspot_markers BEFORE INSERT ON public.client_notes FOR EACH ROW EXECUTE FUNCTION private.clear_hubspot_markers();
+
 COMMIT;

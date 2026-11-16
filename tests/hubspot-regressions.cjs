@@ -141,6 +141,78 @@ test('deal searches fetch the pipelines once for all results', async () => {
   assert.equal(calls, 2); assert.deepEqual(r.map(d => d.stageLabel), ['Won', 'Won', 'Won'])
 })
 
+// ── Note sync ──
+let rows, created, hubspotFails, configured, dealId
+const ago = ms => new Date(Date.now() - ms).toISOString()
+function fakeAdmin() {
+  const builder = (table) => {
+    const f = []; let patch = null
+    const b = {
+      select() { return b }, update(p) { patch = p; return b },
+      eq(k, v) { f.push(r => r[k] === v); return b }, is(k, v) { f.push(r => r[k] === v); return b },
+      or(expr) { const ts = expr.split('.lt.')[1]; f.push(r => r.hubspot_sending_at == null || r.hubspot_sending_at < ts); return b },
+      order() { return b }, maybeSingle() { return b },
+      then(res, rej) {
+        let out
+        if (table !== 'client_notes') out = { data: { hubspot_deal_id: dealId }, error: null }
+        else {
+          const hit = Object.values(rows).filter(r => f.every(fn => fn(r)))
+          if (patch) { hit.forEach(r => Object.assign(r, patch)); out = { data: hit.map(r => ({ id: r.id })), error: null } }
+          else out = { data: hit.map(r => ({ ...r })), error: null }
+        }
+        return Promise.resolve(out).then(res, rej)
+      },
+    }
+    return b
+  }
+  return { from: builder }
+}
+const syncMod = () => loadTs('src/lib/hubspot-sync.ts', {
+  '@/lib/supabase/admin': { createAdminClient: fakeAdmin },
+  '@/lib/hubspot': {
+    hubspotConfigured: () => configured,
+    getDeal: async () => ({ companyIds: ['c1'], contactIds: [] }),
+    createNote: async ({ body }) => { created.push(body); if (hubspotFails && body.includes('n4')) throw new Error('boom'); return 'hs-' + body.match(/n\d/)[0] },
+    deleteNote: async id => { if (id === 'bad') throw new Error('x') },
+  },
+})
+const mkNote = (id, over = {}) => ({ id, content: id, note_team: 'sales', note_kind: 'note', is_blocker: false, spoke_with: null, deadline: null, author_name: 'A', created_at: '2026-11-01T00:00:00Z', is_personal: false, trial_account_id: 't1', hubspot_note_id: null, hubspot_sending_at: null, ...over })
+const resetSync = () => {
+  rows = { n1: mkNote('n1'), n2: mkNote('n2', { is_personal: true }), n3: mkNote('n3', { hubspot_sending_at: ago(30_000) }), n4: mkNote('n4') }
+  created = []; hubspotFails = true; configured = true; dealId = '555'
+}
+test('push sends unsent team notes once, skips private and claimed ones, and survives failures', async () => {
+  resetSync()
+  const r = await syncMod().pushPendingNotes({ kind: 'trial', id: 't1' })
+  assert.deepEqual(r, { sent: 1, failed: 1 })
+  assert.equal(rows.n1.hubspot_note_id, 'hs-n1'); assert.equal(rows.n2.hubspot_note_id, null); assert.equal(rows.n3.hubspot_note_id, null)
+  assert.equal(rows.n4.hubspot_note_id, null); assert.ok(rows.n4.hubspot_sending_at)
+  assert.equal(created.length, 2)
+})
+test('a failed note is retried once its claim is two minutes old', async () => {
+  rows.n4.hubspot_sending_at = ago(3 * 60_000); hubspotFails = false
+  assert.deepEqual(await syncMod().pushPendingNotes({ kind: 'trial', id: 't1' }), { sent: 1, failed: 0 })
+  assert.equal(rows.n4.hubspot_note_id, 'hs-n4'); assert.equal(rows.n4.hubspot_sending_at, null)
+})
+test('nothing is pushed while HubSpot is not connected or the account has no deal', async () => {
+  resetSync(); configured = false
+  assert.deepEqual(await syncMod().pushPendingNotes({ kind: 'trial', id: 't1' }), { sent: 0, failed: 0 })
+  configured = true; dealId = null
+  assert.deepEqual(await syncMod().pushPendingNotes({ kind: 'trial', id: 't1' }), { sent: 0, failed: 0 })
+  assert.equal(created.length, 0)
+})
+test('a note with an unusable deadline fails alone and the rest still go', async () => {
+  resetSync(); hubspotFails = false; rows.n1.deadline = 'not-a-date'
+  assert.deepEqual(await syncMod().pushPendingNotes({ kind: 'trial', id: 't1' }), { sent: 1, failed: 1 })
+})
+test('deleting a copy: no id is fine, a failure or missing token reports false', async () => {
+  resetSync(); const s = syncMod()
+  assert.equal(await s.deleteHubspotNoteCopy(null), true)
+  assert.equal(await s.deleteHubspotNoteCopy('ok'), true)
+  assert.equal(await s.deleteHubspotNoteCopy('bad'), false)
+  configured = false; assert.equal(await s.deleteHubspotNoteCopy('ok'), false)
+})
+
 ;(async () => {
   for (const [name, fn] of queue) {
     try { await fn(); passed++; console.log(`PASS ${name}`) } catch (e) { failed++; console.error(`FAIL ${name}\n${e && e.stack || e}`) }

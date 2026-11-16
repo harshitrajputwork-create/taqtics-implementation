@@ -1,6 +1,8 @@
 import { getSessionUser } from '@/lib/supabase/server'
 import { redirect, notFound } from 'next/navigation'
 import Link from 'next/link'
+import { after } from 'next/server'
+import { pushPendingNotes } from '@/lib/hubspot-sync'
 import DeviationLogSection from './DeviationLogSection'
 import GrowthTab from './GrowthTab'
 import StoreCountsTab from './StoreCountsTab'
@@ -79,6 +81,8 @@ export default async function ClientDetailPage({
   if (profileError || clientError) throw new Error('Could not load the client. Try again.')
   profile = p
   if (!client) notFound()
+  // Retries any note HubSpot missed; visitors only read, so their views don't trigger sends.
+  if (p?.role !== 'visitor' && client.hubspot_deal_id) after(() => pushPendingNotes({ kind: 'client', id }))
 
   // Fetch all secondary data in parallel
   const [

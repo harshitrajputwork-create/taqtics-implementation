@@ -158,7 +158,7 @@ async function main() {
     }}
     const action=loadTs('src/app/(app)/clients/[id]/actions.ts', {
       '@/lib/supabase/server':{getSessionUser:async()=>({supabase:sb,user:{id:'admin'}})},
-      'next/cache':{revalidatePath:()=>{}}, 'next/navigation':{redirect:()=>{}}, '@/lib/notify':{notifyMentions:()=>{}},
+      'next/cache':{revalidatePath:()=>{}}, 'next/navigation':{redirect:()=>{}}, 'next/server':{after:()=>{}}, '@/lib/hubspot-sync':{pushPendingNotes:async()=>({sent:0,failed:0}),deleteHubspotNoteCopy:async()=>true}, '@/lib/notify':{notifyMentions:()=>{}},
       '@/lib/email':{sendEmail:async()=>true,esc:String,FINANCE_EMAIL:'finance@example.test',APP_URL:'https://app.example.test'},
     })
     await assert.rejects(action.updateStepAction('step-a','client-b','done','2026-10-10'), /unavailable/)
@@ -449,6 +449,8 @@ async function main() {
       await assert.rejects(db.query("SELECT public.set_hubspot_deal('lead',$1,'1')",[trial]),/Unknown account type/)
       await as('visitor'); await assert.rejects(db.query("SELECT public.set_hubspot_deal('trial',$1,'1')",[trial]),/Only workspace members/)
       await as('member'); await assert.rejects(db.query("UPDATE public.client_notes SET hubspot_note_id='1' WHERE id=$1",[blocker]),/permission denied/)
+      const planted=await scalar("INSERT INTO public.client_notes(trial_account_id,author_id,content,hubspot_note_id,hubspot_sending_at) VALUES ($1,$2,'planted','999',now()) RETURNING id",[trial,ids.member])
+      assert.deepEqual((await db.query('SELECT hubspot_note_id,hubspot_sending_at FROM public.client_notes WHERE id=$1',[planted])).rows[0],{hubspot_note_id:null,hubspot_sending_at:null},'users cannot preset HubSpot sync markers')
       await as('visitor')
       assert.equal(Number(await scalar('SELECT count(*) FROM public.trial_milestones WHERE trial_account_id=$1',[trial])),1)
       await assert.rejects(db.query("INSERT INTO public.trial_milestones(trial_account_id,milestone) VALUES ($1,'trained')",[trial]),/row-level security/)

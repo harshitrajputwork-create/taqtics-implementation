@@ -1,6 +1,8 @@
 import { getSessionUser } from '@/lib/supabase/server'
 import { redirect, notFound } from 'next/navigation'
 import Link from 'next/link'
+import { after } from 'next/server'
+import { pushPendingNotes } from '@/lib/hubspot-sync'
 import { ArrowLeft } from 'lucide-react'
 import ScrollToHashHighlight from '@/components/ScrollToHashHighlight'
 import TrialDetailClient from './TrialDetailClient'
@@ -31,6 +33,8 @@ export default async function TrialDetailPage({ params }: { params: Promise<{ id
   if (trialError || loginError || notesError || optionsError || membersError || profileError || useCasesError) throw new Error('Could not load this trial account. Try again.')
 
   if (!trial) notFound()
+  // Retries any note HubSpot missed; visitors only read, so their views don't trigger sends.
+  if (me?.role !== 'visitor' && trial.hubspot_deal_id) after(() => pushPendingNotes({ kind: 'trial', id }))
 
   const typedTrial = trial as TrialAccount
   const notes = (notesRows ?? []) as ClientNoteEntry[]

@@ -119,7 +119,7 @@ export default function AccountActivity({ clientId, notes: initial, dateChanges,
   }
   function remove(id: string) {
     start(async () => {
-      try { await deleteClientNoteAction(id, clientId); setNotes(prev => prev.filter(n => n.id !== id)) }
+      try { const r = await deleteClientNoteAction(id, clientId); setNotes(prev => prev.filter(n => n.id !== id)); if (r?.hubspotWarning) setError(r.hubspotWarning) }
       catch (reason) { setError(actionErrorMessage(reason, 'Could not delete the note.')) }
     })
   }

@@ -117,7 +117,7 @@ export default function TrialNotes({ trialId, notes: initial, members, currentUs
   }
   function remove(id: string) {
     start(async () => {
-      try { await deleteTrialNoteAction(id, trialId); setNotes(prev => prev.filter(n => n.id !== id)) }
+      try { const r = await deleteTrialNoteAction(id, trialId); setNotes(prev => prev.filter(n => n.id !== id)); if (r?.hubspotWarning) setError(r.hubspotWarning) }
       catch (reason) { setError(actionErrorMessage(reason, 'Could not delete the note.')) }
     })
   }

@@ -2,6 +2,8 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
+import { after } from 'next/server'
+import { pushPendingNotes, deleteHubspotNoteCopy } from '@/lib/hubspot-sync'
 import { notifyMentions } from '@/lib/notify'
 import { requireMutation, requireClientOwner, requireEligibleOwner, requireSaved, actionError, logAction, type MutationSession } from '@/lib/mutations'
 import { requiredText, dateOnly, normalizedDayRange, httpUrl } from '@/lib/validation'
@@ -223,6 +225,7 @@ export async function addClientNoteAction(
   const authorName = p?.full_name ?? p?.email ?? 'Someone'
   const inserted = requireSaved<{ id: string }>(await session.supabase.from('client_notes').insert({ client_id: clientId, author_id: session.user.id, content: text, is_personal: isPersonal, deadline: dateOnly(deadline, 'Deadline'), mentioned_ids: isPersonal ? [] : mentionedIds,
     note_team: isPersonal ? null : options.team ?? null, note_kind: options.kind ?? null, spoke_with: spokeWith, is_blocker: !isPersonal && !!options.blocker }).select('id').single(), 'add the note')
+  if (!isPersonal) after(() => pushPendingNotes({ kind: 'client', id: clientId }))
   // A blocker note raises the account's red flag with the same text.
   if (!isPersonal && options.blocker) {
     const { error } = await session.supabase.rpc('set_account_flag', { p_kind: 'client', p_id: clientId, p_flagged: true, p_note: text.slice(0, 1000) })
@@ -233,11 +236,14 @@ export async function addClientNoteAction(
   revalidatePath('/planner')
 }
 
-export async function deleteClientNoteAction(noteId: string, clientId: string) {
+export async function deleteClientNoteAction(noteId: string, clientId: string): Promise<{ hubspotWarning?: string }> {
   const { supabase, user } = await requireMutation()
+  const { data: copy } = await supabase.from('client_notes').select('hubspot_note_id').eq('id', noteId).eq('client_id', clientId).eq('author_id', user.id).maybeSingle()
   requireSaved(await supabase.from('client_notes').delete().eq('id', noteId).eq('client_id', clientId).eq('author_id', user.id).select('id').single(), 'delete the note')
   revalidatePath(`/clients/${clientId}`)
   revalidatePath('/planner')
+  const removed = await deleteHubspotNoteCopy(copy?.hubspot_note_id ?? null).catch(() => false)
+  return removed ? {} : { hubspotWarning: 'Deleted here. The copy in HubSpot could not be removed; delete it there.' }
 }
 
 export async function toggleNoteDeadlineDoneAction(noteId: string, clientId: string, done: boolean) {
