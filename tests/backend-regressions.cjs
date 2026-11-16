@@ -813,6 +813,8 @@ async function main() {
       await db.query("UPDATE public.plan_steps SET step_name='Renamed task' WHERE client_id=$1 AND step_order=1",[id])
       await db.query("INSERT INTO public.client_notes(client_id,author_id,content,is_personal) VALUES ($1,$2,'secret note text',false)",[id,ids.admin])
       await db.query('UPDATE public.client_notes SET deadline_done=true WHERE client_id=$1',[id])
+      // HubSpot sync markers are bookkeeping: marker-only updates (claim, save, release) write no audit row.
+      await db.exec('RESET ROLE'); await db.query("UPDATE public.client_notes SET hubspot_sending_at=now() WHERE client_id=$1",[id]); await db.query("UPDATE public.client_notes SET hubspot_note_id='77', hubspot_sending_at=NULL WHERE client_id=$1",[id]); await as('admin')
       await db.query('DELETE FROM public.clients WHERE id=$1',[id])
       rows=await entries()
       assert.deepEqual(rows.map(r=>[r.action,r.record_type]),[['create','client'],['update','client'],['update','task'],['create','note'],['update','note'],['delete','client']],'cascaded deletes are not logged separately')

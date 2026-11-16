@@ -15,6 +15,7 @@ function loadTs(relative, overrides = {}, cache = new Map()) {
   const js = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText
   const localRequire = (name) => {
     if (name in overrides) return overrides[name]
+    if (name === 'server-only') return {}
     if (name.startsWith('@/') || name.startsWith('.')) {
       let dep = name.startsWith('@/') ? path.join(root, 'src', name.slice(2)) : path.resolve(path.dirname(file), name)
       if (!path.extname(dep)) dep += '.ts'
@@ -94,7 +95,7 @@ test('activities batch filter groups by five and map to ISO time and plain text'
       ? [{ id: '9', properties: { hs_note_body: '<p>Hi &amp; bye</p>', hs_timestamp: '2026-11-01T10:00:00Z', hubspot_owner_id: '4' } }] : []
     return new Response(JSON.stringify({ results }), { status: 200 })
   }
-  const items = await loadHs().listActivities('1', ['2', '3', '4'], ['5', '6'])
+  const { items } = await loadHs().listActivities('1', ['2', '3', '4'], ['5', '6'])
   const notes = bodies.filter(([u]) => u.endsWith('/notes/search'))
   assert.deepEqual(notes.map(([, b]) => b.filterGroups.length), [5, 1]); assert.equal(bodies.length, 10)
   assert.deepEqual(notes[0][1].filterGroups[0].filters[0], { propertyName: 'associations.deal', operator: 'EQ', value: '1' })
@@ -123,7 +124,8 @@ test('activity reads are bounded, sequential and survive one failing kind', asyn
     return new Response(JSON.stringify({ results: url.includes('/notes/') ? [{ id: '1', properties: { hs_timestamp: '2026-11-01T00:00:00Z' } }] : [] }), { status: 200 })
   }
   const ids = n => Array.from({ length: n }, (_, i) => String(i))
-  const items = await loadHs().listActivities('d', ids(10), ids(30))
+  const { items, failedKinds } = await loadHs().listActivities('d', ids(10), ids(30))
+  assert.deepEqual(failedKinds, ['emails'])
   assert.equal(overlap, false); assert.deepEqual([...new Set(items.map(i => i.id))], ['1']); assert.ok(items.every(i => i.type === 'note'))
   for (const kind of ['notes', 'calls']) assert.equal(seen.filter(([u]) => u.includes('/' + kind + '/')).reduce((n, [, g]) => n + g, 0), 24)
   globalThis.fetch = async () => new Response('{}', { status: 429 })
@@ -141,24 +143,59 @@ test('deal searches fetch the pipelines once for all results', async () => {
   assert.equal(calls, 2); assert.deepEqual(r.map(d => d.stageLabel), ['Won', 'Won', 'Won'])
 })
 
+test('own pushed notes cannot hide others: notes follow next pages until 100 are not ours, and more is set', async () => {
+  process.env.HUBSPOT_ACCESS_TOKEN = 'test'; const afters = []
+  const note = id => ({ id, properties: { hs_timestamp: '2026-11-01T00:00:00Z' } })
+  const own = Array.from({ length: 100 }, (_, i) => 'own' + i)
+  globalThis.fetch = async (url, init) => {
+    const b = JSON.parse(init.body)
+    if (!url.includes('/notes/')) return new Response(JSON.stringify({ results: [] }), { status: 200 })
+    afters.push(b.after ?? null)
+    if (!b.after) return new Response(JSON.stringify({ results: own.map(note), paging: { next: { after: 'p2' } } }), { status: 200 })
+    return new Response(JSON.stringify({ results: Array.from({ length: 100 }, (_, i) => note('theirs' + i)), paging: { next: { after: 'p3' } } }), { status: 200 })
+  }
+  const r = await loadHs().listActivities('d', [], [], own)
+  assert.deepEqual(afters, [null, 'p2']); assert.ok(r.items.some(i => i.id === 'theirs0')); assert.equal(r.more, true)
+  afters.length = 0 // never more than 3 extra pages
+  globalThis.fetch = async (url, init) => { const b = JSON.parse(init.body); const n = url.includes('/notes/'); if (n) afters.push(b.after ?? null); return new Response(JSON.stringify({ results: n ? [note('own0')] : [], paging: n ? { next: { after: 'x' } } : undefined }), { status: 200 }) }
+  assert.equal((await loadHs().listActivities('d', [], [], ['own0'])).more, true); assert.equal(afters.length, 4)
+})
+test('a notes search with no next page leaves more false and untitled notes get no title', async () => {
+  process.env.HUBSPOT_ACCESS_TOKEN = 'test'
+  globalThis.fetch = async url => new Response(JSON.stringify({ results: url.includes('/notes/') ? [{ id: '1', properties: { hs_note_body: 'x', hs_timestamp: '2026-11-01T00:00:00Z' } }] : [] }), { status: 200 })
+  const r = await loadHs().listActivities('d', [], [])
+  assert.equal(r.more, false); assert.deepEqual(r.failedKinds, []); assert.equal(r.items[0].title, '')
+})
+test('pipelines failing does not break getDeal or searchDeals', async () => {
+  process.env.HUBSPOT_ACCESS_TOKEN = 'test'
+  globalThis.fetch = async url => {
+    if (url.includes('/pipelines/')) return new Response('{}', { status: 403 })
+    if (url.includes('/associations/')) return new Response(JSON.stringify({ results: [{ toObjectId: 77 }] }), { status: 200 })
+    if (url.includes('/search')) return new Response(JSON.stringify({ results: [{ id: '1', properties: { dealname: 'D', pipeline: 'p', dealstage: 's' } }] }), { status: 200 })
+    return new Response(JSON.stringify({ id: '1', properties: { dealname: 'D', pipeline: 'p', dealstage: 's' } }), { status: 200 })
+  }
+  const d = await loadHs().getDeal('1'); assert.deepEqual(d.companyIds, ['77']); assert.equal(d.stageLabel, null)
+  assert.equal((await loadHs().searchDeals('x'))[0].pipelineLabel, null)
+})
+
 // ── Note sync ──
-let rows, created, hubspotFails, configured, dealId, afterCreate, deletedInHs = []
+let seq = 0, createNoteIds = false, ats = [], rows, created, hubspotFails, configured, dealId, afterCreate, deletedInHs = []
 const ago = ms => new Date(Date.now() - ms).toISOString()
 function fakeAdmin() {
   const builder = (table) => {
-    const f = []; let patch = null
+    const f = []; let patch = null; let max = Infinity
     const b = {
       select() { return b }, update(p) { patch = p; return b },
       eq(k, v) { f.push(r => r[k] === v); return b }, is(k, v) { f.push(r => r[k] === v); return b },
       or(expr) { const ts = expr.split('.lt.')[1]; f.push(r => r.hubspot_sending_at == null || r.hubspot_sending_at < ts); return b },
-      order() { return b }, maybeSingle() { return b },
+      order() { return b }, limit(n) { max = n; return b }, maybeSingle() { return b },
       then(res, rej) {
         let out
         if (table !== 'client_notes') out = { data: { hubspot_deal_id: dealId }, error: null }
         else {
           const hit = Object.values(rows).filter(r => f.every(fn => fn(r)))
           if (patch) { hit.forEach(r => Object.assign(r, patch)); out = { data: hit.map(r => ({ id: r.id })), error: null } }
-          else out = { data: hit.map(r => ({ ...r })), error: null }
+          else out = { data: hit.slice(0, max).map(r => ({ ...r })), error: null }
         }
         return Promise.resolve(out).then(res, rej)
       },
@@ -172,14 +209,14 @@ const syncMod = () => loadTs('src/lib/hubspot-sync.ts', {
   '@/lib/hubspot': {
     hubspotConfigured: () => configured,
     getDeal: async () => ({ companyIds: ['c1'], contactIds: [] }),
-    createNote: async ({ body }) => { created.push(body); if (hubspotFails && body.includes('n4')) throw new Error('boom'); const id = 'hs-' + body.match(/n\d/)[0]; if (afterCreate) afterCreate(); return id },
+    createNote: async ({ body, at }) => { created.push(body); ats.push(at); if (hubspotFails && body.includes('n4')) throw new Error('boom'); const id = createNoteIds ? 'hs-' + ++seq : 'hs-' + body.match(/n\d/)[0]; if (afterCreate) afterCreate(); return id },
     deleteNote: async id => { deletedInHs.push(id); if (id === 'bad') throw new Error('x') },
   },
 })
 const mkNote = (id, over = {}) => ({ id, content: id, note_team: 'sales', note_kind: 'note', is_blocker: false, spoke_with: null, deadline: null, author_name: 'A', created_at: '2026-11-01T00:00:00Z', is_personal: false, trial_account_id: 't1', hubspot_note_id: null, hubspot_sending_at: null, ...over })
 const resetSync = () => {
   rows = { n1: mkNote('n1'), n2: mkNote('n2', { is_personal: true }), n3: mkNote('n3', { hubspot_sending_at: ago(30_000) }), n4: mkNote('n4') }
-  created = []; deletedInHs = []; afterCreate = null; hubspotFails = true; configured = true; dealId = '555'
+  created = []; ats = []; deletedInHs = []; afterCreate = null; hubspotFails = true; configured = true; dealId = '555'
 }
 test('push sends unsent team notes once, skips private and claimed ones, and survives failures', async () => {
   resetSync()
@@ -210,6 +247,30 @@ test('a note deleted while it is being pushed has its new HubSpot copy removed a
   assert.deepEqual(await syncMod().pushPendingNotes({ kind: 'trial', id: 't1' }), { sent: 0, failed: 0 })
   assert.deepEqual(deletedInHs, ['hs-n1'])
 })
+test('push sends at most 20 notes per run and the next run continues', async () => {
+  resetSync(); hubspotFails = false
+  rows = Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`n${i}`, mkNote(`n${i}`)]))
+  createNoteIds = true
+  assert.deepEqual(await syncMod().pushPendingNotes({ kind: 'trial', id: 't1' }), { sent: 20, failed: 0 })
+  assert.equal(Object.values(rows).filter(r => !r.hubspot_note_id).length, 5)
+  assert.deepEqual(await syncMod().pushPendingNotes({ kind: 'trial', id: 't1' }), { sent: 5, failed: 0 })
+  createNoteIds = false
+})
+test('the HubSpot time is ISO Z even when Postgres gives +00:00 text', async () => {
+  resetSync(); hubspotFails = false; rows = { n1: mkNote('n1', { created_at: '2026-11-01T05:06:07.123456+00:00' }) }
+  await syncMod().pushPendingNotes({ kind: 'trial', id: 't1' })
+  assert.deepEqual(ats, ['2026-11-01T05:06:07.123Z'])
+})
+test('a converted client inherits its trial deal through the rpc; no deal means no rpc', async () => {
+  const calls = []; let trials = [{ id: 't1', hubspot_deal_id: null }, { id: 't2', hubspot_deal_id: '9' }]
+  const sb = { from: () => { const q = { select: () => q, eq: () => q, then: (res, rej) => Promise.resolve({ data: trials }).then(res, rej) }; return q }, rpc: async (n, a) => (calls.push([n, a]), { error: null }) }
+  const s = syncMod()
+  assert.deepEqual(await s.inheritTrialDeal(sb, 'c1'), { trialId: 't1', dealId: '9' })
+  assert.deepEqual(calls, [['set_hubspot_deal', { p_kind: 'client', p_id: 'c1', p_deal_id: '9' }]])
+  trials = [{ id: 't1', hubspot_deal_id: null }]; calls.length = 0
+  assert.deepEqual(await s.inheritTrialDeal(sb, 'c1'), { trialId: 't1', dealId: null }); assert.equal(calls.length, 0)
+  trials = []; assert.deepEqual(await s.inheritTrialDeal(sb, 'c1'), { trialId: null, dealId: null })
+})
 test('deleting a copy: no id is fine, a failure or missing token reports false', async () => {
   resetSync(); const s = syncMod()
   assert.equal(await s.deleteHubspotNoteCopy(null), true)
@@ -220,14 +281,15 @@ test('deleting a copy: no id is fine, a failure or missing token reports false',
 
 // ---- server actions ----
 {
-let role, configured, db, rpcCalls, afterCalls, searchHits, dealFails, companiesCreated, hubspotDown, pushed, takenFails, contactsCreated, dealsCreated
+let listArgs, actMore = false, actFailed = [], role, configured, db, rpcCalls, afterCalls, searchHits, dealFails, companiesCreated, hubspotDown, pushed, takenFails, contactsCreated, dealsCreated
 function resetActions() {
+  actMore = false; actFailed = []; listArgs = null;
   contactsCreated = 0; dealsCreated = []; takenFails = false; role = 'member'; configured = true; rpcCalls = []; afterCalls = []; dealFails = false; companiesCreated = 0; hubspotDown = false; pushed = []
   searchHits = [{ id: '4', name: 'Quickmart Kenya - Renewal', ownerId: 'o1' }]
   db = {
     clients: [{ id: 'c1', name: 'Quickmart Kenya', hubspot_deal_id: null, hubspot_auto_match: true, sales_spoc: 'Asha', mrr_usd: 500, country: 'Kenya' }],
     trial_accounts: [{ id: 't1', name: 'Quickmart Kenya', hubspot_deal_id: null, hubspot_auto_match: true, sales_spoc: 'Asha', mrr_usd: 500, country: 'Kenya', converted_client_id: null }],
-    client_notes: [{ trial_account_id: 't1', hubspot_note_id: 'own1' }],
+    client_notes: [{ trial_account_id: 't1', hubspot_note_id: 'own1' }, { client_id: 'c1', hubspot_note_id: 'twin' }],
     client_spocs: [{ client_id: 'c1', name: 'Ravi', email: 'ravi@x.com', phone: null, sort_order: 1 }],
     config_options: [{ config_key: 'sales_spoc', label: 'Asha', hubspot_owner_id: 'o1' }],
   }
@@ -261,13 +323,13 @@ const actionsMod = () => loadTs('src/app/(app)/hubspot-actions.ts', {
     actionError: e => ({ error: e instanceof Error ? e.message : 'The change could not be saved. Try again.' }),
     databaseErrorDetail: e => e.message,
   },
-  '@/lib/hubspot-sync': { pushPendingNotes: async a => { pushed.push(a) } },
+  '@/lib/hubspot-sync': { pushPendingNotes: async a => { pushed.push(a) }, inheritTrialDeal: (...a) => syncMod().inheritTrialDeal(...a) },
   '@/lib/hubspot': {
     ...hsErrors,
     hubspotConfigured: () => configured,
     searchDeals: async () => { down(); return searchHits },
     getDeal: async id => { down(); return { id, name: 'Quickmart Kenya - Renewal', pipelineLabel: 'Sales', stageLabel: 'Won', ownerId: 'o1', amount: '500', companyIds: ['77'], contactIds: ['88'] } },
-    listActivities: async () => [{ id: 'own1', type: 'note', at: '2026-11-01', ownerId: 'o1', title: 'ours', preview: '', full: '' }, { id: 'a2', type: 'call', at: '2026-11-02', ownerId: 'o1', title: 'Call', preview: '', full: '' }],
+    listActivities: async (...args) => { listArgs = args; return { items: [{ id: 'own1', type: 'note', at: '2026-11-01', ownerId: 'o1', title: 'ours', preview: '', full: '' }, { id: 'a2', type: 'call', at: '2026-11-02', ownerId: 'o1', title: 'Call', preview: '', full: '' }, { id: 'twin', type: 'note', at: '2026-11-03', ownerId: 'o1', title: '', preview: '', full: '' }], more: actMore, failedKinds: actFailed } },
     listOwners: async () => { down(); return [{ id: 'o1', name: 'Asha Rao', email: 'a@x.com' }] },
     listPipelines: async () => { down(); return [] },
     recordUrl: async (type, id) => `https://hs/${type}/${id}`,
@@ -313,6 +375,13 @@ test('a trial and its converted client may share the deal', async () => {
 test('a converted client takes its trial’s deal', async () => {
   resetActions(); db.trial_accounts[0].converted_client_id = 'c1'; db.trial_accounts[0].hubspot_deal_id = '9'
   await act.loadHubspotLogsAction('client', 'c1'); assert.equal(rpcCalls[0].p_deal_id, '9')
+})
+test('the tab passes own note ids, hides a twin account notes, and reports more and failed kinds', async () => {
+  resetActions(); actMore = true; actFailed = ['emails', 'calls']
+  db.trial_accounts[0].hubspot_deal_id = '4'
+  const r = await act.loadHubspotLogsAction('trial', 't1')
+  assert.deepEqual(listArgs[3], ['own1']); assert.deepEqual(r.items.map(i => i.id), ['a2'])
+  assert.equal(r.more, true); assert.deepEqual(r.failedKinds, ['emails', 'calls'])
 })
 test('HubSpot being down shows a plain message without the token', async () => {
   resetActions(); hubspotDown = true

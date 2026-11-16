@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
 import { actionError, databaseErrorDetail, requireMutation } from '@/lib/mutations'
-import { pushPendingNotes, type AccountRef } from '@/lib/hubspot-sync'
+import { inheritTrialDeal, pushPendingNotes, type AccountRef } from '@/lib/hubspot-sync'
 import { autoMatchDeal, mergeActivities, type HubspotActivity } from '@/lib/hubspot-format'
 import { optionalEmail, requiredText } from '@/lib/validation'
 import {
@@ -16,7 +16,7 @@ export type HubspotItem = HubspotActivity & { ownerName: string | null; url: str
 export type HubspotTabState =
   | { status: 'not_connected' }
   | { status: 'unlinked'; candidates: DealCandidate[] }
-  | { status: 'linked'; deal: DealSummary & { ownerName: string | null; url: string }; items: HubspotItem[]; more: boolean; allUrl: string }
+  | { status: 'linked'; deal: DealSummary & { ownerName: string | null; url: string }; items: HubspotItem[]; more: boolean; failedKinds: string[]; allUrl: string }
 export type CreateProgress = { companyId?: string; contactIds?: string[]; dealId?: string }
 type Prospect = { name: string; email: string | null; phone: string | null }
 type Session = Awaited<ReturnType<typeof requireMutation>>
@@ -82,11 +82,9 @@ export async function loadHubspotLogsAction(kind: 'client' | 'trial', id: string
     let sibling: AccountRef | null = kind === 'trial' && account.converted_client_id ? { kind: 'client', id: account.converted_client_id } : null
 
     if (!dealId && kind === 'client' && account.hubspot_auto_match) {
-      const { data } = await session.supabase.from('trial_accounts').select('id, hubspot_deal_id').eq('converted_client_id', id)
-      const trials = (data ?? []) as { id: string; hubspot_deal_id: string | null }[]
-      if (trials[0]) sibling = { kind: 'trial', id: trials[0].id }
-      const withDeal = trials.find(t => t.hubspot_deal_id)
-      if (withDeal) { dealId = withDeal.hubspot_deal_id; await linkAndBackfill(session, a, dealId!) }
+      const inherited = await inheritTrialDeal(session.supabase, id)
+      if (inherited.trialId) sibling = { kind: 'trial', id: inherited.trialId }
+      if (inherited.dealId) { dealId = inherited.dealId; after(() => pushPendingNotes(a)) }
     }
 
     let candidates: DealSummary[] = []
@@ -101,21 +99,26 @@ export async function loadHubspotLogsAction(kind: 'client' | 'trial', id: string
 
     const deal = await getDeal(dealId)
     const column = kind === 'client' ? 'client_id' : 'trial_account_id'
-    const [activities, owners, notes, allUrl] = await Promise.all([
-      listActivities(dealId, deal.companyIds, deal.contactIds),
+    const [owners, notes, allUrl] = await Promise.all([
       listOwners(),
       session.supabase.from('client_notes').select('hubspot_note_id').eq(column, id).not('hubspot_note_id', 'is', null),
       recordUrl('0-3', dealId),
     ])
     const ownNoteIds = ((notes.data ?? []) as { hubspot_note_id: string }[]).map(n => n.hubspot_note_id)
+    const activities = await listActivities(dealId, deal.companyIds, deal.contactIds, ownNoteIds)
+    // A note pushed from this account's trial or client twin shares the deal, so look across every account.
+    const ids = [...new Set(activities.items.filter(i => i.type === 'note').map(i => i.id))]
+    const pushed = ids.length ? await session.supabase.from('client_notes').select('hubspot_note_id').in('hubspot_note_id', ids) : { data: [] }
+    const allOwn = [...ownNoteIds, ...((pushed.data ?? []) as { hubspot_note_id: string }[]).map(n => n.hubspot_note_id)]
     const ownerName = (ownerId: string | null) => owners.find(o => o.id === ownerId)?.name ?? null
-    const merged = mergeActivities([activities], ownNoteIds)
+    const merged = mergeActivities([activities.items], allOwn)
     const { companyIds: _companies, contactIds: _contacts, ...summary } = deal
     return {
       status: 'linked',
       deal: { ...summary, ownerName: ownerName(deal.ownerId), url: allUrl },
       items: merged.items.map(item => ({ ...item, ownerName: ownerName(item.ownerId), url: allUrl })),
-      more: merged.more,
+      more: merged.more || activities.more,
+      failedKinds: activities.failedKinds,
       allUrl,
     }
   } catch (error) { return hubspotMessage(error) }

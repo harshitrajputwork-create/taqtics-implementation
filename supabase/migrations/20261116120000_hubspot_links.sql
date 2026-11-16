@@ -48,4 +48,53 @@ REVOKE ALL ON FUNCTION private.clear_hubspot_markers() FROM PUBLIC, anon, authen
 DROP TRIGGER IF EXISTS clear_hubspot_markers ON public.client_notes;
 CREATE TRIGGER clear_hubspot_markers BEFORE INSERT ON public.client_notes FOR EACH ROW EXECUTE FUNCTION private.clear_hubspot_markers();
 
+-- The push claims and saves each note with marker-only updates; those are bookkeeping, not changes worth an audit row.
+CREATE OR REPLACE FUNCTION private.audit_row()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  area text := TG_ARGV[0];
+  record_type text := TG_ARGV[1];
+  label_field text := TG_ARGV[2];
+  old_row jsonb := CASE WHEN TG_OP <> 'INSERT' THEN to_jsonb(OLD) END;
+  new_row jsonb := CASE WHEN TG_OP <> 'DELETE' THEN to_jsonb(NEW) END;
+  row_data jsonb := COALESCE(new_row, old_row);
+  action text := CASE TG_OP WHEN 'INSERT' THEN 'create' WHEN 'UPDATE' THEN 'update' ELSE 'delete' END;
+  target_client uuid;
+  label text;
+  diff jsonb;
+  actor uuid := auth.uid();
+BEGIN
+  target_client := CASE WHEN TG_TABLE_NAME = 'clients' THEN (row_data->>'id')::uuid ELSE (row_data->>'client_id')::uuid END;
+  -- Rows removed along with their client or trial belong to that delete.
+  IF TG_OP = 'DELETE' AND TG_TABLE_NAME <> 'clients' AND (
+    (target_client IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.clients c WHERE c.id = target_client))
+    OR (row_data->>'trial_account_id' IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.trial_accounts t WHERE t.id = (row_data->>'trial_account_id')::uuid))
+  ) THEN RETURN NULL; END IF;
+  -- A new client's plan, scope and contacts are part of its creation entry.
+  IF TG_OP = 'INSERT' AND TG_TABLE_NAME <> 'clients' AND target_client IS NOT NULL AND EXISTS (
+    SELECT 1 FROM public.audit_log a WHERE a.tx = txid_current() AND a.action = 'create' AND a.record_type = 'client' AND a.client_id = target_client
+  ) THEN RETURN NULL; END IF;
+  IF TG_OP = 'UPDATE' THEN
+    SELECT jsonb_object_agg(n.key, jsonb_build_array(private.audit_value(record_type, n.key, o.value), private.audit_value(record_type, n.key, n.value)))
+      INTO diff
+      FROM jsonb_each(new_row) n JOIN jsonb_each(old_row) o USING (key)
+      WHERE n.value IS DISTINCT FROM o.value AND n.key NOT IN ('updated_at', 'last_activity_at', 'hubspot_note_id', 'hubspot_sending_at');
+    IF diff IS NULL THEN RETURN NULL; END IF;
+  END IF;
+  label := CASE
+    WHEN record_type = 'note' THEN CASE WHEN (row_data->>'is_personal')::boolean THEN 'Personal note' ELSE 'Note' END
+    WHEN label_field IS NOT NULL THEN left(row_data->>label_field, 200)
+  END;
+  INSERT INTO public.audit_log (actor_id, actor_name, action, area, record_type, record_id, record_label, client_id, client_name, changes)
+  VALUES (
+    actor,
+    (SELECT COALESCE(NULLIF(p.full_name, ''), p.email) FROM public.profiles p WHERE p.id = actor),
+    action, area, record_type, COALESCE(row_data->>'id', row_data->>'client_id'), label, target_client,
+    CASE WHEN TG_TABLE_NAME = 'clients' THEN row_data->>'name' ELSE (SELECT c.name FROM public.clients c WHERE c.id = target_client) END,
+    diff
+  );
+  RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION private.audit_row() FROM PUBLIC, anon, authenticated;
+
 COMMIT;

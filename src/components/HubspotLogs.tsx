@@ -20,6 +20,8 @@ const TYPE: Record<HubspotItem['type'], { label: string; Icon: typeof Mail }> = 
 const ghost = 'px-2.5 py-1 text-xs font-medium rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50 disabled:opacity-40'
 const dealLine = (d: DealCandidate) => [d.pipelineLabel && d.stageLabel ? `${d.pipelineLabel} / ${d.stageLabel}` : d.stageLabel ?? d.pipelineLabel, d.ownerName, d.amount ? `$${d.amount}` : null].filter(Boolean).join(' · ')
 
+const failedText = (kinds: string[]) => { const t = kinds.length > 1 ? `${kinds.slice(0, -1).join(', ')} and ${kinds[kinds.length - 1]}` : kinds[0]; return t[0].toUpperCase() + t.slice(1) }
+
 function ExternalLinkText({ href, children, className }: { href: string; children: React.ReactNode; className: string }) {
   return <a href={href} target="_blank" rel="noopener noreferrer" className={`inline-flex items-center gap-1 text-xs font-medium hover:underline ${className}`}>{children}<ExternalLink className="w-3 h-3" aria-hidden="true" /></a>
 }
@@ -89,6 +91,8 @@ export default function HubspotLogs({ kind, accountId, accountName, accent, hubs
 }) {
   const router = useRouter()
   const latest = useRef(0)
+  const wasLinked = useRef(hubspotLinked)
+  wasLinked.current = hubspotLinked
   const [data, setData] = useState<HubspotTabState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [mode, setMode] = useState<'view' | 'change' | 'create'>('view')
@@ -98,16 +102,20 @@ export default function HubspotLogs({ kind, accountId, accountName, accent, hubs
     setError(null); setData(null)
     const r = await loadHubspotLogsAction(kind, accountId)
     if (mine !== latest.current) return
-    if ('error' in r) { setError(r.error); setMode('view'); onCount?.(null) } else { setData(r); setMode('view'); onCount?.(r.status === 'linked' ? r.items.length : null) }
-  }, [kind, accountId, onCount])
+    if ('error' in r) { setError(r.error); setMode('view'); onCount?.(null) } else {
+      // an auto-link just happened: refresh so the page's "In HubSpot" markers appear
+      if (r.status === 'linked' && !wasLinked.current) router.refresh()
+      setData(r); setMode('view'); onCount?.(r.status === 'linked' ? r.items.length : null) }
+  }, [kind, accountId, onCount, router])
   useEffect(() => { load() }, [load])
 
   async function act(run: () => Promise<{ error?: string }>) {
     setBusy(true); setError(null)
-    const r = await run()
-    setBusy(false)
-    if (r.error) { setError(r.error); return }
-    router.refresh(); await load()
+    try {
+      const r = await run()
+      if (r.error) { setError(r.error); return }
+      router.refresh(); await load()
+    } catch { setError('Something went wrong. Try again.') } finally { setBusy(false) }
   }
   const link = (dealId: string) => act(() => linkHubspotDealAction(kind, accountId, dealId))
   const unlink = () => { if (window.confirm('Unlink this deal? Notes already sent stay in HubSpot.')) act(() => unlinkHubspotDealAction(kind, accountId)) }
@@ -141,6 +149,7 @@ export default function HubspotLogs({ kind, accountId, accountName, accent, hubs
         {unlinkButton}
       </div>
       {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
+      {linked.failedKinds.length > 0 && <p className="text-xs text-gray-500">{failedText(linked.failedKinds)} could not be loaded from HubSpot.</p>}
       {linked.items.length === 0 && <p className="text-xs text-gray-400 text-center py-5">Nothing logged on this deal in HubSpot yet.</p>}
       <ul className="space-y-1.5">{linked.items.map(i => <ItemCard key={i.id} item={i} accent={accent} />)}</ul>
       {linked.more && <p className="text-center"><ExternalLinkText href={linked.allUrl} className={ACCENT[accent].text}>See the rest in HubSpot</ExternalLinkText></p>}

@@ -2,7 +2,7 @@ import { getSessionUser } from '@/lib/supabase/server'
 import { redirect, notFound } from 'next/navigation'
 import Link from 'next/link'
 import { after } from 'next/server'
-import { pushPendingNotes } from '@/lib/hubspot-sync'
+import { inheritTrialDeal, pushPendingNotes } from '@/lib/hubspot-sync'
 import DeviationLogSection from './DeviationLogSection'
 import GrowthTab from './GrowthTab'
 import StoreCountsTab from './StoreCountsTab'
@@ -82,7 +82,13 @@ export default async function ClientDetailPage({
   profile = p
   if (!client) notFound()
   // Retries any note HubSpot missed; visitors only read, so their views don't trigger sends.
-  if (p?.role !== 'visitor' && client.hubspot_deal_id) after(() => pushPendingNotes({ kind: 'client', id }))
+  if (p?.role !== 'visitor' && (client.hubspot_deal_id || client.hubspot_auto_match)) after(async () => {
+    try {
+      // A converted client has no deal until it takes its trial's, so its notes would wait for someone to open the HubSpot tab.
+      if (!client.hubspot_deal_id && !(await inheritTrialDeal(supabase, id)).dealId) return
+      await pushPendingNotes({ kind: 'client', id })
+    } catch { /* the next page view retries */ }
+  })
 
   // Fetch all secondary data in parallel
   const [

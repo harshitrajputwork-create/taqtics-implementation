@@ -1,4 +1,5 @@
 // Server-only HubSpot CRM client. Never import this from a 'use client' file.
+import 'server-only'
 import { cache } from 'react'
 import { htmlToText, type HubspotActivity } from '@/lib/hubspot-format'
 
@@ -75,7 +76,7 @@ function toDealSummary(o: Obj, pipelines: Pipelines): DealSummary {
 export async function searchDeals(query: string, limit = 20): Promise<DealSummary[]> {
   const r = await post<Page>('/crm/v3/objects/deals/search', { query, limit, properties: DEAL_PROPS })
   if (!r.results.length) return []
-  const pipelines = await listPipelines()
+  const pipelines = await listPipelines().catch(() => []) // labels are nice to have; a pipelines failure must not break the search
   return r.results.map(o => toDealSummary(o, pipelines))
 }
 
@@ -88,7 +89,7 @@ export async function getDeal(id: string): Promise<DealSummary & { companyIds: s
     hs<Obj>(`/crm/v3/objects/deals/${enc}?properties=${DEAL_PROPS.join(',')}`),
     associatedIds('deals', enc, 'companies'),
     associatedIds('deals', enc, 'contacts'),
-    listPipelines(),
+    listPipelines().catch(() => []),
   ])
   return { ...toDealSummary(obj, pipelines), companyIds, contactIds }
 }
@@ -107,46 +108,61 @@ const toIso = (v: string | null | undefined) => {
   return (isNaN(d.getTime()) ? new Date(0) : d).toISOString()
 }
 
-async function searchKind(k: (typeof KINDS)[number], groups: { filters: unknown[] }[]): Promise<HubspotActivity[]> {
+// Own pushed notes would otherwise fill the newest 100, so notes follow the next page (a few times) until 100 are not ours.
+const EXTRA_PAGES = 3
+
+async function searchKind(k: (typeof KINDS)[number], groups: { filters: unknown[] }[], ownNoteIds: Set<string>): Promise<{ items: HubspotActivity[]; more: boolean }> {
   const properties = ['hs_timestamp', 'hubspot_owner_id', k.body, ...(k.title ? [k.title] : [])]
-  const out: HubspotActivity[] = []
+  const items: HubspotActivity[] = []
+  let more = false
   // HubSpot allows at most 5 filter groups per search request
   for (let i = 0; i < groups.length; i += 5) {
-    const r = await post<Page>(`/crm/v3/objects/${k.path}/search`, {
-      filterGroups: groups.slice(i, i + 5),
-      sorts: [{ propertyName: 'hs_timestamp', direction: 'DESCENDING' }],
-      properties,
-      limit: 100,
-    })
-    for (const o of r.results) {
-      const body = o.properties[k.body]
-      out.push({
-        id: o.id,
-        type: k.type,
-        at: toIso(o.properties.hs_timestamp),
-        ownerId: o.properties.hubspot_owner_id || null,
-        title: htmlToText(k.title ? o.properties[k.title] : null, 200) || k.type[0].toUpperCase() + k.type.slice(1),
-        preview: htmlToText(body, 300),
-        full: htmlToText(body, 5000),
+    let after: string | undefined
+    let foreign = 0
+    for (let page = 0; ; page++) {
+      const r = await post<Page>(`/crm/v3/objects/${k.path}/search`, {
+        filterGroups: groups.slice(i, i + 5),
+        sorts: [{ propertyName: 'hs_timestamp', direction: 'DESCENDING' }],
+        properties,
+        limit: 100,
+        ...(after ? { after } : {}),
       })
+      for (const o of r.results) {
+        if (!ownNoteIds.has(o.id)) foreign++
+        const body = o.properties[k.body]
+        items.push({
+          id: o.id,
+          type: k.type,
+          at: toIso(o.properties.hs_timestamp),
+          ownerId: o.properties.hubspot_owner_id || null,
+          title: k.title ? htmlToText(o.properties[k.title], 200) : '',
+          preview: htmlToText(body, 300),
+          full: htmlToText(body, 5000),
+        })
+      }
+      after = r.paging?.next?.after
+      if (!after) break
+      if (k.path !== 'notes' || foreign >= 100 || page >= EXTRA_PAGES) { more = true; break }
     }
   }
-  return out
+  return { items, more }
 }
 
 // Bounded: deal + 3 companies + 20 contacts, one kind at a time, so a big account cannot flood HubSpot's rate limit.
-export async function listActivities(dealId: string, companyIds: string[], contactIds: string[]): Promise<HubspotActivity[]> {
+export async function listActivities(dealId: string, companyIds: string[], contactIds: string[], ownNoteIds: string[] = []): Promise<{ items: HubspotActivity[]; more: boolean; failedKinds: string[] }> {
   const groups = [['deal', dealId], ...companyIds.slice(0, 3).map(i => ['company', i]), ...contactIds.slice(0, 20).map(i => ['contact', i])].map(([kind, id]) => ({
     filters: [{ propertyName: `associations.${kind}`, operator: 'EQ', value: id }],
   }))
-  const out: HubspotActivity[] = []
+  const own = new Set(ownNoteIds)
+  const items: HubspotActivity[] = []
+  const failedKinds: string[] = []
+  let more = false
   let firstError: unknown
-  let ok = 0
   for (const k of KINDS) {
-    try { out.push(...(await searchKind(k, groups))); ok++ } catch (e) { firstError ??= e }
+    try { const r = await searchKind(k, groups, own); items.push(...r.items); more ||= r.more } catch (e) { firstError ??= e; failedKinds.push(k.path) }
   }
-  if (!ok) throw firstError
-  return out
+  if (failedKinds.length === KINDS.length) throw firstError
+  return { items, more, failedKinds }
 }
 
 export async function listOwners(): Promise<{ id: string; name: string; email: string }[]> {

@@ -88,10 +88,13 @@ export default function HubspotCreateDeal({ kind, accountId, accent, onDone, onC
   if (!opts) return <p aria-live="polite" className="text-sm text-gray-500 text-center py-5">Loading HubSpot…</p>
   const created = progressText(progress)
   const hasRadio = opts.companies.length > 0
+  const locked = Boolean(progress.companyId || progress.contactIds?.length)
 
   return (
     <form onSubmit={e => { e.preventDefault(); submit() }} className="space-y-4">
       <fieldset disabled={busy} className="space-y-4 min-w-0">
+        {locked && <p className="text-xs text-gray-600">Company and prospects are locked because they were already created in HubSpot.</p>}
+        <fieldset disabled={locked} className="space-y-4 min-w-0">
         <section className="space-y-2">
           <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-500">Company</h4>
           {hasRadio && (
@@ -131,6 +134,7 @@ export default function HubspotCreateDeal({ kind, accountId, accent, onDone, onC
           ))}
           <button type="button" onClick={() => setExtra([...extra, { name: '', email: '', phone: '' }])} className={`${ghost} inline-flex items-center gap-1`}><Plus className="w-3 h-3" aria-hidden="true" />Add a prospect</button>
         </section>
+        </fieldset>
 
         <section className="space-y-2">
           <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-500">Deal</h4>
