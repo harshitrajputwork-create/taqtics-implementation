@@ -20,11 +20,16 @@ import { addPhaseAction } from '../account-actions'
 import AccountDetailsForm from './AccountDetailsForm'
 import type { Client, ClientDocument, ClientMarker, ClientPhase, ConfigOption, Profile } from '@/lib/types'
 
-function Stat({ label, children, className = '' }: { label: string; children: React.ReactNode; className?: string }) {
+/** One column of the summary strip; each holds one or two facts so the strip stays two lines tall. */
+function Cell({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+  return <div className={`bg-white px-4 py-2.5 min-w-0 space-y-2 ${className}`}>{children}</div>
+}
+
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className={`bg-white px-4 py-2.5 min-w-0 ${className}`}>
+    <div className="min-w-0">
       <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 mb-0.5">{label}</p>
-      <div className="text-sm text-gray-900">{children}</div>
+      <div className="text-sm text-gray-900 truncate">{children}</div>
     </div>
   )
 }
@@ -122,28 +127,38 @@ export default function AccountHeader({ client, phases, phaseMarkers, goLive, li
         </div>
       )}
 
-      {/* Two rows of five, the markers spanning two cells; tablets and phones stack in two columns. The gap-px over gray draws the dividers. */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-px bg-gray-100 border-t border-gray-100">
-        <Stat label="Stores">{client.stores_subscribed ?? <span className="text-gray-400">—</span>}{liveStores != null && <span className="block text-[11px] text-gray-500">{liveStores} live</span>}</Stat>
-        <Stat label="Ticket · MRR"><TicketSizeBadge size={client.ticket_size} /><span className="block text-[11px] text-gray-500 mt-0.5">{formatUsd(client.mrr_usd) ?? ''}</span></Stat>
-        <Stat label="Paid on">{paid ? formatShort(paid.done_on) : <span className="font-semibold text-amber-700">Not yet</span>}</Stat>
-        <Stat label="Onboarding period">{period} days</Stat>
-        <Stat label="Start">{start ? formatShort(start) : <span className="text-gray-400">Not set</span>}{!client.kickoff_date && client.tentative_start && <span className="block text-[11px] text-gray-500">tentative</span>}</Stat>
-        <Stat label="Progress">{running && day !== null
-          ? <>
-              <span className="flex items-center gap-2"><span className="h-1.5 flex-1 min-w-[48px] rounded-full bg-gray-100 overflow-hidden"><span className={`block h-full rounded-full ${stage === 'overdue' ? 'bg-red-600' : stage === 'ending_soon' ? 'bg-amber-500' : 'bg-blue-600'}`} style={{ width: `${Math.min(100, Math.max(6, Math.round(day / period * 100)))}%` }} /></span><span className="text-xs text-gray-600">Day {day}/{period}</span></span>
-              {left !== null && (left < 0 ? <span className="block text-xs font-semibold text-red-600 mt-0.5">{-left} days over</span> : <span className={`block text-xs font-semibold mt-0.5 ${stage === 'ending_soon' ? 'text-amber-700' : 'text-gray-700'}`}>{left} days left</span>)}
-            </>
-          : <span className="text-xs text-gray-500">{STAGE_LABEL[stage]}</span>}</Stat>
-        <div className="bg-white px-4 py-2.5 min-w-0 col-span-2">
+      {/* One strip of six columns, each holding a related pair (wide screens); laptops wrap it into two rows,
+          phones into two columns. The gap-px over gray draws the dividers. */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.6fr)_auto_minmax(0,1.2fr)] gap-px bg-gray-100 border-t border-gray-100">
+        <Cell>
+          <Fact label="Stores">{client.stores_subscribed ?? <span className="text-gray-400">—</span>}{liveStores != null && <span className="text-xs text-gray-500"> · {liveStores} live</span>}</Fact>
+          <Fact label="Ticket · MRR">{client.ticket_size ? <TicketSizeBadge size={client.ticket_size} /> : <span className="text-gray-400">—</span>}{formatUsd(client.mrr_usd) && <span className="text-xs text-gray-500"> {formatUsd(client.mrr_usd)}</span>}</Fact>
+        </Cell>
+        <Cell>
+          <Fact label="Paid on">{paid ? formatShort(paid.done_on) : <span className="font-semibold text-amber-700">Not yet</span>}</Fact>
+          <Fact label="Start">{start ? formatShort(start) : <span className="text-gray-400">Not set</span>}{!client.kickoff_date && client.tentative_start && <span className="text-xs text-gray-500"> · tentative</span>}</Fact>
+        </Cell>
+        <Cell>
+          <Fact label="Period">{period} days</Fact>
+          <Fact label="Go-live">{goLive ? <span className="font-semibold">{formatShort(goLive)}</span> : <span className="text-gray-400">Not confirmed</span>}</Fact>
+        </Cell>
+        <Cell>
+          <Fact label="Progress">{running && day !== null
+            ? <span className="flex items-center gap-2 pt-1"><span className="h-1.5 flex-1 min-w-[48px] rounded-full bg-gray-100 overflow-hidden"><span className={`block h-full rounded-full ${stage === 'overdue' ? 'bg-red-600' : stage === 'ending_soon' ? 'bg-amber-500' : 'bg-blue-600'}`} style={{ width: `${Math.min(100, Math.max(6, Math.round(day / period * 100)))}%` }} /></span><span className="text-xs text-gray-600">Day {day}/{period}</span></span>
+            : <span className="text-gray-500">{STAGE_LABEL[stage]}</span>}</Fact>
+          {running && left !== null && <p className={`text-sm font-semibold ${left < 0 ? 'text-red-600' : stage === 'ending_soon' ? 'text-amber-700' : 'text-gray-700'}`}>{left < 0 ? `${-left} days over` : `${left} days left`}</p>}
+        </Cell>
+        <div className="bg-white px-4 py-2.5 min-w-0 col-span-2 xl:col-span-1">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 mb-0.5">Markers</p>
           <MarkerHeadings />
           {phases.length
             ? <PhaseMarkerStack rows={phases.map(p => { const plan = phaseAsPlan(p, client.markers ?? [], phaseMarkers[p.id] ?? []); return { name: p.name, plan, markers: plan.markers } })} />
             : <MarkerBoxes target={accountTarget(client)} canEdit={canEdit} />}
         </div>
-        <Stat label="Go-live confirmed">{goLive ? <span className="font-semibold">{formatShort(goLive)}</span> : <span className="text-gray-400">Not confirmed</span>}</Stat>
-        <Stat label="Sales · Impl"><span className="block truncate" title={client.sales_spoc ?? undefined}>{client.sales_spoc ?? '—'}</span><span className="block truncate text-xs text-gray-600" title={owner?.full_name ?? owner?.email ?? undefined}>{owner?.full_name ?? owner?.email ?? 'Unassigned'}</span></Stat>
+        <Cell className="col-span-2 xl:col-span-1">
+          <Fact label="Sales"><span title={client.sales_spoc ?? undefined}>{client.sales_spoc ?? '—'}</span></Fact>
+          <Fact label="Impl"><span title={owner?.full_name ?? owner?.email ?? undefined}>{owner?.full_name ?? owner?.email ?? 'Unassigned'}</span></Fact>
+        </Cell>
       </div>
 
       {client.flagged && (
