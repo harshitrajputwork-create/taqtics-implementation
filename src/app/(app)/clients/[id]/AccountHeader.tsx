@@ -22,7 +22,7 @@ import type { Client, ClientDocument, ClientMarker, ClientPhase, ConfigOption, P
 
 function Stat({ label, children, className = '' }: { label: string; children: React.ReactNode; className?: string }) {
   return (
-    <div className={`bg-white px-4 py-2.5 min-w-0 min-[1700px]:whitespace-nowrap min-[1700px]:flex-auto ${className}`}>
+    <div className={`bg-white px-4 py-2.5 min-w-0 ${className}`}>
       <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 mb-0.5">{label}</p>
       <div className="text-sm text-gray-900">{children}</div>
     </div>
@@ -122,22 +122,20 @@ export default function AccountHeader({ client, phases, phaseMarkers, goLive, li
         </div>
       )}
 
-      {/* Wide screens: one row, each cell as wide as its content and progress takes the spare room.
-          Laptops: two rows of five, markers spanning two cells. Tablets: four columns, markers on their own row.
-          The gap-px over gray draws the dividers. */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 min-[1700px]:flex gap-px bg-gray-100 border-t border-gray-100">
+      {/* Two rows of five, the markers spanning two cells; tablets and phones stack in two columns. The gap-px over gray draws the dividers. */}
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-px bg-gray-100 border-t border-gray-100">
         <Stat label="Stores">{client.stores_subscribed ?? <span className="text-gray-400">—</span>}{liveStores != null && <span className="block text-[11px] text-gray-500">{liveStores} live</span>}</Stat>
         <Stat label="Ticket · MRR"><TicketSizeBadge size={client.ticket_size} /><span className="block text-[11px] text-gray-500 mt-0.5">{formatUsd(client.mrr_usd) ?? ''}</span></Stat>
         <Stat label="Paid on">{paid ? formatShort(paid.done_on) : <span className="font-semibold text-amber-700">Not yet</span>}</Stat>
         <Stat label="Onboarding period">{period} days</Stat>
         <Stat label="Start">{start ? formatShort(start) : <span className="text-gray-400">Not set</span>}{!client.kickoff_date && client.tentative_start && <span className="block text-[11px] text-gray-500">tentative</span>}</Stat>
-        <Stat label="Progress" className="min-[1700px]:flex-[6_1_180px]">{running && day !== null
+        <Stat label="Progress">{running && day !== null
           ? <>
               <span className="flex items-center gap-2"><span className="h-1.5 flex-1 min-w-[48px] rounded-full bg-gray-100 overflow-hidden"><span className={`block h-full rounded-full ${stage === 'overdue' ? 'bg-red-600' : stage === 'ending_soon' ? 'bg-amber-500' : 'bg-blue-600'}`} style={{ width: `${Math.min(100, Math.max(6, Math.round(day / period * 100)))}%` }} /></span><span className="text-xs text-gray-600">Day {day}/{period}</span></span>
               {left !== null && (left < 0 ? <span className="block text-xs font-semibold text-red-600 mt-0.5">{-left} days over</span> : <span className={`block text-xs font-semibold mt-0.5 ${stage === 'ending_soon' ? 'text-amber-700' : 'text-gray-700'}`}>{left} days left</span>)}
             </>
           : <span className="text-xs text-gray-500">{STAGE_LABEL[stage]}</span>}</Stat>
-        <div className="bg-white px-4 py-2.5 min-w-0 col-span-2 sm:col-span-4 sm:order-last lg:col-span-2 lg:order-none min-[1700px]:shrink-0">
+        <div className="bg-white px-4 py-2.5 min-w-0 col-span-2">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 mb-0.5">Markers</p>
           <MarkerHeadings />
           {phases.length
@@ -145,7 +143,7 @@ export default function AccountHeader({ client, phases, phaseMarkers, goLive, li
             : <MarkerBoxes target={accountTarget(client)} canEdit={canEdit} />}
         </div>
         <Stat label="Go-live confirmed">{goLive ? <span className="font-semibold">{formatShort(goLive)}</span> : <span className="text-gray-400">Not confirmed</span>}</Stat>
-        <Stat label="Sales · Impl" className="min-[1700px]:max-w-[200px]"><span className="block truncate" title={client.sales_spoc ?? undefined}>{client.sales_spoc ?? '—'}</span><span className="block truncate text-xs text-gray-600" title={owner?.full_name ?? owner?.email ?? undefined}>{owner?.full_name ?? owner?.email ?? 'Unassigned'}</span></Stat>
+        <Stat label="Sales · Impl"><span className="block truncate" title={client.sales_spoc ?? undefined}>{client.sales_spoc ?? '—'}</span><span className="block truncate text-xs text-gray-600" title={owner?.full_name ?? owner?.email ?? undefined}>{owner?.full_name ?? owner?.email ?? 'Unassigned'}</span></Stat>
       </div>
 
       {client.flagged && (
