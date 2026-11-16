@@ -63,6 +63,8 @@ export interface Client {
   /** A red flag raised for the morning scrum, with the blocker in a short comment. Anyone in the workspace can set or clear it. */
   flagged?: boolean
   flag_note?: string | null
+  hubspot_deal_id?: string | null
+  hubspot_auto_match?: boolean
   flagged_at?: string | null
   flagged_by?: string | null
   flagger?: { full_name: string | null; email: string } | null
@@ -203,6 +205,8 @@ export interface TrialAccount {
   /** A red flag raised for the morning scrum, with the blocker in a short comment. Anyone in the workspace can set or clear it. */
   flagged?: boolean
   flag_note?: string | null
+  hubspot_deal_id?: string | null
+  hubspot_auto_match?: boolean
   flagged_at?: string | null
   flagged_by?: string | null
   flagger?: { full_name: string | null; email: string } | null
@@ -229,6 +233,7 @@ export interface ConfigOption {
   config_key: string
   label: string
   sort_order: number
+  hubspot_owner_id?: string | null
   created_at: string
 }
 
@@ -373,6 +378,8 @@ export interface ClientNoteEntry {
   /** A blocker note raised the account's flag; it is resolved when the flag is cleared. */
   is_blocker?: boolean
   blocker_resolved_at?: string | null
+  hubspot_note_id?: string | null
+  hubspot_sending_at?: string | null
   created_at: string
 }
 
