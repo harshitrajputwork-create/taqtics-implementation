@@ -37,7 +37,7 @@ svg.lucide { stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; fle
 .tracker-sidebar { background:var(--surface); border-right-color:rgb(0 0 0 / .08); }
 .tracker-sidebar.rail-dark { background:#0f172a; border-right-color:#1e293b; color:#94a3b8; }
 .tracker-sidebar nav { padding-top:20px; }
-.tracker-page { max-width:1680px; margin:0; }
+.tracker-page { margin:0; }
 .tracker-page--3xl { max-width:1120px; }
 .tracker-page--5xl { max-width:1280px; }
 .tracker-page--7xl { max-width:1600px; }
