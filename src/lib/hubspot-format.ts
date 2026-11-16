@@ -50,6 +50,12 @@ export function hubspotNoteBody(note: NoteForHubspot): string {
   return lines.map(esc).join('<br>').replace(/\n/g, '<br>')
 }
 
+/** The sync label on a note card. A note is sent after its page has already rendered, so a fresh unsent note is still on its way (matches the 2-minute claim in hubspot-sync). */
+export function hubspotNoteLabel(note: { hubspot_note_id?: string | null; created_at: string }, now = new Date()): string {
+  if (note.hubspot_note_id) return 'In HubSpot'
+  return now.getTime() - new Date(note.created_at).getTime() < 2 * 60_000 ? 'Sending to HubSpot…' : 'Not sent to HubSpot'
+}
+
 // fromCodePoint throws above 0x10FFFF, so hostile entities fall back to a space
 const cp = (n: number) => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : ' ')
 

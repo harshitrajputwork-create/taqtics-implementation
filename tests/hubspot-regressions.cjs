@@ -62,6 +62,13 @@ test('activities merge without duplicates or our own notes, newest first, capped
   assert.equal(f.mergeActivities(lists, [], 2).more, true)
 })
 
+test('a note being sent says so; only an old unsent note says not sent', () => {
+  const now = new Date('2026-11-16T08:30:00Z')
+  assert.equal(f.hubspotNoteLabel({ hubspot_note_id: '545', created_at: '2026-11-16T08:00:00Z' }, now), 'In HubSpot')
+  assert.equal(f.hubspotNoteLabel({ hubspot_note_id: null, created_at: '2026-11-16T08:29:10Z' }, now), 'Sending to HubSpot…')
+  assert.equal(f.hubspotNoteLabel({ hubspot_note_id: null, created_at: '2026-11-16T08:27:00Z' }, now), 'Not sent to HubSpot')
+})
+
 const loadHs = () => loadTs('src/lib/hubspot.ts', { react: { cache: fn => fn } })
 test('without a token HubSpot reports not connected and sends nothing', async () => {
   delete process.env.HUBSPOT_ACCESS_TOKEN; let called = 0; globalThis.fetch = async () => { called++ }

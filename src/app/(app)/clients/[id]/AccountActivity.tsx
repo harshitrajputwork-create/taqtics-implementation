@@ -9,6 +9,7 @@ import DateInput from '@/components/ui/DateInput'
 import MentionTextarea from '@/components/MentionTextarea'
 import RichText from '@/components/RichText'
 import HubspotLogs from '@/components/HubspotLogs'
+import { hubspotNoteLabel } from '@/lib/hubspot-format'
 import { CompleteIcon } from '@/components/icons'
 import { setAccountFlagAction } from '@/app/(app)/flag-actions'
 import { NOTE_KINDS, NOTE_TEAMS } from '@/lib/trials'
@@ -47,7 +48,7 @@ function NoteCard({ note, currentUserId, flagged, canResolve, busy, hubspotLinke
           </button>
         )}
         <span className="ml-auto flex items-center gap-1 text-[11px] text-gray-400" suppressHydrationWarning>
-          {hubspotLinked && !note.is_personal && <span>{note.hubspot_note_id ? 'In HubSpot' : 'Not sent to HubSpot'}</span>}
+          {hubspotLinked && !note.is_personal && <span suppressHydrationWarning>{hubspotNoteLabel(note)}</span>}
           {format(parseISO(note.created_at), 'd MMM yyyy, h:mm a')}
           {openBlocker && canResolve && <button type="button" onClick={onResolve} disabled={busy} className="ml-1 px-2 py-0.5 text-[11px] font-medium text-red-700 border border-red-200 rounded hover:bg-red-50">Resolve blocker</button>}
           {own && <button type="button" onClick={() => { if (!confirm) { setConfirm(true); return } onDelete() }} onBlur={() => setConfirm(false)} aria-label={confirm ? 'Confirm delete note' : 'Delete note'} title={confirm ? 'Click again to confirm' : 'Delete'} className={`p-0.5 rounded sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 ${confirm ? 'sm:opacity-100 text-red-600' : 'text-gray-300 hover:text-red-600'}`}><Trash2 className="w-3.5 h-3.5" /></button>}
@@ -121,6 +122,8 @@ export default function AccountActivity({ clientId, clientName, showHubspot, hub
         await addClientNoteAction(clientId, content, personal, followUp || null, mentionedIds, personal ? { kind } : { team: tab === 'sales' || tab === 'impl' ? tab : team, kind, spokeWith, blocker })
         setContent(''); setMentionedIds([]); setSpokeWith(''); setFollowUp(''); setBlocker(false)
         router.refresh()
+        // The copy to HubSpot finishes after this response; look again so the label catches up.
+        if (hubspotLinked && !personal) setTimeout(() => router.refresh(), 6000)
       } catch (reason) { setError(actionErrorMessage(reason, 'Could not post the note.')) }
     })
   }

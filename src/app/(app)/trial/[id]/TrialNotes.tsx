@@ -16,6 +16,7 @@ import { actionErrorMessage } from '@/lib/action-error'
 import { formatDate, todayIso } from '@/lib/utils'
 import { addTrialNoteAction, deleteTrialNoteAction, toggleTrialNoteDeadlineDoneAction } from '../actions'
 import type { ClientNoteEntry, Profile, TrialMilestone } from '@/lib/types'
+import { hubspotNoteLabel } from '@/lib/hubspot-format'
 
 type Team = 'sales' | 'impl'
 type Kind = 'note' | 'meeting' | 'call' | 'email'
@@ -51,7 +52,7 @@ function NoteRow({ note, currentUserId, flagged, canEdit, hubspotLinked, onDelet
             </button>
           )}
           <span className="ml-auto flex items-center gap-1">
-            {hubspotLinked && !note.is_personal && <span className="text-[11px] text-gray-400">{note.hubspot_note_id ? 'In HubSpot' : 'Not sent to HubSpot'}</span>}
+            {hubspotLinked && !note.is_personal && <span className="text-[11px] text-gray-400" suppressHydrationWarning>{hubspotNoteLabel(note)}</span>}
             {openBlocker && canEdit && <button type="button" onClick={onResolve} disabled={busy} className="text-[11px] font-medium text-red-700 border border-red-200 rounded px-2 py-0.5 hover:bg-red-50">Resolve blocker</button>}
             {isOwn && (
               <button type="button" onClick={() => { if (!confirmDel) { setConfirmDel(true); return } onDelete() }} onBlur={() => setConfirmDel(false)}
@@ -118,6 +119,8 @@ export default function TrialNotes({ trialId, trialName, showHubspot, hubspotLin
         await addTrialNoteAction(trialId, content, followUp || null, mentionedIds, spokeWith || null, { team, kind, blocker })
         setContent(''); setMentionedIds([]); setSpokeWith(''); setFollowUp(''); setBlocker(false)
         router.refresh()
+        // The copy to HubSpot finishes after this response; look again so the label catches up.
+        if (hubspotLinked) setTimeout(() => router.refresh(), 6000)
       } catch (reason) { setError(actionErrorMessage(reason, 'Could not post the note.')) }
     })
   }
