@@ -12,6 +12,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Implementations and Free trials have a Status filter: pick one or more statuses to see those accounts across the whole list.",
       "Smaller, consistent text across the app: 13px for body text, 12px for secondary text and labels, and slightly smaller headings. Numbers in tables line up.",
       "Column filters: every column header on Implementations and Free trials has a filter icon. Tick one or more values (a country, a month, Done, Over, None ticked and so on) to keep only those rows. Status, Sales, Impl, Country and Ticket size share their selection with the dropdowns above the table.",
+      "The Ticket size column on both lists shows just the size badge; hover it to see the MRR, or on a trial without one, the size's monthly range.",
       "Columns: hide the columns you don't need on Implementations and Free trials. Your choice is remembered on this browser; Show all columns brings them back.",
       "Layout fixes: summary cards no longer squeeze their labels, marker and milestone headings are readable, the client and trial headers stack into rows on smaller screens, long Analytics labels wrap instead of being cut off, and the Planner's Add a task form no longer crams its fields.",
     ],

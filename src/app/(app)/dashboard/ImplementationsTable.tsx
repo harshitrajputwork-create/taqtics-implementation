@@ -75,7 +75,7 @@ const FILTERS: Record<string, ColumnFilter<AccountRow>> = {
 }
 
 // Table columns in order; null ones (flag, account) are always shown.
-const COLUMNS = [null, null, 'Country', 'Stores', 'Ticket · MRR', 'Paid on', 'Onboarding period', 'Start', 'Progress', 'Days left', 'Markers', 'Go-live confirmed', 'Status', 'Sales', 'Impl', 'Subdomain']
+const COLUMNS = [null, null, 'Country', 'Stores', 'Ticket size', 'Paid on', 'Onboarding period', 'Start', 'Progress', 'Days left', 'Markers', 'Go-live confirmed', 'Status', 'Sales', 'Impl', 'Subdomain']
 
 export default function ImplementationsTable({ clients, latestNotes, configOptions, members, currentUserId, isAdmin, isVisitor }: {
   clients: AccountRow[]
@@ -181,7 +181,7 @@ export default function ImplementationsTable({ clients, latestNotes, configOptio
                   <th className={th}>{head('account', 'Account')}</th>
                   <th className={th}>{head('country', 'Country')}</th>
                   <th className={`${th} text-right`}>{head('stores', 'Stores', true)}</th>
-                  <th className={th}>{head('ticket', <>Ticket<span className="block font-normal normal-case tracking-normal">MRR</span></>)}</th>
+                  <th className={th}>{head('ticket', <>Ticket<span className="block">size</span></>)}</th>
                   <th className={th}>{head('paid', <>Paid<span className="block">on</span></>)}</th>
                   <th className={th}>{head('period', <>Onboard.<span className="block">period</span></>)}</th>
                   <th className={th}>{head('start', 'Start')}</th>
@@ -226,8 +226,9 @@ export default function ImplementationsTable({ clients, latestNotes, configOptio
                         {c.live_stores != null && <span className="block text-[11px] text-gray-500">{c.live_stores} live</span>}
                       </td>
                       <td className="px-2.5 py-2.5 whitespace-nowrap">
-                        <TicketSizeBadge size={c.ticket_size} />
-                        <span className="block mt-1 text-[11px] text-gray-500">{formatUsd(c.mrr_usd) ?? ''}</span>
+                        {c.ticket_size
+                          ? <span title={formatUsd(c.mrr_usd) ? `MRR ${formatUsd(c.mrr_usd)}` : 'MRR not set'} className="cursor-help"><TicketSizeBadge size={c.ticket_size} /></span>
+                          : <span className="text-gray-400" title={formatUsd(c.mrr_usd) ? `MRR ${formatUsd(c.mrr_usd)}` : undefined}>—</span>}
                       </td>
                       <td className={`px-2.5 py-2.5 whitespace-nowrap ${paid ? 'text-gray-700' : 'font-semibold text-amber-700'}`}>{paid ? formatShort(paid.done_on) : 'Not yet'}</td>
                       <td className="px-2.5 py-2.5 whitespace-nowrap text-gray-700">{period} days</td>

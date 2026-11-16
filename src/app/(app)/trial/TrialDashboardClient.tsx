@@ -185,7 +185,7 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
         {filterOf('ticket', 'Ticket sizes', false)}
         {/* Table columns in order; null ones (flag, account) are always shown. Feedback shows only on Completed. */}
         <ColumnPicker tableClass="trial-table" storageKey="columns:trials" accentColor="purple"
-          columns={[null, null, 'Country', 'Stores', 'Ticket · MRR', 'Trial period', 'Start', 'Progress', 'Days left', 'Milestones', 'Status', ...(showFeedback ? ['Feedback'] : []), 'Sales', 'Impl', 'Subdomain']} />
+          columns={[null, null, 'Country', 'Stores', 'Ticket size', 'Trial period', 'Start', 'Progress', 'Days left', 'Milestones', 'Status', ...(showFeedback ? ['Feedback'] : []), 'Sales', 'Impl', 'Subdomain']} />
         {anyFilter && <button onClick={() => setPicked({})} className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700 px-2 py-1.5"><X className="w-3 h-3" />Clear filters</button>}
         <span className="text-xs text-gray-500">{filtered.length} of {trials.length} trials · sorted by what needs attention</span>
         <span className="ml-auto flex items-center gap-3 text-[11px] text-gray-500">
@@ -207,7 +207,7 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
                   <th className={th}>{head('account', 'Account')}</th>
                   <th className={th}>{head('country', 'Country')}</th>
                   <th className={`${th} text-right`}>{head('stores', <>Stores<span className="block font-normal normal-case tracking-normal">trial / total</span></>, true)}</th>
-                  <th className={th}>{head('ticket', <>Ticket<span className="block font-normal normal-case tracking-normal">MRR</span></>)}</th>
+                  <th className={th}>{head('ticket', <>Ticket<span className="block">size</span></>)}</th>
                   <th className={th}>{head('period', <>Trial<span className="block">period</span></>)}</th>
                   <th className={th}>{head('start', 'Start')}</th>
                   <th className={th}>{head('progress', 'Progress')}</th>
@@ -247,8 +247,10 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
                         </> : <span className="text-sm text-gray-400">—</span>}
                       </td>
                       <td className="px-3 py-3 whitespace-nowrap">
-                        {t.company_size ? <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${TICKET_SIZE_COLOR[t.company_size] ?? 'bg-gray-100 text-gray-600'}`}>{t.company_size}</span> : <span className="text-sm text-gray-400">—</span>}
-                        <span className="block mt-1 text-[11px] text-gray-500">{formatUsd(t.mrr_usd) ?? (t.company_size ? TRIAL_TICKET_BANDS[t.company_size] : '')}</span>
+                        {/* The monthly value shows on hover: the trial's MRR if set, otherwise the size's band. */}
+                        {t.company_size
+                          ? <span title={formatUsd(t.mrr_usd) ? `MRR ${formatUsd(t.mrr_usd)}` : TRIAL_TICKET_BANDS[t.company_size]} className={`cursor-help text-[11px] font-semibold px-2 py-0.5 rounded-full border ${TICKET_SIZE_COLOR[t.company_size] ?? 'bg-gray-100 text-gray-600'}`}>{t.company_size}</span>
+                          : <span className="text-sm text-gray-400" title={formatUsd(t.mrr_usd) ? `MRR ${formatUsd(t.mrr_usd)}` : undefined}>—</span>}
                       </td>
                       <td className="px-3 py-3 text-sm text-gray-700 whitespace-nowrap">{trialLength(t)} days</td>
                       <td className="px-3 py-3 text-sm text-gray-700 whitespace-nowrap">
