@@ -4,8 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { format, parseISO } from 'date-fns'
 import { Calendar, ExternalLink, Mail, NotebookPen, Phone, SquareCheck } from 'lucide-react'
-import { linkHubspotDealAction, loadHubspotLogsAction, searchHubspotDealsAction, unlinkHubspotDealAction, type HubspotItem, type HubspotTabState } from '@/app/(app)/hubspot-actions'
-import type { DealSummary } from '@/lib/hubspot'
+import { linkHubspotDealAction, loadHubspotLogsAction, searchHubspotDealsAction, unlinkHubspotDealAction, type DealCandidate, type HubspotItem, type HubspotTabState } from '@/app/(app)/hubspot-actions'
 import HubspotCreateDeal from './HubspotCreateDeal'
 
 type Accent = 'blue' | 'purple'
@@ -19,14 +18,14 @@ const TYPE: Record<HubspotItem['type'], { label: string; Icon: typeof Mail }> = 
   meeting: { label: 'Meeting', Icon: Calendar }, task: { label: 'Task', Icon: SquareCheck },
 }
 const ghost = 'px-2.5 py-1 text-xs font-medium rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50 disabled:opacity-40'
-const dealLine = (d: DealSummary & { ownerName?: string | null }) => [d.pipelineLabel && d.stageLabel ? `${d.pipelineLabel} / ${d.stageLabel}` : d.stageLabel ?? d.pipelineLabel, d.ownerName, d.amount ? `$${d.amount}` : null].filter(Boolean).join(' · ')
+const dealLine = (d: DealCandidate) => [d.pipelineLabel && d.stageLabel ? `${d.pipelineLabel} / ${d.stageLabel}` : d.stageLabel ?? d.pipelineLabel, d.ownerName, d.amount ? `$${d.amount}` : null].filter(Boolean).join(' · ')
 
 function ExternalLinkText({ href, children, className }: { href: string; children: React.ReactNode; className: string }) {
   return <a href={href} target="_blank" rel="noopener noreferrer" className={`inline-flex items-center gap-1 text-xs font-medium hover:underline ${className}`}>{children}<ExternalLink className="w-3 h-3" aria-hidden="true" /></a>
 }
 
 function DealPicker({ initial, accent, busy, onLink, onCancel }: {
-  initial: DealSummary[]; accent: Accent; busy: boolean; onLink: (id: string) => void; onCancel?: () => void
+  initial: DealCandidate[]; accent: Accent; busy: boolean; onLink: (id: string) => void; onCancel?: () => void
 }) {
   const [query, setQuery] = useState('')
   const [deals, setDeals] = useState(initial)
@@ -89,14 +88,17 @@ export default function HubspotLogs({ kind, accountId, accountName, accent, hubs
   kind: Kind; accountId: string; accountName: string; accent: Accent; hubspotLinked: boolean; onCount?: (count: number | null) => void
 }) {
   const router = useRouter()
+  const latest = useRef(0)
   const [data, setData] = useState<HubspotTabState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [mode, setMode] = useState<'view' | 'change' | 'create'>('view')
   const [busy, setBusy] = useState(false)
   const load = useCallback(async () => {
+    const mine = ++latest.current
     setError(null); setData(null)
     const r = await loadHubspotLogsAction(kind, accountId)
-    if ('error' in r) { setError(r.error); onCount?.(null) } else { setData(r); setMode('view'); onCount?.(r.status === 'linked' ? r.items.length : null) }
+    if (mine !== latest.current) return
+    if ('error' in r) { setError(r.error); setMode('view'); onCount?.(null) } else { setData(r); setMode('view'); onCount?.(r.status === 'linked' ? r.items.length : null) }
   }, [kind, accountId, onCount])
   useEffect(() => { load() }, [load])
 
@@ -111,7 +113,7 @@ export default function HubspotLogs({ kind, accountId, accountName, accent, hubs
   const unlink = () => { if (window.confirm('Unlink this deal? Notes already sent stay in HubSpot.')) act(() => unlinkHubspotDealAction(kind, accountId)) }
   const unlinkButton = <button type="button" disabled={busy} onClick={unlink} className={ghost}>Unlink</button>
 
-  if (mode === 'create') return <HubspotCreateDeal kind={kind} accountId={accountId} accent={accent} onCancel={() => setMode('view')} onDone={async () => { router.refresh(); await load() }} />
+  if (mode === 'create') return <HubspotCreateDeal kind={kind} accountId={accountId} accent={accent} onCancel={() => setMode('view')} onDone={() => { router.refresh(); return load() }} />
   if (error && !data) return (
     <div role="alert" className="py-4 text-center space-y-2">
       <p className="text-sm text-gray-700">{error}</p>

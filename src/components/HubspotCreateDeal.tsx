@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import Select from '@/components/ui/Select'
 import { companyContactsAction, createHubspotDealAction, hubspotCreateOptionsAction, type CreateProgress } from '@/app/(app)/hubspot-actions'
@@ -9,6 +9,7 @@ type Options = Exclude<Awaited<ReturnType<typeof hubspotCreateOptionsAction>>, {
 type Person = { name: string; email: string | null; phone: string | null }
 type Existing = { id: string; name: string; email: string | null }
 const NEW = 'new'
+const NONE = ''
 const input = 'w-full text-sm border border-gray-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-gray-400 bg-white'
 const ghost = 'px-2.5 py-1 text-xs font-medium rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50 disabled:opacity-40'
 
@@ -18,11 +19,11 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 const progressText = (p: CreateProgress) => [p.companyId && 'company', p.contactIds?.length && `${p.contactIds.length} ${p.contactIds.length === 1 ? 'contact' : 'contacts'}`, p.dealId && 'deal'].filter(Boolean).join(', ')
 
 export default function HubspotCreateDeal({ kind, accountId, accent, onDone, onCancel }: {
-  kind: 'client' | 'trial'; accountId: string; accent: 'blue' | 'purple'; onDone: () => void; onCancel: () => void
+  kind: 'client' | 'trial'; accountId: string; accent: 'blue' | 'purple'; onDone: () => void | Promise<void>; onCancel: () => void
 }) {
   const [opts, setOpts] = useState<Options | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [companyId, setCompanyId] = useState(NEW)
+  const [companyId, setCompanyId] = useState(NONE)
   const [companyName, setCompanyName] = useState('')
   const [country, setCountry] = useState('')
   const [existing, setExisting] = useState<Existing[]>([])
@@ -37,6 +38,7 @@ export default function HubspotCreateDeal({ kind, accountId, accent, onDone, onC
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [progress, setProgress] = useState<CreateProgress>({})
+  const pickSeq = useRef(0)
 
   useEffect(() => {
     hubspotCreateOptionsAction(kind, accountId).then(r => {
@@ -46,15 +48,17 @@ export default function HubspotCreateDeal({ kind, accountId, accent, onDone, onC
       setPeople(r.prospects.map(p => ({ ...p, on: true })))
       setPipelineId(r.pipelines[0]?.id ?? ''); setStageId(r.pipelines[0]?.stages[0]?.id ?? '')
       setAmount(r.amount === null ? '' : String(r.amount)); setOwnerId(r.ownerId ?? '')
-      if (r.companies[0]) pickCompany(r.companies[0].id)
+      if (!r.companies.length) setCompanyId(NEW)
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, accountId])
 
   async function pickCompany(id: string) {
+    const mine = ++pickSeq.current
     setCompanyId(id); setExisting([]); setExistingOn(new Set())
     if (id === NEW) return
     const r = await companyContactsAction(id)
+    if (mine !== pickSeq.current) return
     if ('error' in r) { setError(r.error); return }
     setExisting(r); setExistingOn(new Set(r.map(c => c.id)))
   }
@@ -64,7 +68,7 @@ export default function HubspotCreateDeal({ kind, accountId, accent, onDone, onC
   const setExtraAt = (i: number, patch: Partial<(typeof extra)[number]>) => setExtra(extra.map((e, j) => j === i ? { ...e, ...patch } : e))
 
   async function submit() {
-    if (!opts || busy) return
+    if (!opts || busy || !companyId) return
     const n = amount.trim() === '' ? null : Number(amount)
     if (n !== null && !(Number.isFinite(n) && n >= 0)) { setError('Amount must be a number of 0 or more.'); return }
     const prospects = [
@@ -76,9 +80,8 @@ export default function HubspotCreateDeal({ kind, accountId, accent, onDone, onC
       companyId: companyId === NEW ? null : companyId, companyName, country: country.trim() || null, prospects,
       existingContactIds: [...existingOn], dealName, pipelineId, stageId, amount: n, ownerId: ownerId || null,
     }, progress)
-    setBusy(false)
-    if ('error' in r) { setError(r.error); setProgress(r.progress); return }
-    onDone()
+    if ('error' in r) { setBusy(false); setError(r.error); setProgress(r.progress); return }
+    await onDone() // stays disabled: the form is replaced once the tab reloads, so a second press cannot create twice
   }
 
   if (loadError) return <div role="alert" className="py-4 text-center space-y-2"><p className="text-sm text-gray-700">{loadError}</p><button type="button" onClick={onCancel} className={ghost}>Back</button></div>
@@ -144,7 +147,7 @@ export default function HubspotCreateDeal({ kind, accountId, accent, onDone, onC
       {created && <p className="text-xs text-gray-600">Created so far: {created}. Fix the problem and press Create in HubSpot again to finish.</p>}
       {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
       <div className="flex items-center gap-2">
-        <button type="submit" disabled={busy} className={`px-3 py-1.5 text-xs font-semibold text-white rounded-lg disabled:opacity-40 ${accent === 'blue' ? 'bg-blue-600 hover:bg-blue-700' : 'bg-purple-600 hover:bg-purple-700'}`}>{busy ? 'Creating…' : 'Create in HubSpot'}</button>
+        <button type="submit" disabled={busy || !companyId} className={`px-3 py-1.5 text-xs font-semibold text-white rounded-lg disabled:opacity-40 ${accent === 'blue' ? 'bg-blue-600 hover:bg-blue-700' : 'bg-purple-600 hover:bg-purple-700'}`}>{busy ? 'Creating…' : 'Create in HubSpot'}</button>
         <button type="button" onClick={onCancel} disabled={busy} className={ghost}>Cancel</button>
       </div>
     </form>

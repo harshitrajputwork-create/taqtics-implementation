@@ -223,7 +223,7 @@ test('deleting a copy: no id is fine, a failure or missing token reports false',
 let role, configured, db, rpcCalls, afterCalls, searchHits, dealFails, companiesCreated, hubspotDown, pushed, takenFails, contactsCreated, dealsCreated
 function resetActions() {
   contactsCreated = 0; dealsCreated = []; takenFails = false; role = 'member'; configured = true; rpcCalls = []; afterCalls = []; dealFails = false; companiesCreated = 0; hubspotDown = false; pushed = []
-  searchHits = [{ id: '4', name: 'Quickmart Kenya - Renewal' }]
+  searchHits = [{ id: '4', name: 'Quickmart Kenya - Renewal', ownerId: 'o1' }]
   db = {
     clients: [{ id: 'c1', name: 'Quickmart Kenya', hubspot_deal_id: null, hubspot_auto_match: true, sales_spoc: 'Asha', mrr_usd: 500, country: 'Kenya' }],
     trial_accounts: [{ id: 't1', name: 'Quickmart Kenya', hubspot_deal_id: null, hubspot_auto_match: true, sales_spoc: 'Asha', mrr_usd: 500, country: 'Kenya', converted_client_id: null }],
@@ -322,6 +322,7 @@ test('deal search ignores one-letter queries; link and unlink call the rpc', asy
   resetActions()
   assert.deepEqual(await act.searchHubspotDealsAction(' a '), [])
   assert.equal((await act.searchHubspotDealsAction(' Quick ')).length, 1)
+  assert.equal((await act.searchHubspotDealsAction(' Quick '))[0].ownerName, 'Asha Rao')
   assert.deepEqual(await act.linkHubspotDealAction('client', 'c1', '4'), {}); assert.equal(rpcCalls[0].p_deal_id, '4')
   assert.deepEqual(await act.unlinkHubspotDealAction('client', 'c1'), {}); assert.equal(rpcCalls[1].p_deal_id, null)
 })

@@ -11,10 +11,11 @@ import {
   hubspotConfigured, listActivities, listOwners, listPipelines, recordUrl, searchCompanies, searchDeals, type DealSummary,
 } from '@/lib/hubspot'
 
+export type DealCandidate = DealSummary & { ownerName: string | null }
 export type HubspotItem = HubspotActivity & { ownerName: string | null; url: string }
 export type HubspotTabState =
   | { status: 'not_connected' }
-  | { status: 'unlinked'; candidates: DealSummary[] }
+  | { status: 'unlinked'; candidates: DealCandidate[] }
   | { status: 'linked'; deal: DealSummary & { ownerName: string | null; url: string }; items: HubspotItem[]; more: boolean; allUrl: string }
 export type CreateProgress = { companyId?: string; contactIds?: string[]; dealId?: string }
 type Prospect = { name: string; email: string | null; phone: string | null }
@@ -61,6 +62,12 @@ async function dealIdsTakenElsewhere({ supabase }: Session, a: AccountRef, skip:
   return taken
 }
 
+async function withOwners(deals: DealSummary[]): Promise<DealCandidate[]> {
+  if (!deals.length) return []
+  const owners = await listOwners()
+  return deals.map(d => ({ ...d, ownerName: owners.find(o => o.id === d.ownerId)?.name ?? null }))
+}
+
 // hubspot.ts only throws fixed messages (never the token or request detail), so they pass through.
 const hubspotMessage = (error: unknown) => error instanceof HubspotError ? { error: error.message } : actionError(error)
 
@@ -90,7 +97,7 @@ export async function loadHubspotLogsAction(kind: 'client' | 'trial', id: string
         if (match) { dealId = match; await linkAndBackfill(session, a, match) }
       }
     }
-    if (!dealId) return { status: 'unlinked', candidates }
+    if (!dealId) return { status: 'unlinked', candidates: await withOwners(candidates) }
 
     const deal = await getDeal(dealId)
     const column = kind === 'client' ? 'client_id' : 'trial_account_id'
@@ -114,11 +121,11 @@ export async function loadHubspotLogsAction(kind: 'client' | 'trial', id: string
   } catch (error) { return hubspotMessage(error) }
 }
 
-export async function searchHubspotDealsAction(query: string): Promise<DealSummary[] | { error: string }> {
+export async function searchHubspotDealsAction(query: string): Promise<DealCandidate[] | { error: string }> {
   try {
     await requireMutation()
     const q = String(query ?? '').trim()
-    return q.length < 2 ? [] : await searchDeals(q)
+    return q.length < 2 ? [] : await withOwners(await searchDeals(q))
   } catch (error) { return hubspotMessage(error) }
 }
 
