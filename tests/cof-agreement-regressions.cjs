@@ -97,6 +97,38 @@ test('trials run 5 days unless set, and their stage comes from the start date an
   // The ticket size follows the monthly value.
   assert.deepEqual([210, 300, 540, 750, 1100, 1500, 1850, 0, null].map(ticketForMrr), ['Small','Medium','Medium','Large','Large','Large','Enterprise',null,null])
 })
+test('analytics: conversion counts closed trials, lateness follows the period, themes and pivots group correctly',()=>{
+  const a = loadTs('src/lib/analytics.ts')
+  const today = new Date('2026-11-13T12:00:00')
+  const t = (id, status, extra = {}) => ({ id, name: id, status, sales_spoc: 'Riti', company_size: 'Medium', mrr_usd: 500, country: 'India, UAE', industry: 'QSR', modules: ['Checklists & Forms'], use_cases: [], milestones: [], created_at: '2026-11-01T00:00:00Z', trial_start_date: null, trial_end_date: null, trial_period_days: 5, owner: { full_name: 'Lakshmi Sharma', email: 'l@x' }, ...extra })
+  const trials = [
+    t('won', 'Converted', { trial_start_date: '2026-10-01', trial_end_date: '2026-10-09', company_size: 'Large', mrr_usd: 900 }),
+    t('lost', 'Lost', { trial_start_date: '2026-10-01', trial_end_date: '2026-10-05' }),
+    t('stalled', 'Stalled', { trial_start_date: '2026-11-01' }),
+    t('running', 'Active', { trial_start_date: '2026-11-11', milestones: [{ milestone: 'configured', done_on: '2026-11-11' }], use_cases: [{ module: 'Operational Audit', status: 'in_use' }] }),
+    t('new', 'Active'),
+  ]
+  const k = a.trialKpis(trials, today)
+  assert.equal(k.closed, 3); assert.equal(k.won, 1); assert.equal(Math.round(k.conversion * 100), 33)
+  assert.equal(k.wonMrr, 900); assert.equal(k.lostMrr, 1000); assert.equal(k.pipeline, 1000)
+  assert.equal(a.trialDaysLate(trials[0], today), 3, 'an 8-day run of a 5-day trial is 3 days late')
+  assert.equal(a.trialDaysLate(trials[1], today), 0)
+  assert.equal(a.trialDaysLate(trials[2], today), 7, 'a stalled trial keeps counting')
+  assert.equal(a.trialDaysLate(trials[4], today), null)
+  assert.deepEqual(a.trialFunnel(trials, today).slice(0, 3).map(s => s.count), [5, 4, 1])
+  assert.deepEqual(a.trialProducts(trials[3]), ['Checklists & Forms', 'Operational Audit'])
+  const byCountry = a.conversionBy(trials, x => x.country.split(',').map(c => c.trim()))
+  assert.deepEqual(byCountry.map(r => [r.key, r.total, r.won, r.closed]), [['India', 5, 1, 3], ['UAE', 5, 1, 3]])
+  assert.equal(a.filterTrials(trials, { ...a.EMPTY_FILTERS, products: ['Operational Audit'] }, today).length, 1)
+  assert.equal(a.filterTrials(trials, { ...a.EMPTY_FILTERS, outcome: 'lost_stalled' }, today).length, 2)
+  assert.equal(a.blockerTheme('Client IT is blocking SSO'), 'IT, SSO or integration')
+  assert.equal(a.blockerTheme('Waiting on the store list from the client'), 'Client data or inputs pending')
+  assert.equal(a.blockerTheme('Kickoff on hold until the client approves the quote'), 'Commercial / budget')
+  assert.equal(a.blockerTheme('drgergsfgs'), 'Other')
+  const p = a.pivot(trials, x => [x.sales_spoc], x => [x.company_size], 'mrr')
+  assert.deepEqual(p.cols, ['Medium', 'Large'])
+  assert.equal(p.value(p.cell('Riti', 'Medium')), 2000)
+})
 test('several countries are kept in one country value and each is matched for time zones',()=>{
   const { countryList, joinCountries, countryZones } = loadTs('src/lib/countries.ts')
   assert.deepEqual(countryList('India, United Arab Emirates'), ['India','United Arab Emirates'])

@@ -7,6 +7,17 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-11-14',
+    version: 'v1.21',
+    changes: [
+      "Analytics (in the sidebar, under Planner): conversion, MRR, products, delays and blockers across trials and onboardings, filtered by period, sales and IMPL reps, account size, product, trial outcome, country and sector.",
+      "Overview: the trial funnel, conversion by account size, country and sector, trial MRR by size, and trials started per month.",
+      "Sales & IMPL reps: trials by account size for each rep, conversion, won MRR, pipeline, average days late, onboardings, overdue and blockers.",
+      "Products: trials and onboardings per product, use-case adoption, conversion when included, conversion by number of products, and products pushed by each rep.",
+      "Delays & blockers: where trials and onboardings run late, blockers grouped by theme, the latest blockers and the most delayed accounts. Explore: pick rows, columns and a measure, click a cell to see its accounts, and download it as CSV.",
+    ],
+  },
+  {
+    date: '2026-11-14',
     version: 'v1.20',
     changes: [
       "Phased roll-outs: add phases in Edit details (Account / Phase 1 / + Add phase). Each phase has its own stores, products, MRR, implementation SPOC, tentative and actual start, onboarding period, go-live date, signed Phase Activation Order and nine markers; Paid comes from the account.",
