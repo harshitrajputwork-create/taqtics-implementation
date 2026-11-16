@@ -44,7 +44,7 @@ export default function OnboardingPlan({ target, canEdit, heading, extra, bare }
             <tr className="text-left text-[10px] font-semibold uppercase tracking-wider text-gray-500">
               <th className="pl-4 py-2 w-[230px]">Marker</th><th className="px-2 w-[60px]">Planned</th><th className="px-2 w-[130px]">Actual</th><th className="px-1 w-[64px]" />
               <th className="relative pr-4">
-                <div className="relative h-4">{ticks.map(t => <span key={t} className="absolute -translate-x-1/2 font-normal normal-case tracking-normal text-gray-400" style={{ left: pos(t) }}>{format(parseISO(t), 'd MMM')}</span>)}</div>
+                <div className="relative h-4">{ticks.map(t => <span key={t} className="absolute -translate-x-1/2 whitespace-nowrap font-normal normal-case tracking-normal text-gray-400" style={{ left: pos(t) }}>{format(parseISO(t), 'd MMM')}</span>)}</div>
               </th>
             </tr>
           </thead>

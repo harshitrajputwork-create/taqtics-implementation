@@ -6,6 +6,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-11-16',
+    version: 'v1.22',
+    changes: [
+      "Implementations and Free trials have a Status filter: pick one or more statuses to see those accounts across the whole list.",
+      "Layout fixes: summary cards no longer squeeze their labels, marker and milestone headings are readable, the client and trial headers stack into rows on smaller screens, long Analytics labels wrap instead of being cut off, and the Planner's Add a task form no longer crams its fields.",
+    ],
+  },
+  {
     date: '2026-11-14',
     version: 'v1.21',
     changes: [

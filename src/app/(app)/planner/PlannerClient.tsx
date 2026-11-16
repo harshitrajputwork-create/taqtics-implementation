@@ -192,7 +192,7 @@ export default function PlannerClient({
           placeholder="What needs to happen?"
           className={`${inputCls} w-full`}
         /></label>
-        <div className="tracker-task-fields grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-3 mb-3">
+        <div className="tracker-task-fields grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-3">
           <label className="tracker-field"><span>Team</span><input value={team} onChange={(e) => setTeam(e.target.value)} list="planner-team-options" className={inputCls} /></label>
           <label className="tracker-field"><span>Person</span><input value={person} onChange={(e) => setPerson(e.target.value)} list="planner-person-options" className={inputCls} /></label>
           <label className="tracker-field"><span>Account</span><input value={account} onChange={(e) => setAccount(e.target.value)} placeholder="Client, trial or any name" list="planner-account-options" className={inputCls} /></label>

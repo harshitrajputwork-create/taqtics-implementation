@@ -83,7 +83,8 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
   const [implF, setImplF] = useState<string[]>([])
   const [countryF, setCountryF] = useState<string[]>([])
   const [sizeF, setSizeF] = useState<string[]>([])
-  const anyFilter = salesF.length || implF.length || countryF.length || sizeF.length
+  const [statusF, setStatusF] = useState<string[]>([])
+  const anyFilter = salesF.length || implF.length || countryF.length || sizeF.length || statusF.length
 
   const counts = useMemo(() => Object.fromEntries(CARDS.map(c => [c.key, trials.filter(c.test).length])) as Record<CardKey, number>, [trials])
   const storesInTrial = trials.filter(t => isRunning(t)).reduce((sum, t) => sum + (t.stores_in_trial ?? 0), 0)
@@ -98,9 +99,10 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
       if (implF.length && !implF.includes(ownerName(t) ?? '')) return false
       if (countryF.length && !countryList(t.country).some(c => countryF.includes(c))) return false
       if (sizeF.length && !sizeF.includes(t.company_size ?? '')) return false
+      if (statusF.length && !statusF.includes(STAGE_LABEL[trialStage(t)])) return false
       return true
     }).sort((a, b) => attentionRank(a) - attentionRank(b) || (trialDaysLeft(a) ?? 999) - (trialDaysLeft(b) ?? 999) || (a.trial_start_date ?? '9999').localeCompare(b.trial_start_date ?? '9999') || a.name.localeCompare(b.name))
-  }, [trials, card, search, salesF, implF, countryF, sizeF])
+  }, [trials, card, search, salesF, implF, countryF, sizeF, statusF])
 
   const showFeedback = card === 'completed'
   const th = 'text-left text-[10px] font-semibold text-gray-500 uppercase tracking-wider px-3 py-3 align-bottom'
@@ -129,12 +131,12 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
       </div>
 
       {/* Summary cards; each one filters the list. */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 2xl:grid-cols-12 gap-2 mb-4">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-2 mb-4">
         {CARDS.map(c => (
           <button key={c.key} type="button" onClick={() => setCard(c.key)} aria-pressed={card === c.key}
             className={`trial-card text-left rounded-lg border px-3 py-2 transition-colors ${card === c.key ? 'border-purple-500 bg-purple-50/60 ring-1 ring-purple-400' : 'border-gray-200 bg-white hover:border-gray-300'}`}>
             <span className={`block text-xl font-semibold ${['overdue', 'blocked'].includes(c.key) && counts[c.key] ? 'text-red-600' : ['ending_soon', 'no_usage', 'closure_due'].includes(c.key) && counts[c.key] ? 'text-amber-700' : 'text-gray-900'}`}>{counts[c.key]}</span>
-            <span className="flex items-center gap-1.5 text-[11px] text-gray-600 whitespace-nowrap"><span className={`w-1.5 h-1.5 rounded-full ${c.dot}`} aria-hidden="true" />{c.label}</span>
+            <span className="flex items-center gap-1.5 text-[11px] text-gray-600 whitespace-nowrap"><span className={`w-1.5 h-1.5 shrink-0 rounded-full ${c.dot}`} aria-hidden="true" />{c.label}</span>
           </button>
         ))}
         <div className="rounded-lg border border-gray-200 bg-white px-3 py-2" title="Stores in trial across running trials">
@@ -144,11 +146,13 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
       </div>
 
       <div className="flex items-center gap-2 mb-3 flex-wrap">
+        {/* Picking statuses searches every trial, not just the card shown. */}
+        <MultiFilter label="Status" options={Object.values(STAGE_LABEL)} selected={statusF} onChange={v => { setStatusF(v); if (v.length) setCard('all') }} accentColor="purple" />
         <MultiFilter label="Sales reps" options={unique(trials.map(t => t.sales_spoc))} selected={salesF} onChange={setSalesF} accentColor="purple" />
         <MultiFilter label="Impl reps" options={unique(trials.map(ownerName))} selected={implF} onChange={setImplF} accentColor="purple" />
         <MultiFilter label="Countries" options={unique(trials.flatMap(t => countryList(t.country)))} selected={countryF} onChange={setCountryF} accentColor="purple" />
         <MultiFilter label="Ticket sizes" options={unique(trials.map(t => t.company_size))} selected={sizeF} onChange={setSizeF} accentColor="purple" />
-        {!!anyFilter && <button onClick={() => { setSalesF([]); setImplF([]); setCountryF([]); setSizeF([]) }} className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700 px-2 py-1.5"><X className="w-3 h-3" />Clear filters</button>}
+        {!!anyFilter && <button onClick={() => { setSalesF([]); setImplF([]); setCountryF([]); setSizeF([]); setStatusF([]) }} className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700 px-2 py-1.5"><X className="w-3 h-3" />Clear filters</button>}
         <span className="text-xs text-gray-500">{filtered.length} of {trials.length} trials · sorted by what needs attention</span>
         <span className="ml-auto flex items-center gap-3 text-[11px] text-gray-500">
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-green-700" aria-hidden="true" />Done</span>
@@ -201,7 +205,7 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
                         <p className="text-xs text-gray-500">{t.industry || '—'}</p>
                         <FlagComment state={t} className="mt-0.5" />
                       </td>
-                      <td className="px-3 py-3 text-sm text-gray-700">{t.country ?? '—'}</td>
+                      <td className="px-3 py-3 text-sm text-gray-700 min-w-[8.5rem]">{t.country ?? '—'}</td>
                       <td className="px-3 py-3 text-right whitespace-nowrap">
                         {t.stores_in_trial != null || t.total_stores != null ? <>
                           <span className="text-sm"><span className="font-semibold text-gray-900">{t.stores_in_trial ?? '—'}</span><span className="text-gray-500"> / {t.total_stores ?? '—'}</span></span>

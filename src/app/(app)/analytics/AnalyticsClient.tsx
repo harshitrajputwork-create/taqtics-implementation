@@ -31,7 +31,7 @@ function Bars({ rows, color = 'bg-blue-600', empty = 'No data in view.' }: { row
     <div className="px-4 py-3 space-y-2">
       {rows.map(r => (
         <div key={r.key} className="grid grid-cols-[minmax(110px,30%)_1fr_auto] items-center gap-3 text-xs">
-          <span className="text-gray-800 truncate">{r.label}</span>
+          <span className="text-gray-800 break-words leading-snug">{r.label}</span>
           <span className="h-2 rounded-full bg-gray-100 overflow-hidden"><span className={`block h-full rounded-full ${color}`} style={{ width: `${r.max ? Math.min(100, r.value / r.max * 100) : 0}%` }} /></span>
           <span className="text-right text-gray-500 whitespace-nowrap min-w-[90px]">{r.right}</span>
         </div>

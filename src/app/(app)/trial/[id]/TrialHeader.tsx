@@ -86,7 +86,8 @@ export default function TrialHeader({ trial, configOptions, members, isAdmin, is
 
       {editing && <TrialDetailsForm trial={trial} configOptions={configOptions} members={members} isAdmin={isAdmin} currentUserId={currentUserId} onDone={() => onEditingChange(false)} />}
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 border-t border-gray-100">
+      {/* The ticket band and milestone boxes take the width they need; the rest share what is left. */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-[minmax(0,1fr)_auto_repeat(4,minmax(0,1fr))_auto_repeat(2,minmax(0,1fr))] border-t border-gray-100">
         <Stat label="Stores · trial / total">
           {trial.stores_in_trial != null || trial.total_stores != null
             ? <><span className="font-semibold">{trial.stores_in_trial ?? '—'}</span><span className="text-gray-500"> / {trial.total_stores ?? '—'}</span>{fleet !== null && <span className="block text-[11px] text-gray-500">{fleet}% of fleet</span>}</>
@@ -94,7 +95,7 @@ export default function TrialHeader({ trial, configOptions, members, isAdmin, is
         </Stat>
         <Stat label="Ticket · MRR">
           {trial.company_size ? <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${TICKET_SIZE_COLOR[trial.company_size] ?? 'bg-gray-100 text-gray-600'}`}>{trial.company_size}</span> : <span className="text-gray-400">Not set</span>}
-          <span className="block text-[11px] text-gray-500 mt-1">{formatUsd(trial.mrr_usd) ?? (trial.company_size ? TRIAL_TICKET_BANDS[trial.company_size] : '')}</span>
+          <span className="block text-[11px] text-gray-500 mt-1 whitespace-nowrap">{formatUsd(trial.mrr_usd) ?? (trial.company_size ? TRIAL_TICKET_BANDS[trial.company_size] : '')}</span>
         </Stat>
         <Stat label="Trial period">{length} days</Stat>
         <Stat label="Start">{trial.trial_start_date ? formatDate(trial.trial_start_date) : <span className="text-gray-400">Not set</span>}</Stat>

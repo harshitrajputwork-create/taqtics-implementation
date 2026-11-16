@@ -98,8 +98,9 @@ export function PhaseMarkerStack({ rows }: { rows: { name: string; plan: PlanFie
 
 export function MarkerHeadings() {
   return (
-    <div className="flex items-center gap-1" aria-hidden="true">
-      {MARKERS.map(m => <span key={m.key} className="w-[22px] flex justify-center text-[9px] font-semibold normal-case tracking-normal text-gray-500 whitespace-nowrap">{m.short}</span>)}
+    <div className="flex items-end gap-1" aria-hidden="true">
+      {/* Upright labels are wider than the 22px boxes, so they run bottom-to-top. */}
+      {MARKERS.map(m => <span key={m.key} className="w-[22px] flex justify-center text-[10px] font-semibold normal-case tracking-normal text-gray-500 whitespace-nowrap"><span className="[writing-mode:vertical-rl] rotate-180">{m.short}</span></span>)}
     </div>
   )
 }

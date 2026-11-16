@@ -122,7 +122,8 @@ export default function AccountHeader({ client, phases, phaseMarkers, goLive, li
         </div>
       )}
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-11 border-t border-gray-100">
+      {/* The markers column takes the width its nine boxes need; the rest share what is left. */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 2xl:grid-cols-[repeat(7,minmax(0,1fr))_auto_repeat(2,minmax(0,1fr))] border-t border-gray-100">
         <Stat label="Stores">{client.stores_subscribed ?? <span className="text-gray-400">—</span>}{liveStores != null && <span className="block text-[11px] text-gray-500">{liveStores} live</span>}</Stat>
         <Stat label="Ticket · MRR"><TicketSizeBadge size={client.ticket_size} /><span className="block text-[11px] text-gray-500 mt-0.5">{formatUsd(client.mrr_usd) ?? ''}</span></Stat>
         <Stat label="Paid on">{paid ? formatShort(paid.done_on) : <span className="font-semibold text-amber-700">Not yet</span>}</Stat>
@@ -132,7 +133,7 @@ export default function AccountHeader({ client, phases, phaseMarkers, goLive, li
           ? <span className="flex items-center gap-2"><span className="h-1.5 w-10 rounded-full bg-gray-100 overflow-hidden shrink-0"><span className={`block h-full rounded-full ${stage === 'overdue' ? 'bg-red-600' : stage === 'ending_soon' ? 'bg-amber-500' : 'bg-blue-600'}`} style={{ width: `${Math.min(100, Math.max(6, Math.round(day / period * 100)))}%` }} /></span><span className="text-xs text-gray-600 whitespace-nowrap">Day {day}/{period}</span></span>
           : <span className="text-xs text-gray-500">{STAGE_LABEL[stage]}</span>}</Stat>
         <Stat label="Days left">{running && left !== null ? (left < 0 ? <span className="font-semibold text-red-600">{-left} days over</span> : <span className={`font-semibold ${stage === 'ending_soon' ? 'text-amber-700' : ''}`}>{left} days</span>) : <span className="text-gray-400">—</span>}</Stat>
-        <div className="px-3 py-2.5 border-gray-100 border-b sm:border-b-0 sm:border-r min-w-0 lg:col-span-2">
+        <div className="px-3 py-2.5 border-gray-100 border-b sm:border-b-0 sm:border-r min-w-0 col-span-2 sm:col-span-3 2xl:col-span-1">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 mb-0.5">Markers</p>
           <MarkerHeadings />
           {phases.length
@@ -140,7 +141,7 @@ export default function AccountHeader({ client, phases, phaseMarkers, goLive, li
             : <MarkerBoxes target={accountTarget(client)} canEdit={canEdit} />}
         </div>
         <Stat label="Go-live confirmed">{goLive ? <span className="font-semibold">{formatShort(goLive)}</span> : <span className="text-gray-400">Not confirmed</span>}</Stat>
-        <Stat label="Sales · Impl"><span className="block truncate">{client.sales_spoc ?? '—'}</span><span className="block truncate text-xs text-gray-600">{owner?.full_name ?? owner?.email ?? 'Unassigned'}</span></Stat>
+        <Stat label="Sales · Impl"><span className="block break-words">{client.sales_spoc ?? '—'}</span><span className="block break-words text-xs text-gray-600">{owner?.full_name ?? owner?.email ?? 'Unassigned'}</span></Stat>
       </div>
 
       {client.flagged && (
