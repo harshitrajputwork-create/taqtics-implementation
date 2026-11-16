@@ -549,7 +549,7 @@ export default function TrialDetailClient({
       {/* Right column — working content */}
       <div className="space-y-6">
       <TrialUseCases trialId={trial.id} requirement={trial.use_case_notes} useCases={useCases} modules={moduleOptions} canEdit={!isVisitor} />
-      <TrialNotes trialId={trial.id} notes={notes} members={members} currentUserId={currentUserId} canEdit={!isVisitor} flagged={!!trial.flagged} milestones={trial.milestones} />
+      <TrialNotes trialId={trial.id} trialName={trial.name} showHubspot={!isVisitor} hubspotLinked={!!trial.hubspot_deal_id} notes={notes} members={members} currentUserId={currentUserId} canEdit={!isVisitor} flagged={!!trial.flagged} milestones={trial.milestones} />
       </div>
     </div>
   )

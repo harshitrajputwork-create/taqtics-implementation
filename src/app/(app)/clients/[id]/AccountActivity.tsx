@@ -8,6 +8,7 @@ import Select from '@/components/ui/Select'
 import DateInput from '@/components/ui/DateInput'
 import MentionTextarea from '@/components/MentionTextarea'
 import RichText from '@/components/RichText'
+import HubspotLogs from '@/components/HubspotLogs'
 import { CompleteIcon } from '@/components/icons'
 import { setAccountFlagAction } from '@/app/(app)/flag-actions'
 import { NOTE_KINDS, NOTE_TEAMS } from '@/lib/trials'
@@ -17,15 +18,15 @@ import { formatDate, todayIso } from '@/lib/utils'
 import { addClientNoteAction, deleteClientNoteAction, toggleNoteDeadlineDoneAction } from './actions'
 import type { ClientDateChange, ClientNoteEntry, Profile } from '@/lib/types'
 
-type Tab = 'all' | 'sales' | 'impl' | 'inputs' | 'deviations' | 'changes' | 'private'
+type Tab = 'all' | 'sales' | 'impl' | 'inputs' | 'deviations' | 'changes' | 'private' | 'hubspot'
 type Team = 'sales' | 'impl'
 type Kind = 'note' | 'meeting' | 'call' | 'email'
 const KIND_LABEL: Record<string, string> = { note: 'Note', meeting: 'Meeting', call: 'Call', email: 'Email' }
 const FIELD_LABEL: Record<string, string> = { go_live: 'Go-live date', start: 'Actual start', tentative_start: 'Tentative start', onboarding_period: 'Onboarding period' }
 const field = 'text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white'
 
-function NoteCard({ note, currentUserId, flagged, canResolve, busy, onDelete, onToggle, onResolve }: {
-  note: ClientNoteEntry; currentUserId: string | null; flagged: boolean; canResolve: boolean; busy: boolean
+function NoteCard({ note, currentUserId, flagged, canResolve, busy, hubspotLinked, onDelete, onToggle, onResolve }: {
+  note: ClientNoteEntry; currentUserId: string | null; flagged: boolean; canResolve: boolean; busy: boolean; hubspotLinked: boolean
   onDelete: () => void; onToggle: (done: boolean) => void; onResolve: () => void
 }) {
   const [confirm, setConfirm] = useState(false)
@@ -46,6 +47,7 @@ function NoteCard({ note, currentUserId, flagged, canResolve, busy, onDelete, on
           </button>
         )}
         <span className="ml-auto flex items-center gap-1 text-[11px] text-gray-400" suppressHydrationWarning>
+          {hubspotLinked && !note.is_personal && <span>{note.hubspot_note_id ? 'In HubSpot' : 'Not sent to HubSpot'}</span>}
           {format(parseISO(note.created_at), 'd MMM yyyy, h:mm a')}
           {openBlocker && canResolve && <button type="button" onClick={onResolve} disabled={busy} className="ml-1 px-2 py-0.5 text-[11px] font-medium text-red-700 border border-red-200 rounded hover:bg-red-50">Resolve blocker</button>}
           {own && <button type="button" onClick={() => { if (!confirm) { setConfirm(true); return } onDelete() }} onBlur={() => setConfirm(false)} aria-label={confirm ? 'Confirm delete note' : 'Delete note'} title={confirm ? 'Click again to confirm' : 'Delete'} className={`p-0.5 rounded sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 ${confirm ? 'sm:opacity-100 text-red-600' : 'text-gray-300 hover:text-red-600'}`}><Trash2 className="w-3.5 h-3.5" /></button>}
@@ -57,8 +59,11 @@ function NoteCard({ note, currentUserId, flagged, canResolve, busy, onDelete, on
 }
 
 /** Notes, client inputs, deviations, changes and private notes for one account, in tabs. */
-export default function AccountActivity({ clientId, notes: initial, dateChanges, members, currentUserId, canEdit, canWrite, flagged, inputs, inputsCount, deviations, deviationsCount, activity }: {
+export default function AccountActivity({ clientId, clientName, showHubspot, hubspotLinked, notes: initial, dateChanges, members, currentUserId, canEdit, canWrite, flagged, inputs, inputsCount, deviations, deviationsCount, activity }: {
   clientId: string
+  clientName: string
+  showHubspot: boolean
+  hubspotLinked: boolean
   notes: ClientNoteEntry[]
   dateChanges: ClientDateChange[]
   members: Profile[]
@@ -85,6 +90,7 @@ export default function AccountActivity({ clientId, notes: initial, dateChanges,
   const [spokeWith, setSpokeWith] = useState('')
   const [followUp, setFollowUp] = useState('')
   const [blocker, setBlocker] = useState(false)
+  const [hubspotCount, setHubspotCount] = useState<number | null>(null)
 
   const team_ = notes.filter(n => !n.is_personal)
   const mine = notes.filter(n => n.is_personal && n.author_id === currentUserId)
@@ -97,6 +103,7 @@ export default function AccountActivity({ clientId, notes: initial, dateChanges,
     { key: 'deviations', label: 'Deviations', count: deviationsCount },
     { key: 'changes', label: 'Change log', count: dateChanges.length },
     { key: 'private', label: 'Private notes', count: mine.length },
+    ...(showHubspot ? [{ key: 'hubspot' as const, label: 'HubSpot logs', count: hubspotCount ?? '—' }] : []),
   ]
   const shown = tab === 'private' ? mine : tab === 'sales' || tab === 'impl' ? team_.filter(n => n.note_team === tab) : team_
   const byMonth = useMemo(() => {
@@ -172,18 +179,19 @@ export default function AccountActivity({ clientId, notes: initial, dateChanges,
             {pinned && tab !== 'private' && (
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-red-600 mb-1 flex items-center gap-1"><Flag className="w-3 h-3" aria-hidden="true" />Pinned blocker</p>
-                <NoteCard note={pinned} currentUserId={currentUserId} flagged={flagged} canResolve={canWrite} busy={pending} onDelete={() => remove(pinned.id)} onToggle={d => toggle(pinned.id, d)} onResolve={resolve} />
+                <NoteCard note={pinned} currentUserId={currentUserId} flagged={flagged} canResolve={canWrite} busy={pending} hubspotLinked={hubspotLinked} onDelete={() => remove(pinned.id)} onToggle={d => toggle(pinned.id, d)} onResolve={resolve} />
               </div>
             )}
             {byMonth.length === 0 && !pinned && <p className="text-xs text-gray-400 text-center py-5">Nothing logged yet.</p>}
             {byMonth.map(([month, items]) => (
               <section key={month} className="space-y-1.5">
                 <p className="text-xs font-semibold text-gray-700 pt-1">{format(parseISO(`${month}-01`), 'MMMM yyyy')}</p>
-                {items.map(n => <NoteCard key={n.id} note={n} currentUserId={currentUserId} flagged={flagged} canResolve={canWrite} busy={pending} onDelete={() => remove(n.id)} onToggle={d => toggle(n.id, d)} onResolve={resolve} />)}
+                {items.map(n => <NoteCard key={n.id} note={n} currentUserId={currentUserId} flagged={flagged} canResolve={canWrite} busy={pending} hubspotLinked={hubspotLinked} onDelete={() => remove(n.id)} onToggle={d => toggle(n.id, d)} onResolve={resolve} />)}
               </section>
             ))}
           </>
         )}
+        {tab === 'hubspot' && showHubspot && <HubspotLogs kind="client" accountId={clientId} accountName={clientName} accent="blue" hubspotLinked={hubspotLinked} onCount={setHubspotCount} />}
         {tab === 'inputs' && (inputs ?? <p className="text-xs text-gray-400 text-center py-5">Client inputs come from a signed COF scope sheet. This account has none yet.</p>)}
         {tab === 'deviations' && deviations}
         {tab === 'changes' && (
