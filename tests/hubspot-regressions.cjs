@@ -62,6 +62,16 @@ test('activities merge without duplicates or our own notes, newest first, capped
   assert.equal(f.mergeActivities(lists, [], 2).more, true)
 })
 
+test('column sort orders numbers, dates and text either way and keeps blanks last', () => {
+  const { compareSortValues: cmp } = loadTs('src/lib/column-filters.ts')
+  const sortBy = (vals, dir) => [...vals].sort((a, b) => cmp(a, b, dir))
+  assert.deepEqual(sortBy([20, null, 2, 6], 1), [2, 6, 20, null])
+  assert.deepEqual(sortBy([20, null, 2, 6], -1), [20, 6, 2, null])
+  assert.deepEqual(sortBy(['2026-11-04', '2026-09-01', null, '2026-10-27'], 1), ['2026-09-01', '2026-10-27', '2026-11-04', null])
+  assert.deepEqual(sortBy(['falahaar', 'Besta', 'adidas VN', undefined], 1), ['adidas VN', 'Besta', 'falahaar', undefined])
+  assert.deepEqual(sortBy(['Store 10', 'Store 9'], 1), ['Store 9', 'Store 10'])
+})
+
 test('a note being sent says so; only an old unsent note says not sent', () => {
   const now = new Date('2026-11-16T08:30:00Z')
   assert.equal(f.hubspotNoteLabel({ hubspot_note_id: '545', created_at: '2026-11-16T08:00:00Z' }, now), 'In HubSpot')

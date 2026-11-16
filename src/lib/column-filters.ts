@@ -24,3 +24,19 @@ export function matchesColumns<T>(row: T, filters: Record<string, ColumnFilter<T
 }
 
 export const anySelected = (selection: ColumnSelection) => Object.values(selection).some(picked => picked.length > 0)
+
+/** Header sorting: the column a list is sorted by and its direction (1 ascending, -1 descending). */
+export type ColumnSort = { key: string; dir: 1 | -1 } | null
+export type SortValue = number | string | null | undefined
+
+/** First click ascending, second descending, third back to the list's own order. */
+export const nextSort = (current: ColumnSort, key: string): ColumnSort =>
+  current?.key !== key ? { key, dir: 1 } : current.dir === 1 ? { key, dir: -1 } : null
+
+/** Compares two sort values; blanks always go last whichever way the column is sorted. */
+export function compareSortValues(a: SortValue, b: SortValue, dir: 1 | -1): number {
+  const blankA = a === null || a === undefined || a === '', blankB = b === null || b === undefined || b === ''
+  if (blankA || blankB) return blankA === blankB ? 0 : blankA ? 1 : -1
+  const order = typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' })
+  return order * dir
+}

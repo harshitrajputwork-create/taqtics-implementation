@@ -10,6 +10,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: 'v1.23',
     changes: [
       "HubSpot logs tab on every implementation and trial page (members and admins only): the emails, calls, meetings and notes logged on the account's HubSpot deal, right next to our notes.",
+      "Sort Implementations and Free trials by any column: click a header for ascending, again for descending, and a third time to go back to what needs attention. Blanks always go last.",
+      "Implementations, Free trials, Analytics and account pages use the full width of the screen, so wide tables only scroll when they really don't fit.",
       "Linking the deal: it links automatically when one deal clearly matches the account name, or you search for a deal, or create one (with the company and contacts) from the tab.",
       "Every note that isn't private is copied to the linked deal in HubSpot, and deleting a note deletes its copy.",
       "Settings, Configuration: map each Sales SPOC to a HubSpot user, so new deals created from the tab are owned by the right person.",

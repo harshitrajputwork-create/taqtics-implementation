@@ -8,12 +8,12 @@ import {
 import { useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { differenceInCalendarDays, format, parseISO } from 'date-fns'
-import { Plus, ExternalLink, X, Search } from 'lucide-react'
+import { ArrowDown, ArrowUp, Plus, ExternalLink, X, Search } from 'lucide-react'
 import { TrialIcon } from '@/components/icons'
 import { subdomainOf } from '@/lib/utils'
 import { TICKET_SIZE_COLOR, TRIAL_TICKET_BANDS } from '@/lib/ticket-size'
 import MultiFilter from '@/components/MultiFilter'
-import { anySelected, filterOptions, matchesColumns, type ColumnFilter, type ColumnSelection } from '@/lib/column-filters'
+import { anySelected, compareSortValues, filterOptions, matchesColumns, nextSort, type ColumnFilter, type ColumnSelection, type ColumnSort, type SortValue } from '@/lib/column-filters'
 import ColumnPicker from '@/components/ColumnPicker'
 import AccountFlag, { FlagComment } from '@/components/AccountFlag'
 import NotePreview, { type NoteSummary } from '@/components/NotePreview'
@@ -81,6 +81,28 @@ const FILTERS: Record<string, ColumnFilter<TrialAccount>> = {
   subdomain: { label: 'Subdomain', values: t => [subdomainOf(t.trial_url) ?? 'None'] },
 }
 
+const TICKET_ORDER = ['Small', 'Medium', 'Large', 'Enterprise']
+const rank = (list: string[], value: string | null | undefined) => (value && list.includes(value) ? list.indexOf(value) : null)
+const runningNow = (t: TrialAccount) => ['running', 'ending_soon', 'overdue'].includes(trialStage(t))
+
+/** What each column sorts by when its header is clicked. */
+const SORTS: Record<string, (t: TrialAccount) => SortValue> = {
+  account: t => t.name,
+  country: t => t.country,
+  stores: t => t.stores_in_trial,
+  ticket: t => rank(TICKET_ORDER, t.company_size),
+  period: t => trialLength(t),
+  start: t => t.trial_start_date,
+  progress: t => { const days = trialDays(t); return runningNow(t) && days !== null ? days / trialLength(t) : null },
+  daysLeft: t => (runningNow(t) ? trialDaysLeft(t) : null),
+  milestones: t => { const done = milestoneMap(t.milestones); return TRIAL_MILESTONES.filter(m => done[m.key]).length },
+  status: t => rank(Object.keys(STAGE_LABEL), trialStage(t)),
+  feedback: t => sentimentOf(t.client_sentiment)?.label,
+  sales: t => t.sales_spoc,
+  impl: t => ownerName(t),
+  subdomain: t => subdomainOf(t.trial_url),
+}
+
 /** The note behind the name: the sales remark on a Completed trial, the lost remark on a Lost one, otherwise the newest team note. */
 function noteFor(t: TrialAccount, latest: Record<string, NoteSummary>): { heading: string; note: NoteSummary | null } {
   if (t.status === 'Completed' && t.sales_remark) return { heading: 'Sales remark', note: { text: t.sales_remark } }
@@ -113,6 +135,7 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
   const [card, setCard] = useState<CardKey>('all')
   const [search, setSearch] = useState('')
   const [picked, setPicked] = useState<ColumnSelection>({})
+  const [sort, setSort] = useState<ColumnSort>(null)
   const anyFilter = anySelected(picked)
   const pick = (key: string) => (values: string[]) => {
     setPicked(prev => ({ ...prev, [key]: values }))
@@ -130,13 +153,25 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
       if (!test(t)) return false
       if (query && ![t.name, t.country, t.industry, t.sales_spoc, ownerName(t), subdomainOf(t.trial_url), ...(t.modules ?? [])].join(' ').toLowerCase().includes(query)) return false
       return matchesColumns(t, FILTERS, picked)
-    }).sort((a, b) => attentionRank(a) - attentionRank(b) || (trialDaysLeft(a) ?? 999) - (trialDaysLeft(b) ?? 999) || (a.trial_start_date ?? '9999').localeCompare(b.trial_start_date ?? '9999') || a.name.localeCompare(b.name))
-  }, [trials, card, search, picked])
+    }).sort((a, b) => (sort ? compareSortValues(SORTS[sort.key](a), SORTS[sort.key](b), sort.dir) : 0)
+      || attentionRank(a) - attentionRank(b) || (trialDaysLeft(a) ?? 999) - (trialDaysLeft(b) ?? 999) || (a.trial_start_date ?? '9999').localeCompare(b.trial_start_date ?? '9999') || a.name.localeCompare(b.name))
+  }, [trials, card, search, picked, sort])
 
   const showFeedback = card === 'completed'
   const filterOf = (key: string, label = FILTERS[key].label, compact = true) => <MultiFilter compact={compact} label={label} options={filterOptions(trials, FILTERS[key])} selected={picked[key] ?? []} onChange={pick(key)} accentColor="purple" />
   // A header's label with its filter icon beside it.
-  const head = (key: string, content: React.ReactNode, right = false) => <div className={`flex items-end gap-1 ${right ? 'justify-end' : ''}`}><div>{content}</div>{filterOf(key)}</div>
+  const head = (key: string, content: React.ReactNode, right = false) => {
+    const dir = sort?.key === key ? sort.dir : null
+    return (
+      <div className={`flex items-end gap-1 ${right ? 'justify-end' : ''}`}>
+        <button type="button" onClick={() => setSort(s => nextSort(s, key))} aria-label={`Sort by ${FILTERS[key].label}${dir ? (dir === 1 ? ', sorted ascending' : ', sorted descending') : ''}`}
+          className={`!min-h-0 inline-flex items-end gap-0.5 text-left hover:text-gray-900 ${dir ? 'text-gray-900' : ''}`}>
+          <span>{content}</span>{dir === 1 ? <ArrowUp className="w-3 h-3 shrink-0" aria-hidden="true" /> : dir === -1 ? <ArrowDown className="w-3 h-3 shrink-0" aria-hidden="true" /> : null}
+        </button>
+        {filterOf(key)}
+      </div>
+    )
+  }
   const th = 'text-left text-[10px] font-semibold text-gray-500 uppercase tracking-wider px-3 py-3 align-bottom'
 
   function openAdd() {
@@ -187,7 +222,7 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
         <ColumnPicker tableClass="trial-table" storageKey="columns:trials" accentColor="purple"
           columns={[null, null, 'Country', 'Stores', 'Ticket size', 'Trial period', 'Start', 'Progress', 'Days left', 'Milestones', 'Status', ...(showFeedback ? ['Feedback'] : []), 'Sales', 'Impl', 'Subdomain']} />
         {anyFilter && <button onClick={() => setPicked({})} className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700 px-2 py-1.5"><X className="w-3 h-3" />Clear filters</button>}
-        <span className="text-xs text-gray-500">{filtered.length} of {trials.length} trials · sorted by what needs attention</span>
+        <span className="text-xs text-gray-500">{filtered.length} of {trials.length} trials · sorted by {sort ? `${FILTERS[sort.key].label.toLowerCase()}${sort.dir === 1 ? '' : ', descending'}` : 'what needs attention'}</span>
         <span className="ml-auto flex items-center gap-3 text-[11px] text-gray-500">
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-green-700" aria-hidden="true" />Done</span>
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded border border-gray-300 bg-white" aria-hidden="true" />Pending</span>

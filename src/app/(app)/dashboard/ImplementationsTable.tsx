@@ -3,9 +3,9 @@
 import { Fragment, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { format, parseISO } from 'date-fns'
-import { ChevronRight, ExternalLink, Plus, Search, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronRight, ExternalLink, Plus, Search, X } from 'lucide-react'
 import MultiFilter from '@/components/MultiFilter'
-import { anySelected, filterOptions, matchesColumns, type ColumnFilter, type ColumnSelection } from '@/lib/column-filters'
+import { anySelected, compareSortValues, filterOptions, matchesColumns, nextSort, type ColumnFilter, type ColumnSelection, type ColumnSort, type SortValue } from '@/lib/column-filters'
 import ColumnPicker from '@/components/ColumnPicker'
 import AccountFlag, { FlagComment } from '@/components/AccountFlag'
 import NotePreview, { type NoteSummary } from '@/components/NotePreview'
@@ -74,6 +74,28 @@ const FILTERS: Record<string, ColumnFilter<AccountRow>> = {
   subdomain: { label: 'Subdomain', values: c => [subdomainOf(c.account_url) ?? 'None'] },
 }
 
+const TICKET_ORDER = ['Small', 'Medium', 'Large', 'Enterprise']
+const rank = (list: string[], value: string | null | undefined) => (value && list.includes(value) ? list.indexOf(value) : null)
+
+/** What each column sorts by when its header is clicked. */
+const SORTS: Record<string, (c: AccountRow) => SortValue> = {
+  account: c => c.name,
+  country: c => c.country,
+  stores: c => c.stores_subscribed,
+  ticket: c => rank(TICKET_ORDER, c.ticket_size),
+  paid: c => markerMap(c.markers).paid?.done_on,
+  period: c => periodOf(c),
+  start: c => startOf(c),
+  progress: c => { const day = onboardingDay(c); return RUNNING.includes(accountStage(c)) && day !== null ? day / periodOf(c) : null },
+  daysLeft: c => (RUNNING.includes(accountStage(c)) ? daysLeft(c) : null),
+  markers: c => { const done = markerMap(c.markers); return MARKERS.filter(m => done[m.key]).length },
+  goLive: c => c.go_live,
+  status: c => rank(Object.keys(STAGE_LABEL), accountStage(c)),
+  sales: c => c.sales_spoc,
+  impl: c => ownerName(c),
+  subdomain: c => subdomainOf(c.account_url),
+}
+
 // Table columns in order; null ones (flag, account) are always shown.
 const COLUMNS = [null, null, 'Country', 'Stores', 'Ticket size', 'Paid on', 'Onboarding period', 'Start', 'Progress', 'Days left', 'Markers', 'Go-live confirmed', 'Status', 'Sales', 'Impl', 'Subdomain']
 
@@ -93,6 +115,7 @@ export default function ImplementationsTable({ clients, latestNotes, configOptio
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [search, setSearch] = useState('')
   const [picked, setPicked] = useState<ColumnSelection>({})
+  const [sort, setSort] = useState<ColumnSort>(null)
   const anyFilter = anySelected(picked)
   const pick = (key: string) => (values: string[]) => {
     setPicked(prev => ({ ...prev, [key]: values }))
@@ -111,12 +134,24 @@ export default function ImplementationsTable({ clients, latestNotes, configOptio
       if (!test(c)) return false
       if (query && ![c.name, c.industry, c.country, c.sales_spoc, ownerName(c), subdomainOf(c.account_url), ...(c.modules ?? [])].join(' ').toLowerCase().includes(query)) return false
       return matchesColumns(c, FILTERS, picked)
-    }).sort((a, b) => attentionRank(a) - attentionRank(b) || (daysLeft(a) ?? 999) - (daysLeft(b) ?? 999) || a.name.localeCompare(b.name))
-  }, [clients, card, search, picked])
+    }).sort((a, b) => (sort ? compareSortValues(SORTS[sort.key](a), SORTS[sort.key](b), sort.dir) : 0)
+      || attentionRank(a) - attentionRank(b) || (daysLeft(a) ?? 999) - (daysLeft(b) ?? 999) || a.name.localeCompare(b.name))
+  }, [clients, card, search, picked, sort])
 
   const filterOf = (key: string, label = FILTERS[key].label, compact = true) => <MultiFilter compact={compact} label={label} options={filterOptions(clients, FILTERS[key])} selected={picked[key] ?? []} onChange={pick(key)} />
   // A header's label with its filter icon beside it.
-  const head = (key: string, content: React.ReactNode, right = false) => <div className={`flex items-end gap-1 ${right ? 'justify-end' : ''}`}><div>{content}</div>{filterOf(key)}</div>
+  const head = (key: string, content: React.ReactNode, right = false) => {
+    const dir = sort?.key === key ? sort.dir : null
+    return (
+      <div className={`flex items-end gap-1 ${right ? 'justify-end' : ''}`}>
+        <button type="button" onClick={() => setSort(s => nextSort(s, key))} aria-label={`Sort by ${FILTERS[key].label}${dir ? (dir === 1 ? ', sorted ascending' : ', sorted descending') : ''}`}
+          className={`!min-h-0 inline-flex items-end gap-0.5 text-left hover:text-gray-900 ${dir ? 'text-gray-900' : ''}`}>
+          <span>{content}</span>{dir === 1 ? <ArrowUp className="w-3 h-3 shrink-0" aria-hidden="true" /> : dir === -1 ? <ArrowDown className="w-3 h-3 shrink-0" aria-hidden="true" /> : null}
+        </button>
+        {filterOf(key)}
+      </div>
+    )
+  }
   const th ='text-left text-[10px] font-semibold text-gray-500 uppercase tracking-wider px-2.5 py-2.5 align-bottom whitespace-nowrap'
 
   function openAdd() {
@@ -160,7 +195,7 @@ export default function ImplementationsTable({ clients, latestNotes, configOptio
         {filterOf('country', 'Countries', false)}
         <ColumnPicker tableClass="impl-table" storageKey="columns:implementations" columns={COLUMNS} />
         {anyFilter && <button onClick={() => setPicked({})} className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700 px-2 py-1.5"><X className="w-3 h-3" />Clear filters</button>}
-        <span className="text-xs text-gray-500">{filtered.length} of {clients.length} accounts · sorted by what needs attention</span>
+        <span className="text-xs text-gray-500">{filtered.length} of {clients.length} accounts · sorted by {sort ? `${FILTERS[sort.key].label.toLowerCase()}${sort.dir === 1 ? '' : ', descending'}` : 'what needs attention'}</span>
         <span className="ml-auto flex items-center gap-3 text-[11px] text-gray-500">
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-green-700" aria-hidden="true" />Done</span>
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded border border-gray-300 bg-white" aria-hidden="true" />Pending</span>
