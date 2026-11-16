@@ -1,0 +1,64 @@
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const vm = require('node:vm')
+const ts = require('typescript')
+const root = path.resolve(__dirname, '..')
+let passed = 0
+let failed = 0
+const queue = []
+function test(name, fn) { queue.push([name, fn]) }
+function loadTs(relative, overrides = {}, cache = new Map()) {
+  const file = path.resolve(root, relative)
+  if (cache.has(file)) return cache.get(file).exports
+  const module = { exports: {} }; cache.set(file, module)
+  const js = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText
+  const localRequire = (name) => {
+    if (name in overrides) return overrides[name]
+    if (name.startsWith('@/') || name.startsWith('.')) {
+      let dep = name.startsWith('@/') ? path.join(root, 'src', name.slice(2)) : path.resolve(path.dirname(file), name)
+      if (!path.extname(dep)) dep += '.ts'
+      return loadTs(path.relative(root, dep), overrides, cache)
+    }
+    return require(name)
+  }
+  vm.runInThisContext(`(function(require,module,exports){${js}\n})`, { filename: file })(localRequire, module, module.exports)
+  return module.exports
+}
+
+const f = loadTs('src/lib/hubspot-format.ts')
+test('names normalise company suffixes and punctuation', () => {
+  assert.equal(f.normalizeCompanyName('Sahrudya Hospitality Pvt. Ltd.'), 'sahrudya hospitality')
+  assert.equal(f.normalizeCompanyName('Family Food Centre W.L.L'), 'family food centre')
+  assert.equal(f.normalizeCompanyName('Barns & Co'), 'barns and')
+})
+test('auto-match links only one clear deal', () => {
+  const deals = [{ id: '1', name: 'Sahrudya Hospitality Pvt Ltd' }, { id: '2', name: 'FnF Kerala' }, { id: '3', name: 'FnF Expansion' }, { id: '4', name: 'Quickmart Kenya - Renewal' }]
+  assert.equal(f.autoMatchDeal('Sahrudya Hospitality', deals, []), '1')
+  assert.equal(f.autoMatchDeal('FnF', deals, []), null)
+  assert.equal(f.autoMatchDeal('Quickmart Kenya', deals, []), '4')
+  assert.equal(f.autoMatchDeal('Sahrudya Hospitality', deals, ['1']), null)
+  assert.equal(f.autoMatchDeal('Sahrudya', deals, []), '1')
+})
+test('note body names team, kind and author and escapes the text', () => {
+  const base = { content: 'Store list <pending>\nCall Tue', note_team: 'impl', note_kind: 'call', is_blocker: true, spoke_with: 'Ravi', deadline: '2026-11-20', author_name: 'Lakshmi Sharma' }
+  assert.equal(f.hubspotNoteBody(base), 'IMPL · Call · by Lakshmi Sharma<br>Blocker<br>Store list &lt;pending&gt;<br>Call Tue<br>Spoke with: Ravi<br>Follow up: 20 Nov 2026')
+  assert.equal(f.hubspotNoteBody({ ...base, note_team: null, note_kind: null, is_blocker: false, spoke_with: null, deadline: null, author_name: null, content: 'x' }), 'Note · by Someone<br>x')
+})
+test('HubSpot HTML becomes inert plain text', () => {
+  assert.equal(f.htmlToText('<p>Hi&nbsp;<b>Ravi</b> &amp; team</p><script>alert(1)</script><img src=x onerror=alert(2)>'), 'Hi Ravi & team')
+  assert.equal(f.htmlToText('a'.repeat(305)).length, 301)
+})
+test('activities merge without duplicates or our own notes, newest first, capped', () => {
+  const a = (id, at) => ({ id, type: 'note', at, ownerId: null, title: '', preview: '', full: '' })
+  const r = f.mergeActivities([[a('1', '2026-11-01'), a('2', '2026-11-03')], [a('2', '2026-11-03'), a('3', '2026-11-02')]], ['3'], 1)
+  assert.deepEqual(r.items.map(x => x.id), ['2']); assert.equal(r.more, true)
+})
+
+;(async () => {
+  for (const [name, fn] of queue) {
+    try { await fn(); passed++; console.log(`PASS ${name}`) } catch (e) { failed++; console.error(`FAIL ${name}\n${e && e.stack || e}`) }
+  }
+  console.log(`\n${passed} HubSpot helper checks passed.`)
+  if (failed) { console.error(`${failed} failed.`); process.exit(1) }
+})()
