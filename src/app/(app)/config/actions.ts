@@ -1,7 +1,8 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { requireMutation, requireSaved, databaseErrorDetail } from '@/lib/mutations'
+import { requireMutation, requireSaved, databaseErrorDetail, actionError } from '@/lib/mutations'
+import { listOwners } from '@/lib/hubspot'
 import { requiredText, normalizedDayRange } from '@/lib/validation'
 
 function refreshConfig() {
@@ -59,4 +60,21 @@ export async function deleteConfigOptionAction(id: string) {
   const { supabase } = await requireMutation('admin')
   requireSaved(await supabase.from('config_options').delete().eq('id', id).select('id').single(), 'delete the option')
   refreshConfig()
+}
+
+export async function setSalesSpocHubspotOwnerAction(optionId: string, ownerId: string | null): Promise<{ error?: string }> {
+  try {
+    const { supabase } = await requireMutation('admin')
+    if (ownerId !== null && !/^\d+$/.test(ownerId)) throw new Error('Choose a HubSpot user from the list.')
+    requireSaved(await supabase.from('config_options').update({ hubspot_owner_id: ownerId }).eq('id', optionId).eq('config_key', 'sales_spoc').select('id').single(), 'save the HubSpot user')
+    refreshConfig()
+    return {}
+  } catch (e) { return actionError(e) }
+}
+
+export async function listHubspotOwnersAction(): Promise<{ id: string; name: string; email: string }[] | { error: string }> {
+  try {
+    await requireMutation('admin')
+    return await listOwners()
+  } catch (e) { return actionError(e) }
 }

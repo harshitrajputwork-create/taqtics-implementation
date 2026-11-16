@@ -9,6 +9,8 @@ import {
   addConfigOptionAction,
   updateConfigOptionAction,
   deleteConfigOptionAction,
+  setSalesSpocHubspotOwnerAction,
+  listHubspotOwnersAction,
 } from './actions'
 import type { ConfigOption } from '@/lib/types'
 
@@ -24,7 +26,37 @@ const SECTION_ICONS: Record<string, LucideIcon> = {
   kam: UserRoundCheck,
 }
 
-function OptionRow({ opt, onDelete }: { opt: ConfigOption; onDelete: () => void }) {
+type Owners = { id: string; name: string; email: string }[] | { error: string } | null
+
+// Settings is admin-only, so this select is only ever shown to admins.
+function HubspotUserSelect({ opt, owners }: { opt: ConfigOption; owners: Owners }) {
+  const [value, setValue] = useState(opt.hubspot_owner_id ?? '')
+  const [isPending, start] = useTransition()
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => { setValue(opt.hubspot_owner_id ?? '') }, [opt.hubspot_owner_id])
+  if (!owners) return null
+  if ('error' in owners) return <span className="text-xs text-gray-400">{/not connected/i.test(owners.error) ? 'HubSpot is not connected' : owners.error}</span>
+  function change(next: string) {
+    const previous = value
+    setValue(next); setError(null)
+    start(async () => {
+      const r = await setSalesSpocHubspotOwnerAction(opt.id, next || null)
+      if (r.error) { setValue(previous); setError(r.error) }
+    })
+  }
+  return (
+    <>
+      {error && <p role="alert" className="w-full text-xs text-red-600">{error}</p>}
+      <select aria-label={`HubSpot user for ${opt.label}`} value={value} disabled={isPending} onChange={(e) => change(e.target.value)} className="text-xs border border-gray-200 rounded-lg px-2 py-1.5 bg-white text-gray-700 max-w-[11rem]">
+        <option value="">No HubSpot user</option>
+        {value && !owners.some((o) => o.id === value) && <option value={value}>Unknown HubSpot user</option>}
+        {owners.map((o) => <option key={o.id} value={o.id}>{o.name || o.email}</option>)}
+      </select>
+    </>
+  )
+}
+
+function OptionRow({ opt, onDelete, owners }: { opt: ConfigOption; onDelete: () => void; owners: Owners }) {
   const [editing, setEditing] = useState(false)
   const [label, setLabel]     = useState(opt.label)
   const [isPending, start]    = useTransition()
@@ -77,6 +109,7 @@ function OptionRow({ opt, onDelete }: { opt: ConfigOption; onDelete: () => void 
     <div className="flex items-center gap-2 py-2 group flex-wrap">
       {error && <p role="alert" className="w-full text-xs text-red-600">{error}</p>}
       <span className="flex-1 text-sm text-gray-700">{opt.label}</span>
+      {opt.config_key === 'sales_spoc' && <HubspotUserSelect opt={opt} owners={owners} />}
       <button
         onClick={() => setEditing(true)}
         aria-label={`Edit ${opt.label}`}
@@ -167,6 +200,12 @@ interface Props {
 export default function ConfigOptionsEditor({ initialOptions }: Props) {
   const [options, setOptions] = useState(initialOptions)
   useEffect(() => { setOptions(initialOptions) }, [initialOptions])
+  const [owners, setOwners] = useState<Owners>(null)
+  useEffect(() => {
+    let live = true
+    listHubspotOwnersAction().then((r) => { if (live) setOwners(r) }, () => { if (live) setOwners({ error: 'Could not load HubSpot users.' }) })
+    return () => { live = false }
+  }, [])
 
   const groups = Object.keys(SECTION_LABELS).map((key) => ({
     key,
@@ -188,6 +227,7 @@ export default function ConfigOptionsEditor({ initialOptions }: Props) {
               <OptionRow
                 key={opt.id}
                 opt={opt}
+                owners={owners}
                 onDelete={() => setOptions((prev) => prev.filter((o) => o.id !== opt.id))}
               />
             ))}

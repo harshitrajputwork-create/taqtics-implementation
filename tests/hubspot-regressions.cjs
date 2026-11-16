@@ -377,6 +377,32 @@ test('create checks the amount and tolerates missing prospects', async () => {
   assert.equal(dealsCreated[0].amount, null); assert.deepEqual(dealsCreated[0].contactIds, [])
   assert.deepEqual(await act.createHubspotDealAction('trial', 't1', { ...createInput, amount: 0 }, {}), { dealId: 'd1' })
 })
+
+let ownerUpdates = []
+const cfgMod = () => loadTs('src/app/(app)/config/actions.ts', {
+  'next/cache': { revalidatePath() {} },
+  '@/lib/mutations': {
+    requireMutation: async (need) => { if (need === 'admin' && role !== 'admin') throw new Error('Only admins can make this change.'); return { supabase: { from: () => { const u = { eq: () => u, select: () => u, update: v => (ownerUpdates.push(v), u), single: async () => ({ data: { id: 'o1' }, error: null }) }; return u } } } },
+    actionError: e => ({ error: e instanceof Error ? e.message : 'The change could not be saved. Try again.' }),
+    requireSaved: r => r.data, databaseErrorDetail: e => e.message,
+  },
+  '@/lib/hubspot': { ...hsErrors, listOwners: async () => { down(); return [{ id: 'o1', name: 'Asha Rao', email: 'a@x.com' }] } },
+})
+const cfg = new Proxy({}, { get: (_, k) => (...args) => cfgMod()[k](...args) })
+test('only admins map a Sales SPOC to a HubSpot user, with a numeric id', async () => {
+  resetActions(); ownerUpdates = []
+  role = 'member'; assert.match((await cfg.setSalesSpocHubspotOwnerAction('o1', '123')).error, /Only admins/)
+  role = 'admin'; assert.match((await cfg.setSalesSpocHubspotOwnerAction('o1', 'abc')).error, /HubSpot user/)
+  assert.deepEqual(await cfg.setSalesSpocHubspotOwnerAction('o1', '123'), {})
+  assert.deepEqual(await cfg.setSalesSpocHubspotOwnerAction('o1', null), {})
+  assert.deepEqual(ownerUpdates, [{ hubspot_owner_id: '123' }, { hubspot_owner_id: null }])
+})
+test('the HubSpot user list is admin only and reports not connected', async () => {
+  resetActions()
+  role = 'member'; assert.match((await cfg.listHubspotOwnersAction()).error, /Only admins/)
+  role = 'admin'; assert.deepEqual(await cfg.listHubspotOwnersAction(), [{ id: 'o1', name: 'Asha Rao', email: 'a@x.com' }])
+  configured = false; assert.match((await cfg.listHubspotOwnersAction()).error, /not connected/)
+})
 }
 
 ;(async () => {

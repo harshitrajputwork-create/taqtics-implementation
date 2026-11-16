@@ -7,6 +7,17 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-11-16',
+    version: 'v1.23',
+    changes: [
+      "HubSpot logs tab on every implementation and trial page (members and admins only): the emails, calls, meetings and notes logged on the account's HubSpot deal, right next to our notes.",
+      "Linking the deal: it links automatically when one deal clearly matches the account name, or you search for a deal, or create one (with the company and contacts) from the tab.",
+      "Every note that isn't private is copied to the linked deal in HubSpot, and deleting a note deletes its copy.",
+      "Settings, Configuration: map each Sales SPOC to a HubSpot user, so new deals created from the tab are owned by the right person.",
+      "Needs the HubSpot key set up by an admin (see docs/hubspot-setup.md); without it the tab says HubSpot is not connected and notes work as before.",
+    ],
+  },
+  {
+    date: '2026-11-16',
     version: 'v1.22',
     changes: [
       "Implementations and Free trials have a Status filter: pick one or more statuses to see those accounts across the whole list.",
