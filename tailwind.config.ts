@@ -21,6 +21,16 @@ const config: Config = {
       backgroundColor: { white: 'rgb(var(--surface-rgb) / <alpha-value>)' },
       borderRadius: { lg: '10px', xl: '14px', '2xl': '18px' },
       fontWeight: { bold: '600', extrabold: '600', black: '600' },
+      // One type scale for the whole app: 12 secondary, 13 body, then headings.
+      fontSize: {
+        xs: ['12px', '16px'],
+        sm: ['13px', '20px'],
+        base: ['15px', '22px'],
+        lg: ['17px', '24px'],
+        xl: ['19px', '26px'],
+        '2xl': ['22px', '28px'],
+        '3xl': ['26px', '32px'],
+      },
       fontFamily: {
         sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Text"', 'Inter', '"Segoe UI"', 'system-ui', 'sans-serif'],
       },

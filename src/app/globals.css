@@ -5,7 +5,7 @@
 @tailwind utilities;
 
 * { box-sizing:border-box; }
-body { margin:0; background:var(--background); color:var(--foreground); font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Inter','Segoe UI',system-ui,sans-serif; -webkit-font-smoothing:antialiased; font-size:14px; line-height:1.5; }
+body { margin:0; background:var(--background); color:var(--foreground); font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Inter','Segoe UI',system-ui,sans-serif; -webkit-font-smoothing:antialiased; font-size:13px; line-height:1.5; }
 @layer base {
   strong,b,h1,h2,h3,h4,h5,h6 { font-weight:600; }
   button,input,select,textarea { font:inherit; }
@@ -54,7 +54,7 @@ svg.lucide { stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; fle
 .tracker-page input:focus,.tracker-page textarea:focus,.tracker-page select:focus,.tracker-page .ui-select-trigger[aria-expanded="true"] { border-color:var(--focus); }
 .tracker-page table { border-collapse:separate; border-spacing:0; }
 .tracker-page th { text-align:left; font-weight:500; color:var(--text-muted); font-size:11px; letter-spacing:.015em; }
-.tracker-page td { vertical-align:middle; line-height:1.5; }
+.tracker-page td { vertical-align:middle; line-height:1.5; font-variant-numeric:tabular-nums; }
 .tracker-page tbody tr { transition:background-color 150ms ease; }
 .tracker-field { display:flex; flex-direction:column; gap:6px; min-width:0; text-align:left; }
 .tracker-field > span { color:var(--text-secondary); font-size:12px; font-weight:500; line-height:18px; }
