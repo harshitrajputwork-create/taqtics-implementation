@@ -6,6 +6,7 @@ const sanitize = require('sanitize-html')
 const { sanitizeEmailHtml, extractInlineImages, htmlToPlainText } = loadTs('src/lib/email-html.ts', { 'sanitize-html': { default: sanitize } })
 const { buildMime } = loadTs('src/lib/email-mime.ts')
 const { seal, open } = loadTs('src/lib/secret-box.ts')
+const { replyParent, replySubject, replyHeaders, replyAllRecipients, parseAddressList } = loadTs('src/lib/gmail-threads.ts')
 let passed = 0
 const pending = []
 const pass = name => { console.log(`PASS ${name}`); passed++ }
@@ -407,6 +408,30 @@ test('a token sealed under an old GMAIL_TOKEN_KEY asks to reconnect instead of t
   globalThis.fetch = async () => { throw new Error('Google must not be called') }
   try { await assert.rejects(accessToken('u1'), GmailReconnect) }
   finally { globalThis.fetch = realFetch; if (realKey === undefined) delete process.env.GMAIL_TOKEN_KEY; else process.env.GMAIL_TOKEN_KEY = realKey }
+})
+
+test('reply subject adds Re: once', () => {
+  assert.equal(replySubject('Kick-off'), 'Re: Kick-off'); assert.equal(replySubject('RE: Kick-off'), 'RE: Kick-off'); assert.equal(replySubject('re:Kick-off'), 're:Kick-off')
+})
+test('the reply follows the latest non-draft message and keeps the references chain', () => {
+  const m = (id, date, extra = {}) => ({ id, labelIds: [], from: 'a@client.com', to: ['me@taqtics.co'], cc: [], subject: 'Kick-off', messageId: `<${id}@x>`, references: '', date, snippet: '', ...extra })
+  const p = replyParent([m('1', '2026-11-01T10:00:00Z'), m('2', '2026-11-02T10:00:00Z', { references: '<1@x>' }), m('3', '2026-11-03T10:00:00Z', { labelIds: ['DRAFT'] })])
+  assert.equal(p.id, '2'); assert.deepEqual(replyHeaders(p), { inReplyTo: '<2@x>', references: '<1@x> <2@x>' })
+})
+test('reply all follows Gmail and never includes the sender', () => {
+  const fromClient = { from: 'a@client.com', to: ['ritik.sharma@taqtics.co', 'b@client.com'], cc: ['c@client.com', 'A@client.com'] }
+  assert.deepEqual(replyAllRecipients(fromClient, 'Ritik.Sharma@Taqtics.co'), { to: ['a@client.com', 'b@client.com'], cc: ['c@client.com'] })
+  const fromMe = { from: 'ritik.sharma@taqtics.co', to: ['a@client.com'], cc: ['ritik.sharma@taqtics.co'] }
+  assert.deepEqual(replyAllRecipients(fromMe, 'ritik.sharma@taqtics.co'), { to: ['a@client.com'], cc: [] })
+})
+test('address lists parse quoted names with commas', () => {
+  assert.deepEqual(parseAddressList('"Rao, Ananya" <a@x.com>, b@y.com').map(a => a.email), ['a@x.com', 'b@y.com'])
+})
+test('MIME carries Cc and reply headers only when set, without line breaks', () => {
+  const raw = buildMime({ from: 'r@t.co', to: 'a@x.com', cc: 'b@x.com, Zoë <z@x.com>', subject: 'Re: Hi', html: '<p>x</p>', text: 'x', inline: [], attachments: [], inReplyTo: '<1@x>\r\nBcc: e@vil', references: '<0@x> <1@x>' })
+  const head = raw.split('\r\n\r\n')[0]
+  assert.ok(/^Cc: b@x\.com, =\?UTF-8\?B\?/m.test(head)); assert.ok(/^In-Reply-To: <1@x> Bcc: e@vil$/m.test(head)); assert.ok(!/^Bcc:/m.test(head))
+  assert.ok(!/^Cc:/m.test(buildMime({ from: 'r@t.co', to: 'a@x.com', subject: 's', html: '', text: '', inline: [], attachments: [] }).split('\r\n\r\n')[0]))
 })
 
 Promise.all(pending).then(() => console.log(`\n${passed} email checks passed.`))

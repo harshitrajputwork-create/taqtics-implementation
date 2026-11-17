@@ -1,8 +1,10 @@
 import { randomBytes } from 'node:crypto'
+import { parseAddressList } from './gmail-threads'
 
 type Part = { contentType: string; data: Buffer }
 export type MimeMessage = {
-  from: string; to: string; subject: string; html: string; text: string
+  from: string; to: string; cc?: string; subject: string; html: string; text: string
+  inReplyTo?: string; references?: string
   inline: (Part & { cid: string })[]
   attachments: (Part & { name: string })[]
 }
@@ -23,7 +25,7 @@ function encodeWords(s: string): string {
   words.push(cur)
   return words.map(w => `=?UTF-8?B?${Buffer.from(w).toString('base64')}?=`).join(CRLF + ' ')
 }
-// "Name <addr>": quote an ASCII name, encode a non-ASCII one; a bare address passes through. shortcut: one address per header, no comma lists.
+// "Name <addr>": quote an ASCII name, encode a non-ASCII one; a bare address passes through. One address; a Cc list is split first (see buildMime).
 function address(a: string): string {
   const m = line(a).match(/^\s*(.*?)\s*<([^<>]+)>\s*$/)
   if (!m) return line(a).trim()
@@ -50,5 +52,10 @@ export function buildMime(m: MimeMessage): string {
     related,
     ...m.attachments.map(a => part([`Content-Type: ${line(a.contentType)}; name="${filename(a.name)}"`, 'Content-Transfer-Encoding: base64', `Content-Disposition: attachment; filename="${filename(a.name)}"`], b64(a.data))),
   ])
-  return [`From: ${address(m.from)}`, `To: ${address(m.to)}`, `Subject: ${encodeWords(m.subject)}`, 'MIME-Version: 1.0', mixed].join(CRLF)
+  const cc = m.cc ? parseAddressList(line(m.cc)).map(a => address(a.name ? `${a.name} <${a.email}>` : a.email)).join(', ') : ''
+  return [
+    `From: ${address(m.from)}`, `To: ${address(m.to)}`, ...(cc ? [`Cc: ${cc}`] : []),
+    ...(m.inReplyTo ? [`In-Reply-To: ${line(m.inReplyTo)}`] : []), ...(m.references ? [`References: ${line(m.references)}`] : []),
+    `Subject: ${encodeWords(m.subject)}`, 'MIME-Version: 1.0', mixed,
+  ].join(CRLF)
 }
