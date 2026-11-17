@@ -14,7 +14,7 @@ import { countryList } from '@/lib/countries'
 import { subdomainOf } from '@/lib/utils'
 import { formatUsd } from '@/lib/trials'
 import {
-  MARKERS, STAGE_COLOR, STAGE_LABEL, accountStage, type AccountStage, phaseAsPlan, attentionRank, daysLeft, formatShort, isActive, lateMarkers, markerMap, onboardingDay, periodOf, startOf,
+  MARKERS, STAGE_COLOR, STAGE_LABEL, accountStage, accountStatus, type AccountStage, phaseAsPlan, attentionRank, daysLeft, formatShort, isActive, lateMarkers, markerMap, onboardingDay, periodOf, startOf,
 } from '@/lib/implementations'
 import MarkerBoxes, { MarkerHeadings, PhaseMarkerStack, accountTarget } from '../clients/MarkerBoxes'
 import PhaseRows from '../clients/PhaseRows'
@@ -27,12 +27,12 @@ type CardKey = 'active' | 'payment_due' | 'at_risk' | 'overdue' | 'blocked' | 'e
 
 const CARDS: { key: CardKey; label: string; dot: string; test: (c: AccountRow) => boolean }[] = [
   { key: 'active', label: 'Active', dot: 'bg-blue-600', test: c => isActive(accountStage(c)) },
-  { key: 'payment_due', label: 'Payment due', dot: 'bg-amber-500', test: c => accountStage(c) === 'payment_due' },
+  { key: 'payment_due', label: 'Payment due', dot: 'bg-amber-500', test: c => { const s = accountStatus(c); return s.stage === 'payment_due' || s.duePhases.length > 0 } },
   { key: 'at_risk', label: 'At risk', dot: 'bg-red-500', test: c => ['in_progress', 'ending_soon'].includes(accountStage(c)) && lateMarkers(c).length > 0 },
   { key: 'overdue', label: 'Overdue', dot: 'bg-red-600', test: c => accountStage(c) === 'overdue' },
   { key: 'blocked', label: 'Blocked', dot: 'bg-red-600', test: c => !!c.flagged },
   { key: 'ending_soon', label: 'Ending soon', dot: 'bg-amber-500', test: c => accountStage(c) === 'ending_soon' },
-  { key: 'handover_due', label: 'Handover due', dot: 'bg-amber-500', test: c => { const s = accountStage(c); return s === 'overdue' || (isActive(s) && !!markerMap(c.markers).onboarded) } },
+  { key: 'handover_due', label: 'Handover due', dot: 'bg-amber-500', test: c => { const s = accountStage(c); return c.phases?.length ? s === 'handover_due' : s === 'overdue' || (isActive(s) && !!markerMap(c.markers).onboarded) } },
   { key: 'phased' as CardKey, label: 'Phased', dot: 'bg-blue-500', test: (c: AccountRow) => (c.phases?.length ?? 0) > 0 },
   { key: 'handed_over', label: 'Handed over', dot: 'bg-green-600', test: c => accountStage(c) === 'handed_over' },
   { key: 'all', label: 'All accounts', dot: 'bg-gray-400', test: () => true },
@@ -53,13 +53,13 @@ const FILTERS: Record<string, ColumnFilter<AccountRow>> = {
   country: { label: 'Country', values: c => countryList(c.country).length ? countryList(c.country) : ['Not set'] },
   stores: { label: 'Stores', values: c => [c.stores_subscribed != null ? String(c.stores_subscribed) : 'Not set'] },
   ticket: { label: 'Ticket size', values: c => [c.ticket_size ?? 'Not set'], order: ['Small', 'Medium', 'Large', 'Enterprise', 'Not set'] },
-  paid: { label: 'Paid on', values: c => [month(markerMap(c.markers).paid?.done_on, 'Not yet')] },
-  period: { label: 'Onboarding period', values: c => [`${periodOf(c)} days`] },
-  start: { label: 'Start', values: c => [month(startOf(c))] },
+  paid: { label: 'Paid on', values: c => [month(markerMap(planOf(c).markers ?? c.markers).paid?.done_on, 'Not yet')] },
+  period: { label: 'Onboarding period', values: c => [`${periodOf(planOf(c))} days`] },
+  start: { label: 'Start', values: c => [month(startOf(planOf(c)))] },
   progress: { label: 'Progress', values: c => [PROGRESS[accountStage(c)]], order: ['Not started', 'Not scheduled', 'Scheduled', 'In progress', 'Done', 'On hold', 'Cancelled'] },
   daysLeft: {
     label: 'Days left',
-    values: c => { const left = daysLeft(c); return [!RUNNING.includes(accountStage(c)) || left === null ? 'Not running' : left < 0 ? 'Over' : left <= 7 ? '0–7 days' : '8 days or more'] },
+    values: c => { const left = daysLeft(planOf(c)); return [!RUNNING.includes(accountStage(c)) || left === null ? 'Not running' : left < 0 ? 'Over' : left <= 7 ? '0–7 days' : '8 days or more'] },
     order: ['Over', '0–7 days', '8 days or more', 'Not running'],
   },
   markers: {
@@ -74,6 +74,9 @@ const FILTERS: Record<string, ColumnFilter<AccountRow>> = {
   subdomain: { label: 'Subdomain', values: c => [subdomainOf(c.account_url) ?? 'None'] },
 }
 
+/** The dates an account's progress is measured on: its own, or for a phased account its current phase's. */
+const planOf = (c: AccountRow) => accountStatus(c).plan
+
 const TICKET_ORDER = ['Small', 'Medium', 'Large', 'Enterprise']
 const rank = (list: string[], value: string | null | undefined) => (value && list.includes(value) ? list.indexOf(value) : null)
 
@@ -83,11 +86,11 @@ const SORTS: Record<string, (c: AccountRow) => SortValue> = {
   country: c => c.country,
   stores: c => c.stores_subscribed,
   ticket: c => rank(TICKET_ORDER, c.ticket_size),
-  paid: c => markerMap(c.markers).paid?.done_on,
-  period: c => periodOf(c),
-  start: c => startOf(c),
-  progress: c => { const day = onboardingDay(c); return RUNNING.includes(accountStage(c)) && day !== null ? day / periodOf(c) : null },
-  daysLeft: c => (RUNNING.includes(accountStage(c)) ? daysLeft(c) : null),
+  paid: c => markerMap(planOf(c).markers ?? c.markers).paid?.done_on,
+  period: c => periodOf(planOf(c)),
+  start: c => startOf(planOf(c)),
+  progress: c => { const plan = planOf(c); const day = onboardingDay(plan); return RUNNING.includes(accountStage(c)) && day !== null ? day / periodOf(plan) : null },
+  daysLeft: c => (RUNNING.includes(accountStage(c)) ? daysLeft(planOf(c)) : null),
   markers: c => { const done = markerMap(c.markers); return MARKERS.filter(m => done[m.key]).length },
   goLive: c => c.go_live,
   status: c => rank(Object.keys(STAGE_LABEL), accountStage(c)),
@@ -230,17 +233,19 @@ export default function ImplementationsTable({ clients, latestNotes, configOptio
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {filtered.map(c => {
-                  const stage = accountStage(c)
-                  const day = onboardingDay(c)
-                  const left = daysLeft(c)
-                  const period = periodOf(c)
-                  const paid = markerMap(c.markers).paid
+                  const status = accountStatus(c)
+                  const { stage, plan } = status
+                  const day = onboardingDay(plan)
+                  const left = daysLeft(plan)
+                  const period = periodOf(plan)
+                  const paid = markerMap(plan.markers ?? c.markers).paid
+                  const laterDue = status.duePhases.filter(p => p.id !== status.phase?.id)
                   const sub = subdomainOf(c.account_url)
                   const note = latestNotes[c.id] ?? null
                   const running = ['in_progress', 'ending_soon', 'overdue'].includes(stage)
-                  const start = startOf(c)
+                  const start = startOf(plan)
                   const phases = c.phases ?? []
-                  const phasesDone = phases.filter(ph => markerMap(c.phaseMarkers[ph.id]).handed_over).length
+                  const phasesDone = phases.filter(ph => markerMap(c.phaseMarkers[ph.id]).onboarded).length
                   return (
                     <Fragment key={c.id}>
                     <tr
@@ -280,7 +285,7 @@ export default function ImplementationsTable({ clients, latestNotes, configOptio
                       </td>
                       <td className="px-2.5 py-2.5">{phases.length ? <PhaseMarkerStack handedOver={c.is_handed_over || !!markerMap(c.markers).handed_over} rows={phases.map(ph => { const plan = phaseAsPlan(ph, c.phaseMarkers[ph.id] ?? []); return { name: ph.name, plan, markers: plan.markers } })} /> : <MarkerBoxes target={accountTarget(c)} canEdit={canEdit(c)} />}</td>
                       <td className="px-2.5 py-2.5 whitespace-nowrap">{c.go_live ? format(new Date(`${c.go_live}T00:00:00`), 'd MMM') : <span className="text-gray-400">Set date</span>}</td>
-                      <td className="px-2.5 py-2.5"><span className={`inline-flex text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${STAGE_COLOR[stage]}`}>{STAGE_LABEL[stage]}</span></td>
+                      <td className="px-2.5 py-2.5"><span className={`inline-flex text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${STAGE_COLOR[stage]}`}>{status.phase ? `${status.phase.name} · ` : ''}{STAGE_LABEL[stage]}</span>{laterDue.map(p => <span key={p.id} className="mt-0.5 flex w-fit text-[10px] font-semibold px-1.5 py-0.5 rounded-full whitespace-nowrap bg-amber-50 text-amber-800">{p.name} payment due</span>)}</td>
                       <td className="px-2.5 py-2.5 whitespace-nowrap text-gray-700">{c.sales_spoc ?? '—'}</td>
                       <td className="px-2.5 py-2.5 whitespace-nowrap text-gray-700">{c.owner?.full_name?.split(' ')[0] ?? ownerName(c) ?? '—'}</td>
                       <td className="px-2.5 py-2.5 whitespace-nowrap">
