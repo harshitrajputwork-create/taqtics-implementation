@@ -1,11 +1,11 @@
 import Link from 'next/link'
-import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
+import { format } from 'date-fns'
 import { ArrowLeft } from 'lucide-react'
 import ReportDownloadButton from '../../ReportDownloadButton'
 import { ReportNarrative, ReportScope } from './ReportEditors'
 import BrandDocument from '@/components/brand/BrandDocument'
 import { DocSection, DocTable, KpiCard, StatusBadge } from '@/components/brand/DocParts'
-import { DOCUMENT_TYPES, MARKERS, PHASE_MARKERS, STAGE_LABEL, accountStage, markerMap, periodOf, phaseAsPlan, phaseStage, plannedOn, type withPhases } from '@/lib/implementations'
+import { DOCUMENT_TYPES, MARKERS, PHASE_MARKERS, STAGE_LABEL, accountStage, markerMap, periodOf, phaseAsPlan, phaseStage, type withPhases } from '@/lib/implementations'
 import { formatDate } from '@/lib/utils'
 import type { ClientDependency } from '@/lib/cof-workflow'
 import type { Client, ClientDateChange, ClientDocument, ClientMarker, ClientPhase, ClientScopeRow, ClientSpoc, DeviationLogEntry, Profile } from '@/lib/types'
@@ -34,20 +34,10 @@ export interface ReportData {
   hasOldReport: boolean
 }
 
-const iso = (d: Date) => format(d, 'yyyy-MM-dd')
 const earliest = (dates: (string | null | undefined)[]) => dates.filter((d): d is string => !!d).sort()[0] ?? null
 const latest = (dates: (string | null | undefined)[]) => dates.filter((d): d is string => !!d).sort().at(-1) ?? null
-const endOf = (start: string | null, days: number) => (start ? iso(addDays(parseISO(start), days)) : null)
 const docLabel = (t: string) => DOCUMENT_TYPES.find(d => d.value === t)?.label ?? t
 const FIELD_LABEL: Record<ClientDateChange['field'], string> = { go_live: 'Go-live', start: 'Start', tentative_start: 'Tentative start', onboarding_period: 'Onboarding period' }
-const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`
-
-function Variance({ planned, done }: { planned: string | null; done: string | null }) {
-  if (!planned || !done) return <span className="tq-faint">—</span>
-  const diff = differenceInCalendarDays(parseISO(done), parseISO(planned))
-  if (diff === 0) return <StatusBadge tone="success">On plan</StatusBadge>
-  return diff > 0 ? <StatusBadge tone="error">{days(diff)} late</StatusBadge> : <StatusBadge tone="success">{days(-diff)} early</StatusBadge>
-}
 
 const NotYet = () => <span className="tq-faint">Not yet</span>
 
@@ -84,16 +74,12 @@ export default function GoLiveConfirmationView({ id, client, phase, clientCopy, 
   const own = markerMap(phase ? phaseMarkersOf(phase) : client.markers)
   const cofSigned = earliest(data.documents.filter(d => d.doc_type === 'cof').map(d => d.signed_on))
   const firstPaid = phase ? own.paid?.done_on ?? null : earliest(allMarkers.filter(m => m.marker === 'paid').map(m => m.done_on))
-  const plannedStart = phase ? phase.tentative_start : client.tentative_start ?? earliest(phases.map(p => p.tentative_start))
   const actualStart = phase ? phase.actual_start : client.kickoff_date ?? earliest(phases.map(p => p.actual_start))
   const goLive = phase ? phase.go_live_date : data.goLive ?? earliest(phases.map(p => p.go_live_date))
   const onboarded = phase || !phases.length ? own.onboarded?.done_on ?? null
     : phases.every(p => markerMap(phaseMarkersOf(p)).onboarded) ? latest(phases.map(p => markerMap(phaseMarkersOf(p)).onboarded?.done_on)) : null
   // A whole phased account: dates run from its first phase to its last.
   const wholePhased = !phase && phases.length > 0
-  const plannedEnd = wholePhased
-    ? latest(phases.map(p => plannedOn(phaseAsPlan(p, phaseMarkersOf(p)), 'onboarded')))
-    : plannedOn(plan, 'onboarded') ?? endOf(actualStart, Math.max(0, period - 1))
   const status = phase ? STAGE_LABEL[phaseStage(phase, phaseMarkersOf(phase))] : STAGE_LABEL[accountStage(client)]
 
   const stores = phase ? phase.additional_stores : client.stores_subscribed
@@ -108,16 +94,16 @@ export default function GoLiveConfirmationView({ id, client, phase, clientCopy, 
     return `/clients/${id}/go-live-confirmation${s ? `?${s}` : ''}`
   }
 
-  const keyDates: { label: string; planned?: string | null; actual: string | null; note?: string }[] = [
+  const keyDates: { label: string; actual: string | null; note?: string }[] = [
     { label: 'COF signed', actual: cofSigned },
     { label: phase ? 'Phase paid' : 'First payment received', actual: firstPaid },
-    { label: 'Onboarding start', planned: plannedStart, actual: actualStart, note: wholePhased ? phases[0].name : `${period}-day onboarding period` },
+    { label: 'Onboarding start', actual: actualStart, note: wholePhased ? phases[0].name : `${period}-day onboarding period` },
     { label: wholePhased ? 'First go-live' : 'Go-live', actual: goLive, note: wholePhased ? phases.find(p => p.go_live_date === goLive)?.name : undefined },
-    { label: 'Onboarding completed', planned: plannedEnd, actual: onboarded, note: wholePhased ? 'Every phase' : undefined },
+    { label: 'Onboarding completed', actual: onboarded, note: wholePhased ? 'Every phase' : undefined },
     ...(!phase ? [{ label: 'Handed over to Customer Success', actual: handedOver?.done_on ?? client.handover_date, note: csm ? `CSM: ${csm}` : undefined }] : []),
   ]
 
-  const journey = (phase ? PHASE_MARKERS : MARKERS).map(m => ({ ...m, planned: plannedOn(plan, m.key), done: own[m.key] }))
+  const journey = (phase ? PHASE_MARKERS : MARKERS).map(m => ({ ...m, done: own[m.key] }))
   const narrative = {
     summary: saved?.summary ?? '', configured: saved?.configured ?? '', outstanding: saved?.outstanding ?? '',
     clientFeedback: saved?.client_feedback ?? '', notes: saved?.notes ?? '',
@@ -185,7 +171,7 @@ export default function GoLiveConfirmationView({ id, client, phase, clientCopy, 
       <DocSection number={next()} eyebrow="At a glance" title="Onboarding at a Glance">
         <div className="tq-kpis">
           <KpiCard label="Go-live" value={goLive ? formatDate(goLive) : 'To be confirmed'} note={wholePhased ? `${phases.filter(p => p.go_live_date).length} of ${phases.length} phases confirmed` : undefined} />
-          <KpiCard label="Onboarding completed" value={onboarded ? formatDate(onboarded) : 'In progress'} note={plannedEnd ? `Planned ${formatDate(plannedEnd)}` : undefined} />
+          <KpiCard label="Onboarding completed" value={onboarded ? formatDate(onboarded) : 'In progress'} />
           <KpiCard label={phase ? 'Stores in this phase' : 'Stores'} value={phase ? stores ?? '—' : data.liveStores ? `${data.liveStores.functional} live` : stores ?? '—'} note={!phase && stores ? `${stores} subscribed` : undefined} />
           <KpiCard label="Scope delivered" value={agreedTotal ? `${Math.round((deliveredTotal / agreedTotal) * 100)}%` : '—'} note={agreedTotal ? `${deliveredTotal.toLocaleString('en-IN')} of ${agreedTotal.toLocaleString('en-IN')} agreed` : 'No numbers agreed yet'} />
         </div>
@@ -198,13 +184,11 @@ export default function GoLiveConfirmationView({ id, client, phase, clientCopy, 
       </DocSection>
 
       <DocSection number={next()} eyebrow="Timeline" title="Key Dates">
-        <DocTable head={<><th>Milestone</th><th>Planned</th><th>Actual</th><th>Against plan</th></>}>
+        <DocTable head={<><th>Milestone</th><th>Date</th></>}>
           {keyDates.map(d => (
             <tr key={d.label}>
               <td className="tq-strong">{d.label}{d.note && <span className="tq-sub">{d.note}</span>}</td>
-              <td className="tq-muted">{d.planned ? formatDate(d.planned) : '—'}</td>
               <td className="tq-strong">{d.actual ? formatDate(d.actual) : <NotYet />}</td>
-              <td><Variance planned={d.planned ?? null} done={d.actual} /></td>
             </tr>
           ))}
         </DocTable>
@@ -249,13 +233,11 @@ export default function GoLiveConfirmationView({ id, client, phase, clientCopy, 
             </tr>
           </DocTable>
         ) : (
-          <DocTable minWidth={480} head={<><th>Step</th><th>Planned</th><th>Done</th><th>Against plan</th>{!clientCopy && <th>Ticked by</th>}</>}>
+          <DocTable head={<><th>Step</th><th>Date</th>{!clientCopy && <th>Ticked by</th>}</>}>
             {journey.map(m => (
               <tr key={m.key}>
                 <td className="tq-strong">{m.label}{m.key === 'handed_over' && csm && <span className="tq-sub">CSM: {csm}</span>}</td>
-                <td className="tq-muted">{formatDate(m.planned)}</td>
-                <td>{m.done ? formatDate(m.done.done_on) : <NotYet />}</td>
-                <td><Variance planned={m.planned} done={m.done?.done_on ?? null} /></td>
+                <td className="tq-strong">{m.done ? formatDate(m.done.done_on) : <NotYet />}</td>
                 {!clientCopy && <td className="tq-muted">{m.done?.done_by_name ?? ''}</td>}
               </tr>
             ))}
