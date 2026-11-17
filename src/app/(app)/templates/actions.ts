@@ -78,6 +78,11 @@ export async function addTemplateFileAction(templateId: string, file: { path: st
     const { supabase } = await requireMutation('member')
     if (!ownsPath(templateId, file.path)) throw new Error('That file does not belong to this template.')
     const name = requiredText(file.name, 'File name', 255)
+    // Checked before Storage is touched: the over-limit cleanup below must never remove a file another row uses.
+    // shortcut: two adds of one path at the same moment can both pass; a unique index on (template_id, path) closes that.
+    const { data: existing, error: lookupError } = await supabase.from('email_template_files').select('id').eq('template_id', templateId).eq('path', file.path).maybeSingle()
+    if (lookupError) throw new Error('Could not check the template files. Try again.')
+    if (existing) throw new Error('That file is already attached.')
     const storage = createAdminClient().storage.from(BUCKET)
     // The size the browser reports is not trusted; the stored object's size is.
     const { data: stored, error } = await storage.info(file.path)

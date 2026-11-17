@@ -122,27 +122,34 @@ test('template file paths are checked against their template before they are sto
   assert.ok(add.indexOf('ownsPath(') < add.indexOf('.insert('))
   assert.ok(add.indexOf('.info(') < add.indexOf('.insert('), 'the stored size is read from Storage, not taken from the browser')
 })
-// A chainable stand-in for the Supabase client: `results[table]` answers single()/maybeSingle(), `results[table + '[]']` a plain await.
-function fakeDb(results) {
-  let table
+// A chainable stand-in for the Supabase client. `results[table]` answers single()/maybeSingle() and `results[table + '[]']` a plain
+// await; a `table:op` key (op = select, insert, update or delete) wins over `table`, and a function result is called each time.
+// Every write is recorded in `writes`.
+function fakeDb(results, writes) {
+  let table, op
+  const answer = suffix => { const r = results[`${table}:${op}${suffix}`] ?? results[table + suffix]; return typeof r === 'function' ? r() : r }
   const q = new Proxy({}, { get(_, k) {
-    if (k === 'then') return resolve => resolve(results[table + '[]'] ?? { data: [], error: null })
-    if (k === 'single' || k === 'maybeSingle') return async () => results[table] ?? { data: null, error: null }
-    return (...a) => { if (k === 'from') table = a[0]; return q }
+    if (k === 'then') return resolve => resolve(answer('[]') ?? { data: [], error: null })
+    if (k === 'single' || k === 'maybeSingle') return async () => answer('') ?? { data: null, error: null }
+    return (...a) => {
+      if (k === 'from') { table = a[0]; op = 'select' }
+      else if (['insert', 'update', 'delete', 'upsert'].includes(k)) { op = k; writes.push([table, k]) }
+      return q
+    }
   } })
   return q
 }
 async function templateActions(results, storedSize = 1) {
-  const calls = []
+  const calls = [], writes = []
   const storage = { info: async p => { calls.push(['info', p]); return { data: { size: storedSize, contentType: 'application/pdf' }, error: null } }, remove: async ps => { calls.push(['remove', ps]); return { error: null } } }
   const mutations = loadTs('src/lib/mutations.ts', { '@/lib/supabase/server': {} })
   const actions = loadTs('src/app/(app)/templates/actions.ts', {
     'next/cache': { revalidatePath() {} },
     '@/lib/email-html': { sanitizeEmailHtml: s => s },
     '@/lib/supabase/admin': { createAdminClient: () => ({ storage: { from: () => storage } }) },
-    '@/lib/mutations': { ...mutations, requireMutation: async () => ({ supabase: fakeDb(results), user: { id: 'u1' }, role: 'member' }) },
+    '@/lib/mutations': { ...mutations, requireMutation: async () => ({ supabase: fakeDb(results, writes), user: { id: 'u1' }, role: 'member' }) },
   })
-  return { actions, calls }
+  return { actions, calls, writes }
 }
 const T = '11111111-1111-4111-8111-111111111111', OTHER = '22222222-2222-4222-8222-222222222222', F = '33333333-3333-4333-8333-333333333333'
 test('a template file outside its template folder is never stored or deleted', async () => {
@@ -160,6 +167,21 @@ test('template files over 25 MB in total are refused using the stored size, and 
   assert.deepEqual(await actions.addTemplateFileAction(T, { path, name: 'plan.pdf', size: 1, contentType: 'application/pdf' }), { error: "Template files can't be over 25 MB in total." })
   assert.deepEqual(calls, [['info', path], ['remove', [path]]])
   assert.deepEqual(await actions.templateUploadUrlAction(T, 'big.pdf', 2 * 1024 * 1024, 'application/pdf'), { error: "Template files can't be over 25 MB in total." })
+})
+test('the same file cannot be attached to a template twice, and the second add stores nothing', async () => {
+  const file = { path: `templates/${T}/${F}-plan.pdf`, name: 'plan.pdf', size: 1, contentType: 'application/pdf' }
+  let row = null
+  const { actions, calls, writes } = await templateActions({
+    email_templates: { data: { id: T } },
+    'email_template_files:select': () => ({ data: row, error: null }),
+    'email_template_files:insert': () => { row = { id: F }; return { data: row, error: null } },
+  })
+  assert.deepEqual(await actions.addTemplateFileAction(T, file), {})
+  assert.deepEqual(writes, [['email_template_files', 'insert']])
+  calls.length = 0
+  assert.deepEqual(await actions.addTemplateFileAction(T, file), { error: 'That file is already attached.' })
+  assert.deepEqual(writes, [['email_template_files', 'insert']])
+  assert.deepEqual(calls, [], 'the stored object is not read or removed')
 })
 test('the Templates link is shown only to members and admins', () => {
   assert.match(fs.readFileSync('src/components/Sidebar.tsx', 'utf8'), /user\.role !== 'visitor' && <NavLink href="\/templates" label="Templates" icon=\{Mail\} \/>/)

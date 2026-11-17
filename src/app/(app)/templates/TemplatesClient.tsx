@@ -7,6 +7,7 @@ import { Mail, Paperclip, Plus, Save, Trash2, X } from 'lucide-react'
 import EmailEditor, { FillInMenu } from '@/components/email/EmailEditor'
 import { createClient } from '@/lib/supabase/client'
 import { actionErrorMessage } from '@/lib/action-error'
+import { FILL_INS } from '@/lib/email-fillins'
 import type { EmailTemplate, EmailTemplateFile, GmailStatus } from '@/lib/types'
 import { disconnectGmailAction } from '../email-actions'
 import { addTemplateFileAction, deleteTemplateAction, removeTemplateFileAction, saveTemplateAction, templateUploadUrlAction } from './actions'
@@ -18,6 +19,7 @@ const inputCls = 'w-full text-sm border border-gray-200 rounded-lg px-2.5 py-1 l
 const primaryBtn = 'inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-40 lg:!min-h-[32px]'
 const secondaryBtn = 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50 disabled:opacity-40 lg:!min-h-[32px]'
 const fileSize = (bytes: number) => bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
+const readableSubject = (s: string) => s.replace(/\{\{(\w+)\}\}/g, (token, key: string) => { const f = FILL_INS.find(x => x.key === key); return f ? `{${f.label}}` : token })
 
 export default function TemplatesClient({ templates, gmail, notice }: { templates: TemplateRow[]; gmail: GmailStatus; notice: Notice }) {
   const [editing, setEditing] = useState<string | null>(null)
@@ -46,7 +48,7 @@ export default function TemplatesClient({ templates, gmail, notice }: { template
               <button type="button" onClick={() => setEditing(t.id)} className="w-full text-left px-4 py-2.5 flex items-center gap-3 hover:bg-gray-50">
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-medium text-gray-900 truncate">{t.name}</span>
-                  <span className="block text-xs text-gray-500 truncate">{t.subject || 'No subject'}</span>
+                  <span className="block text-xs text-gray-500 truncate">{t.subject ? readableSubject(t.subject) : 'No subject'}</span>
                 </span>
                 <span className="hidden sm:block text-xs text-gray-500 whitespace-nowrap">{t.editorName ? `${t.editorName} · ` : ''}{format(parseISO(t.updated_at), 'd MMM yyyy')}</span>
                 <span className="inline-flex items-center gap-1 text-xs text-gray-500 w-10 justify-end" title={`${t.files.length} attachment${t.files.length === 1 ? '' : 's'}`}>
