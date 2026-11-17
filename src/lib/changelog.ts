@@ -6,6 +6,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-11-17',
+    version: 'v1.25',
+    changes: [
+      "Phased accounts are paid for phase by phase. Each phase has its own Paid tick, and a phase shows Payment due from a week before it starts. Phases that start later stay Scheduled.",
+      "Setting a phase's go-live date emails finance that subscription billing for that phase starts then, with its MRR, stores, modules and PAO.",
+      "A phase ends at Onboarding complete. The account is handed over to Customer Success once, from the plan, after every phase is onboarded.",
+      "A phased account's status follows the phase being worked on (\"Phase 2 · Overdue\"). A later phase waiting on payment shows as a tag, a to-do and in the Payment due filter.",
+    ],
+  },
+  {
     date: '2026-11-16',
     version: 'v1.24',
     changes: [

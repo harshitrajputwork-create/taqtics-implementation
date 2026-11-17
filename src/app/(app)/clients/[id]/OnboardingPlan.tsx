@@ -3,21 +3,22 @@
 import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { Check } from 'lucide-react'
 import DateInput from '@/components/ui/DateInput'
-import { MARKERS, periodOf, plannedOn } from '@/lib/implementations'
+import { periodOf, plannedOn } from '@/lib/implementations'
 import { todayIso } from '@/lib/utils'
-import { isInherited, useMarkers, type MarkerTarget } from '../MarkerBoxes'
+import { targetMarkers, useMarkers, type MarkerTarget } from '../MarkerBoxes'
 
 const DAY = 864e5
 const days = (a: string, b: string) => differenceInCalendarDays(parseISO(b), parseISO(a))
 
-/** The nine markers against their planned dates: tick a box to mark it done, change its date to backdate. */
+/** The markers (nine, or eight for a phase) against their planned dates: tick a box to mark it done, change its date to backdate. */
 export default function OnboardingPlan({ target, canEdit, heading, extra, bare }: { target: MarkerTarget; canEdit: boolean; heading?: string; extra?: string; bare?: boolean }) {
   const client = target.plan
   const { map, set, error, pending } = useMarkers(target)
   const today = todayIso()
   const period = periodOf(client)
   const base = client.tentative_start ?? client.kickoff_date
-  const rows = MARKERS.map((m, i) => ({ ...m, planned: plannedOn(client, m.key), done: map[m.key], prevPlanned: i ? plannedOn(client, MARKERS[i - 1].key) : null }))
+  const list = targetMarkers(target)
+  const rows = list.map((m, i) => ({ ...m, planned: plannedOn(client, m.key), done: map[m.key], prevPlanned: i ? plannedOn(client, list[i - 1].key) : null }))
   const doneCount = rows.filter(r => r.done).length
 
   // The chart runs from the earliest date to the latest of the plan, the work done and today.
@@ -33,7 +34,7 @@ export default function OnboardingPlan({ target, canEdit, heading, extra, bare }
     <div id={bare ? undefined : 'plan'} className={bare ? '' : 'bg-white border border-gray-200 rounded-xl overflow-hidden scroll-mt-24'}>
       <div className="flex items-center gap-2 px-4 py-2.5 border-b border-gray-100">
         <p className="text-sm font-semibold text-gray-900">{heading ?? `${period}-day onboarding plan`}</p>
-        <span className="text-xs text-gray-500">{doneCount}/9 done{extra ? ` · ${extra}` : ''}</span>
+        <span className="text-xs text-gray-500">{doneCount}/{rows.length} done{extra ? ` · ${extra}` : ''}</span>
       </div>
       {error && <p role="alert" className="text-xs text-red-600 px-4 pt-2">{error}</p>}
       {!base && <p className="px-4 py-2 text-xs text-amber-700 bg-amber-50">Set a tentative or actual start date in Edit details to plan the markers.</p>}
@@ -49,14 +50,13 @@ export default function OnboardingPlan({ target, canEdit, heading, extra, bare }
           </thead>
           <tbody>
             {rows.map(r => {
-              const inherited = isInherited(target, r.key)
-              const late = !r.done && !inherited && !!r.planned && r.planned < today
+              const late = !r.done && !!r.planned && r.planned < today
               const delta = r.done && r.planned ? days(r.planned, r.done.done_on) : null
               return (
                 <tr key={r.key} className="border-t border-gray-50">
                   <td className="pl-4 py-1.5">
                     <span className="flex items-center gap-2">
-                      <button type="button" disabled={!canEdit || pending || inherited} aria-pressed={!!r.done} aria-label={`${r.label}: ${inherited ? 'from the account' : r.done ? 'done, click to untick' : 'click to tick'}`}
+                      <button type="button" disabled={!canEdit || pending} aria-pressed={!!r.done} aria-label={`${r.label}: ${r.done ? 'done, click to untick' : 'click to tick'}`}
                         onClick={() => { if (r.key === 'handed_over' && !r.done && !window.confirm(`Hand ${target.name} over to Customer Success?`)) return; set(r.key, !r.done) }}
                         className={`milestone-box shrink-0 rounded-md border flex items-center justify-center text-[10px] font-bold ${r.done ? 'bg-green-700 border-green-700 text-white' : late ? 'milestone-late bg-red-50 border-red-300 text-red-600' : 'bg-white border-gray-300'}`}>
                         {r.done ? <Check className="w-3.5 h-3.5" strokeWidth={3} aria-hidden="true" /> : late ? '!' : null}
@@ -66,7 +66,7 @@ export default function OnboardingPlan({ target, canEdit, heading, extra, bare }
                   </td>
                   <td className="px-2 text-gray-500 whitespace-nowrap">{r.planned ? format(parseISO(r.planned), 'd MMM') : '—'}</td>
                   <td className="px-2">
-                    <DateInput aria-label={`${r.label} actual date`} value={r.done?.done_on ?? ''} disabled={!canEdit || pending || inherited} max={today}
+                    <DateInput aria-label={`${r.label} actual date`} value={r.done?.done_on ?? ''} disabled={!canEdit || pending} max={today}
                       onChange={e => { if (e.target.value) set(r.key, true, e.target.value) }} className="text-xs border border-gray-200 rounded-md px-1.5 py-0.5 w-[118px] bg-white" />
                   </td>
                   <td className="px-1 whitespace-nowrap">

@@ -38,12 +38,14 @@ function PhaseGoLive({ clientId, phase, log, canEdit }: { clientId: string; phas
   const [date, setDate] = useState(phase.go_live_date ?? '')
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
   const [pending, start] = useTransition()
   function save() {
-    setError(null)
+    setError(null); setMessage(null)
     start(async () => {
       const r = await setPhaseGoLiveAction(phase.id, clientId, date || null, reason)
       if (r.error) { setError(r.error); return }
+      setMessage(r.emailed === true ? 'Saved. Finance has been emailed.' : r.emailed === false ? 'Saved, but the finance email could not be sent.' : null)
       setEditing(false); setReason(''); router.refresh()
     })
   }
@@ -65,6 +67,7 @@ function PhaseGoLive({ clientId, phase, log, canEdit }: { clientId: string; phas
         </div>
       )}
       {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
+      {message && <p role="status" className="text-xs text-gray-600">{message}</p>}
       <ChangeLog log={log} />
     </div>
   )

@@ -278,7 +278,7 @@ export default function ImplementationsTable({ clients, latestNotes, configOptio
                       <td className="px-2.5 py-2.5 whitespace-nowrap">
                         {running && left !== null ? (left < 0 ? <span className="font-semibold text-red-600">{-left} days over</span> : <span className={`font-semibold ${stage === 'ending_soon' ? 'text-amber-700' : 'text-gray-900'}`}>{left} {left === 1 ? 'day' : 'days'}</span>) : <span className="text-gray-400">—</span>}
                       </td>
-                      <td className="px-2.5 py-2.5">{phases.length ? <PhaseMarkerStack rows={phases.map(ph => { const plan = phaseAsPlan(ph, c.phaseMarkers[ph.id] ?? []); return { name: ph.name, plan, markers: plan.markers } })} /> : <MarkerBoxes target={accountTarget(c)} canEdit={canEdit(c)} />}</td>
+                      <td className="px-2.5 py-2.5">{phases.length ? <PhaseMarkerStack handedOver={c.is_handed_over || !!markerMap(c.markers).handed_over} rows={phases.map(ph => { const plan = phaseAsPlan(ph, c.phaseMarkers[ph.id] ?? []); return { name: ph.name, plan, markers: plan.markers } })} /> : <MarkerBoxes target={accountTarget(c)} canEdit={canEdit(c)} />}</td>
                       <td className="px-2.5 py-2.5 whitespace-nowrap">{c.go_live ? format(new Date(`${c.go_live}T00:00:00`), 'd MMM') : <span className="text-gray-400">Set date</span>}</td>
                       <td className="px-2.5 py-2.5"><span className={`inline-flex text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${STAGE_COLOR[stage]}`}>{STAGE_LABEL[stage]}</span></td>
                       <td className="px-2.5 py-2.5 whitespace-nowrap text-gray-700">{c.sales_spoc ?? '—'}</td>

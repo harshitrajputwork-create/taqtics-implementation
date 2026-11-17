@@ -199,7 +199,7 @@ export default async function ClientDetailPage({
   const dateChanges = (changes ?? []) as ClientDateChange[]
   const goLive = typedRollout?.confirmed_date ?? null
   const canWrite = profile?.role === 'admin' || profile?.role === 'member'
-  const todos = accountTodos({ client: typedClient, documents, goLive, hasSignedScope: !!signedScope, phases })
+  const todos = accountTodos({ client: { ...typedClient, phases, phaseMarkers }, documents, goLive, hasSignedScope: !!signedScope, phases, phaseMarkers })
   const workflow = (parts: ('setup' | 'exclusions' | 'report')[], compact = false) => signedScope
     ? <DeliveryWorkflow clientId={id} scope={signedScope.scope} delivery={delivery} dependencies={dependencies} report={goLiveReport} share={reportShare} taskDone={scopeTaskDone(typedSteps)} openTasks={typedSteps.filter(step => step.status !== 'done' && !step.scope_item_ids?.some(ref => ref === 'go-live-report' || ref === 'handover')).length} canEdit={canEdit} parts={parts} compact={compact} />
     : null

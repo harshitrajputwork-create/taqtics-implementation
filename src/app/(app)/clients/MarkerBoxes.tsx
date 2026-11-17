@@ -3,14 +3,14 @@
 import { useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Check } from 'lucide-react'
-import { MARKERS, markerMap, plannedOn } from '@/lib/implementations'
+import { MARKERS, PHASE_MARKERS, markerMap, plannedOn } from '@/lib/implementations'
 import { formatDate, todayIso } from '@/lib/utils'
 import { setMarkerAction } from './account-actions'
 import type { Client, ClientMarker, ClientMarkerKey } from '@/lib/types'
 
 export type PlanFields = Pick<Client, 'kickoff_date' | 'tentative_start' | 'onboarding_period_days'>
 
-/** What the boxes tick: an account, or one phase of it (whose Paid comes from the account). */
+/** What the boxes tick: an account, or one phase of it (paid for on its own, ending at Onboarding complete). */
 export interface MarkerTarget {
   clientId: string
   phaseId?: string | null
@@ -41,9 +41,9 @@ export function useMarkers(target: MarkerTarget) {
   return { items, map: markerMap(items), set, error, pending }
 }
 
-/** A phase's Paid box follows the account's payment and is not ticked on its own. */
-export function isInherited(target: MarkerTarget, key: ClientMarkerKey) {
-  return !!target.phaseId && key === 'paid'
+/** The markers a target ticks: a phase stops at Onboarding complete; handover is the account's. */
+export function targetMarkers(target: MarkerTarget) {
+  return target.phaseId ? PHASE_MARKERS : MARKERS
 }
 
 /** The nine boxes: green when done, red when late against the plan, empty when pending. */
@@ -52,31 +52,32 @@ export default function MarkerBoxes({ target, canEdit }: { target: MarkerTarget;
   const today = todayIso()
   return (
     <div className="flex items-center gap-1" role="group" aria-label={`Markers for ${target.name}`}>
-      {MARKERS.map(m => {
+      {targetMarkers(target).map(m => {
         const done = map[m.key]
-        const inherited = isInherited(target, m.key)
         const planned = plannedOn(target.plan, m.key)
-        const late = !done && !inherited && !!planned && planned < today
-        const title = `${m.short} · ${m.label}${inherited ? ' · from the account' : ''}${done ? ` · done ${formatDate(done.done_on)}${done.done_by_name ? ` by ${done.done_by_name}` : ''}` : late ? ` · late, planned ${formatDate(planned)}` : planned ? ` · planned ${formatDate(planned)}` : ''}`
+        const late = !done && !!planned && planned < today
+        const title = `${m.short} · ${m.label}${done ? ` · done ${formatDate(done.done_on)}${done.done_by_name ? ` by ${done.done_by_name}` : ''}` : late ? ` · late, planned ${formatDate(planned)}` : planned ? ` · planned ${formatDate(planned)}` : ''}`
         return (
-          <button key={m.key} type="button" disabled={!canEdit || inherited} aria-pressed={!!done} aria-label={title} title={title}
+          <button key={m.key} type="button" disabled={!canEdit} aria-pressed={!!done} aria-label={title} title={title}
             onClick={e => {
               e.stopPropagation()
               if (m.key === 'handed_over' && !done && !window.confirm(`Hand ${target.name} over to Customer Success today?`)) return
               set(m.key, !done)
             }}
-            className={`milestone-box shrink-0 rounded-md border flex items-center justify-center text-[10px] font-bold transition-colors disabled:cursor-default ${done ? (inherited ? 'bg-green-600/50 border-transparent text-white' : 'bg-green-700 border-green-700 text-white') : late ? 'milestone-late bg-red-50 border-red-300 text-red-600' : 'bg-white border-gray-300 hover:border-green-600'}`}>
+            className={`milestone-box shrink-0 rounded-md border flex items-center justify-center text-[10px] font-bold transition-colors disabled:cursor-default ${done ? 'bg-green-700 border-green-700 text-white' : late ? 'milestone-late bg-red-50 border-red-300 text-red-600' : 'bg-white border-gray-300 hover:border-green-600'}`}>
             {done ? <Check className="w-3.5 h-3.5" strokeWidth={3} aria-hidden="true" /> : late ? '!' : null}
           </button>
         )
       })}
+      {/* keeps a phase's boxes under the same headings; its CSM column belongs to the account */}
+      {target.phaseId && <span className="w-[22px] shrink-0" aria-hidden="true" />}
       {error && <span role="alert" title={error} className="ml-1 text-[11px] font-semibold text-red-600">Not saved</span>}
     </div>
   )
 }
 
-/** A phased account's markers in one cell: a thin row of nine per phase. */
-export function PhaseMarkerStack({ rows }: { rows: { name: string; plan: PlanFields; markers: ClientMarker[] }[] }) {
+/** A phased account's markers in one cell: a thin row per phase; the last (CSM) column shows the account's handover. */
+export function PhaseMarkerStack({ rows, handedOver }: { rows: { name: string; plan: PlanFields; markers: ClientMarker[] }[]; handedOver: boolean }) {
   const today = todayIso()
   return (
     <div className="flex flex-col gap-0.5" aria-label="Markers by phase">
@@ -85,6 +86,7 @@ export function PhaseMarkerStack({ rows }: { rows: { name: string; plan: PlanFie
         return (
           <div key={r.name} className="flex gap-1" title={r.name}>
             {MARKERS.map(m => {
+              if (m.key === 'handed_over') return <span key={m.key} className={`w-[22px] h-1.5 rounded-sm ${handedOver ? 'bg-green-700' : 'bg-gray-200'}`} />
               const planned = plannedOn(r.plan, m.key)
               const late = !map[m.key] && !!planned && planned < today
               return <span key={m.key} className={`w-[22px] h-1.5 rounded-sm ${map[m.key] ? 'bg-green-700' : late ? 'bg-red-300' : 'bg-gray-200'}`} />

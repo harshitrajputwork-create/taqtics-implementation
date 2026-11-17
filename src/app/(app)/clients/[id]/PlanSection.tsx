@@ -1,11 +1,13 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useTransition } from 'react'
+import { useRouter } from 'next/navigation'
 import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
-import { STAGE_COLOR, STAGE_LABEL, accountStage, markerMap, phaseAsPlan } from '@/lib/implementations'
+import { STAGE_COLOR, STAGE_LABEL, markerMap, phaseAsPlan, phaseStage } from '@/lib/implementations'
 import { todayIso } from '@/lib/utils'
 import OnboardingPlan from './OnboardingPlan'
 import { accountTarget, type MarkerTarget } from '../MarkerBoxes'
+import { setMarkerAction } from '../account-actions'
 import type { Client, ClientMarker, ClientPhase } from '@/lib/types'
 
 const days = (a: string, b: string) => differenceInCalendarDays(parseISO(b), parseISO(a))
@@ -23,9 +25,9 @@ function RolloutChart({ client, phases, phaseMarkers }: { client: Client; phases
     const plan = phaseAsPlan(p, phaseMarkers[p.id] ?? [])
     const plannedStart = p.tentative_start ?? p.actual_start
     const plannedEnd = plannedStart ? format(addDays(parseISO(plannedStart), p.onboarding_period_days - 1), 'yyyy-MM-dd') : null
-    const handed = markerMap(plan.markers).handed_over?.done_on ?? null
+    const handed = markerMap(plan.markers).onboarded?.done_on ?? null
     const actualEnd = p.actual_start ? (handed ?? (p.actual_start <= today ? today : null)) : null
-    return { p, stage: accountStage(plan), plannedStart, plannedEnd, actualEnd, handed }
+    return { p, stage: phaseStage(p, phaseMarkers[p.id] ?? []), plannedStart, plannedEnd, actualEnd, handed }
   })
   const dates = [today, ...rows.flatMap(r => [r.plannedStart, r.plannedEnd, r.p.actual_start, r.actualEnd])].filter(Boolean) as string[]
   if (dates.length < 2) return <p className="px-4 py-6 text-xs text-gray-400">Set each phase's dates in Edit details to see the roll-out.</p>
@@ -71,10 +73,37 @@ function RolloutChart({ client, phases, phaseMarkers }: { client: Client; phases
       <div className="flex flex-wrap items-center justify-center gap-4 px-4 py-2 text-[11px] text-gray-500 border-t border-gray-50">
         <span className="flex items-center gap-1"><span className="w-3 h-2 rounded-full bg-gray-100" />Planned window</span>
         <span className="flex items-center gap-1"><span className="w-3 h-2 rounded-full bg-blue-600" />Actual, in progress</span>
-        <span className="flex items-center gap-1"><span className="w-3 h-2 rounded-full bg-green-700" />Actual, handed over</span>
+        <span className="flex items-center gap-1"><span className="w-3 h-2 rounded-full bg-green-700" />Actual, onboarded</span>
         <span className="flex items-center gap-1"><span className="w-3 h-2 rounded-full bg-red-400" />Running past plan</span>
       </div>
     </div>
+  )
+}
+
+/** The account's single handover to Customer Success, open once every phase is onboarded. */
+function AccountHandover({ client, phases, phaseMarkers, canEdit }: { client: Client; phases: ClientPhase[]; phaseMarkers: Record<string, ClientMarker[]>; canEdit: boolean }) {
+  const router = useRouter()
+  const [pending, start] = useTransition()
+  const [error, setError] = useState<string | null>(null)
+  const handed = markerMap(client.markers).handed_over
+  const open = phases.filter(p => !markerMap(phaseMarkers[p.id]).onboarded).length
+  function toggle() {
+    if (!handed && !window.confirm(`Hand ${client.name} over to Customer Success today?`)) return
+    setError(null)
+    start(async () => { const r = await setMarkerAction(client.id, 'handed_over', !handed, null, null); if (r.error) setError(r.error); else router.refresh() })
+  }
+  if (handed || client.is_handed_over) return (
+    <span className="text-[11px] font-medium text-green-700">Handed over{handed ? ` ${short(handed.done_on)}` : ''}
+      {handed && canEdit && <button type="button" onClick={toggle} disabled={pending} className="ml-1.5 text-gray-500 hover:underline">Undo</button>}
+      {error && <span role="alert" className="ml-1.5 text-red-600">{error}</span>}
+    </span>
+  )
+  return (
+    <span className="flex items-center gap-2 text-[11px]">
+      {open > 0 && <span className="text-gray-500">{open} of {phases.length} phases still onboarding</span>}
+      {canEdit && <button type="button" onClick={toggle} disabled={pending || open > 0} className="px-2 py-0.5 rounded-md border border-gray-200 font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40">Hand over to CSM</button>}
+      {error && <span role="alert" className="text-red-600">{error}</span>}
+    </span>
   )
 }
 
@@ -83,7 +112,7 @@ export default function PlanSection({ client, phases, phaseMarkers, canEdit }: {
   const [tab, setTab] = useState<string>('overall')
   if (!phases.length) return <OnboardingPlan target={accountTarget(client)} canEdit={canEdit} />
   const active = phases.find(p => p.id === tab)
-  const handedOver = phases.filter(p => markerMap(phaseMarkers[p.id]).handed_over).length
+  const onboarded = phases.filter(p => markerMap(phaseMarkers[p.id]).onboarded).length
   return (
     <div id="plan" className="bg-white border border-gray-200 rounded-xl overflow-hidden scroll-mt-24">
       <div className="flex flex-wrap items-center gap-x-1 px-2 border-b border-gray-100" role="tablist" aria-label="Plan">
@@ -91,7 +120,7 @@ export default function PlanSection({ client, phases, phaseMarkers, canEdit }: {
           <button key={p.id} type="button" role="tab" aria-selected={tab === p.id} onClick={() => setTab(p.id)}
             className={`px-2.5 py-2 text-xs border-b-2 -mb-px ${tab === p.id ? 'border-blue-600 text-gray-900 font-semibold' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>{p.name}</button>
         ))}
-        <span className="ml-auto pr-2 text-[11px] text-gray-500">{phases.length} phases · {handedOver} handed over</span>
+        <span className="ml-auto pr-2 flex items-center gap-3 text-[11px] text-gray-500">{onboarded} of {phases.length} phases onboarded<AccountHandover client={client} phases={phases} phaseMarkers={phaseMarkers} canEdit={canEdit} /></span>
       </div>
       {active
         ? <OnboardingPlan key={active.id} bare target={phaseTarget(client, active, phaseMarkers[active.id] ?? [])} canEdit={canEdit} heading={`${active.name} · ${active.onboarding_period_days}-day plan`} extra={active.owner ? `SPOC ${active.owner.full_name ?? active.owner.email}` : undefined} />

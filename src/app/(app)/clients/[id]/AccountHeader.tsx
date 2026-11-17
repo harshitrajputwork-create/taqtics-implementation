@@ -11,7 +11,7 @@ import { countryClock } from '@/lib/timezones'
 import { ClientUpdateIcon } from '@/components/icons'
 import { setAccountFlagAction } from '@/app/(app)/flag-actions'
 import { TicketSizeBadge } from './ClientMetaEditor'
-import { STAGE_COLOR, STAGE_LABEL, accountStage, phaseAsPlan, daysLeft, formatShort, markerMap, onboardingDay, periodOf, startOf } from '@/lib/implementations'
+import { STAGE_COLOR, STAGE_LABEL, accountStatus, phaseAsPlan, daysLeft, formatShort, markerMap, onboardingDay, periodOf, startOf } from '@/lib/implementations'
 import { formatUsd } from '@/lib/trials'
 import { formatDate, subdomainOf } from '@/lib/utils'
 import MarkerBoxes, { MarkerHeadings, PhaseMarkerStack, accountTarget } from '../MarkerBoxes'
@@ -63,13 +63,16 @@ export default function AccountHeader({ client, phases, phaseMarkers, goLive, li
   const [adding, startAdding] = useTransition()
   const [resolving, startResolve] = useTransition()
   const [error, setError] = useState<string | null>(null)
-  const stage = accountStage(client)
-  const day = onboardingDay(client)
-  const left = daysLeft(client)
-  const period = periodOf(client)
-  const paid = markerMap(client.markers).paid
+  // A phased account is measured on its current phase: its dates, its payment, its progress.
+  const status = accountStatus({ ...client, phases, phaseMarkers })
+  const { stage, plan } = status
+  const day = onboardingDay(plan)
+  const left = daysLeft(plan)
+  const period = periodOf(plan)
+  const paid = markerMap(plan.markers ?? client.markers).paid
   const running = ['in_progress', 'ending_soon', 'overdue'].includes(stage)
-  const start = startOf(client)
+  const start = startOf(plan)
+  const laterDue = status.duePhases.filter(p => p.id !== status.phase?.id)
   const owner = client.owner as Profile | null
   const flaggedBy = client.flagger?.full_name || client.flagger?.email
   const cof = documents.find(d => d.doc_type === 'cof')
@@ -91,7 +94,8 @@ export default function AccountHeader({ client, phases, phaseMarkers, goLive, li
         <div className="min-w-0 mr-auto">
           <div className="flex items-center gap-2 flex-wrap">
             <h1 className="text-xl font-semibold text-gray-900">{client.name}</h1>
-            <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${STAGE_COLOR[stage]}`}>{STAGE_LABEL[stage]}</span>
+            <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${STAGE_COLOR[stage]}`}>{status.phase ? `${status.phase.name} · ` : ''}{STAGE_LABEL[stage]}</span>
+            {laterDue.map(p => <span key={p.id} className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800">{p.name} payment due</span>)}
           </div>
           <p className="text-xs text-gray-500 mt-0.5">{[client.industry, client.country, client.cof_number && `COF ${client.cof_number}`, client.payment_reference && `Payment ref ${client.payment_reference}`].filter(Boolean).join(' · ')}{countryClock(client.country) && <span className="ml-2 text-indigo-600" suppressHydrationWarning>{countryClock(client.country)?.replace(' local time', '')}</span>}</p>
           {client.modules && client.modules.length > 0 && <div className="flex flex-wrap gap-1 mt-1.5">{client.modules.map(m => <span key={m} className="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">{m}</span>)}</div>}
@@ -152,7 +156,7 @@ export default function AccountHeader({ client, phases, phaseMarkers, goLive, li
           <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 mb-0.5">Markers</p>
           <MarkerHeadings />
           {phases.length
-            ? <PhaseMarkerStack rows={phases.map(p => { const plan = phaseAsPlan(p, phaseMarkers[p.id] ?? []); return { name: p.name, plan, markers: plan.markers } })} />
+            ? <PhaseMarkerStack handedOver={client.is_handed_over || !!markerMap(client.markers).handed_over} rows={phases.map(p => { const plan = phaseAsPlan(p, phaseMarkers[p.id] ?? []); return { name: p.name, plan, markers: plan.markers } })} />
             : <MarkerBoxes target={accountTarget(client)} canEdit={canEdit} />}
         </div>
         <Cell className="col-span-2 xl:col-span-1">
