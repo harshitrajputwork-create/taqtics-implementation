@@ -15,8 +15,18 @@ import { subdomainOf } from '@/lib/utils'
 import { updateAccountAction } from '../account-actions'
 import type { Client, ConfigOption, Profile } from '@/lib/types'
 
-const inputCls = 'w-full text-sm border border-gray-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white'
+// lg:!min-h overrides the page-wide 40px field height so this long form stays compact on desktop; phones keep full-size targets
+const inputCls = 'w-full text-sm border border-gray-200 rounded-lg px-2.5 py-1 lg:!min-h-[32px] focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white'
 const str = (v: number | string | null | undefined) => (v === null || v === undefined ? '' : String(v))
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="mt-3 pt-2.5 border-t border-gray-200/70 first:mt-0 first:pt-0 first:border-t-0">
+      <h4 className="text-[13px] font-semibold text-gray-900 mb-1.5">{title}</h4>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-3 gap-y-2">{children}</div>
+    </section>
+  )
+}
 
 /** Account details. Changing a start date or the period once set asks why, for the change log. */
 export default function AccountDetailsForm({ client, configOptions, members, isAdmin, currentUserId, onDone }: {
@@ -71,55 +81,62 @@ export default function AccountDetailsForm({ client, configOptions, members, isA
   }
 
   return (
-    <fieldset disabled={pending} className="border-t border-gray-100 bg-gray-50/60 px-5 py-4 min-w-0">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+    <fieldset disabled={pending} className="border-t border-gray-100 bg-gray-50/60 px-5 py-3 min-w-0">
+      <Section title="Account">
         <label className="tracker-field sm:col-span-2"><span>Account name</span><input value={f.name} onChange={e => set('name')(e.target.value)} className={inputCls} /></label>
         <label className="tracker-field"><span>Sector</span><Select value={f.industry} onChange={e => set('industry')(e.target.value)} className={inputCls}><option value="">Select…</option>{f.industry && !INDUSTRIES.includes(f.industry) && <option value={f.industry}>{f.industry}</option>}{INDUSTRIES.map(i => <option key={i} value={i}>{i}</option>)}</Select></label>
         <div className="tracker-field"><span id="account-countries">Country</span><CountryMultiSelect value={f.country} onChange={set('country')} aria-labelledby="account-countries" className={inputCls} /></div>
+      </Section>
+      <Section title="People">
         <label className="tracker-field"><span>Sales SPOC</span><Select value={f.salesSpoc} onChange={e => set('salesSpoc')(e.target.value)} className={inputCls}><option value="">Select…</option>{f.salesSpoc && !spocs.some(o => o.label === f.salesSpoc) && <option value={f.salesSpoc}>{f.salesSpoc}</option>}{spocs.map(o => <option key={o.id} value={o.label}>{o.label}</option>)}</Select></label>
         <label className="tracker-field"><span>Implementation SPOC</span><Select value={f.ownerId} disabled={!canReassign} title={canReassign ? undefined : 'Only the current SPOC or an admin can hand this account over.'} onChange={e => set('ownerId')(e.target.value)} className={inputCls}><option value="">Unassigned</option>{members.map(m => <option key={m.id} value={m.id}>{m.full_name ?? m.email}</option>)}</Select></label>
+        <label className="tracker-field"><span>Customer Success Manager</span><input value={f.csmName} onChange={e => set('csmName')(e.target.value)} className={inputCls} /></label>
+      </Section>
+      <Section title="Scope & commercials">
+        <label className="tracker-field"><span>Roll-out</span><Select value={f.rollout} onChange={e => set('rollout')(e.target.value)} className={inputCls}>{ROLLOUTS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}</Select></label>
         <label className="tracker-field"><span>{phased ? 'Total stores (all phases)' : 'Stores subscribed'}</span><input type="number" min={0} value={f.stores} onChange={e => set('stores')(e.target.value)} className={inputCls} /></label>
         <label className="tracker-field"><span>{phased ? 'Total MRR (USD / month, all phases)' : 'MRR (USD / month)'}</span><input type="number" min={0} value={f.mrr} onChange={e => set('mrr')(e.target.value)} className={inputCls} /></label>
         <label className="tracker-field"><span>Ticket size</span>
           {mrrSize ? <span className="block text-sm px-2.5 py-1.5 rounded-lg border border-gray-100 bg-white text-gray-700" title="Worked out from the MRR">{mrrSize} · {TRIAL_TICKET_BANDS[mrrSize]}</span>
             : <Select value={f.ticketSize} onChange={e => set('ticketSize')(e.target.value)} className={inputCls}><option value="">From the MRR, or pick…</option>{f.ticketSize && !TICKET_SIZES.includes(f.ticketSize) && <option value={f.ticketSize}>{f.ticketSize}</option>}{TICKET_SIZES.map(s => <option key={s} value={s}>{s}</option>)}</Select>}
         </label>
-        <label className="tracker-field"><span>Onboarding period</span><Select value={f.period} onChange={e => set('period')(e.target.value)} className={inputCls}>{periods.map(d => <option key={d} value={d}>{d} days</option>)}</Select></label>
-        <label className="tracker-field"><span>Tentative start</span><DateInput value={f.tentativeStart} onChange={e => set('tentativeStart')(e.target.value)} className={inputCls} /></label>
-        <label className="tracker-field"><span>Actual start (Day 1)</span><DateInput value={f.actualStart} onChange={e => set('actualStart')(e.target.value)} className={inputCls} /></label>
-        <label className="tracker-field"><span>Roll-out</span><Select value={f.rollout} onChange={e => set('rollout')(e.target.value)} className={inputCls}>{ROLLOUTS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}</Select></label>
-        <label className="tracker-field"><span>COF number</span><input value={f.cofNumber} onChange={e => set('cofNumber')(e.target.value)} className={inputCls} /></label>
-        <label className="tracker-field"><span>Payment reference</span><input value={f.paymentReference} onChange={e => set('paymentReference')(e.target.value)} className={inputCls} /></label>
-        <label className="tracker-field"><span>Subdomain</span><input value={subdomainOf(f.accountUrl) ?? ''} readOnly tabIndex={-1} title="Taken from the platform URL" className={`${inputCls} bg-gray-50 text-gray-500`} /></label>
-        <label className="tracker-field sm:col-span-2"><span>Platform URL</span><input value={f.accountUrl} onChange={e => set('accountUrl')(e.target.value)} placeholder="https://acme.taqtics.co/" className={inputCls} /></label>
-        <label className="tracker-field"><span>Customer Success Manager</span><input value={f.csmName} onChange={e => set('csmName')(e.target.value)} className={inputCls} /></label>
-      </div>
+      </Section>
       {moduleLabels.length > 0 && (
-        <div className="mt-3">
-          <p className="text-xs text-gray-500 mb-1.5">{phased ? 'Modules (all phases): each phase takes some of these' : 'Modules'}</p>
+        <div className="mt-2.5">
+          <p className="text-xs text-gray-500 mb-1">{phased ? 'Modules (all phases): each phase takes some of these' : 'Modules'}</p>
           <div className="flex flex-wrap gap-1.5">
             {moduleLabels.map(module => {
               const active = modules.includes(module)
-              return <button key={module} type="button" aria-pressed={active} onClick={() => setModules(prev => active ? prev.filter(m => m !== module) : [...prev, module])} className={`text-xs font-medium px-2.5 py-1 rounded-full border ${active ? 'bg-blue-50 text-blue-700 border-blue-300' : 'bg-white text-gray-500 border-gray-200 hover:border-gray-300'}`}>{active ? '✓ ' : ''}{module}</button>
+              return <button key={module} type="button" aria-pressed={active} onClick={() => setModules(prev => active ? prev.filter(m => m !== module) : [...prev, module])} className={`text-xs font-medium px-2.5 py-0.5 lg:!min-h-[26px] rounded-full border ${active ? 'bg-blue-50 text-blue-700 border-blue-300' : 'bg-white text-gray-500 border-gray-200 hover:border-gray-300'}`}>{active ? '✓ ' : ''}{module}</button>
             })}
           </div>
         </div>
       )}
       {phases.length > 0 && (
-        <p className="mt-3 text-xs text-gray-600">
+        <p className="mt-2 text-xs text-gray-600">
           Across {phases.length} phases: <b>{inPhases.stores}</b>{f.stores ? ` of ${f.stores}` : ''} stores · <b>USD {Math.round(inPhases.mrr).toLocaleString('en-US')}</b>{f.mrr ? ` of USD ${Number(f.mrr).toLocaleString('en-US')}` : ''} MRR
           {modules.filter(m => !phases.some(p => p.modules.includes(m))).length > 0 && <> · not yet in a phase: {modules.filter(m => !phases.some(p => p.modules.includes(m))).join(', ')}</>}
         </p>
       )}
-      {needsReason && (
-        <label className="tracker-field mt-3 block"><span>Why is the {[initial.actualStart && f.actualStart !== initial.actualStart && 'start date', initial.tentativeStart && f.tentativeStart !== initial.tentativeStart && 'tentative start', f.period !== initial.period && 'onboarding period'].filter(Boolean).join(' and ')} changing? *</span>
-          <input value={reason} onChange={e => setReason(e.target.value)} maxLength={1000} placeholder="Who asked for it and why; this goes in the change log" className={`${inputCls} border-amber-300`} />
-        </label>
-      )}
+      <Section title="Timeline">
+        <label className="tracker-field"><span>Tentative start</span><DateInput value={f.tentativeStart} onChange={e => set('tentativeStart')(e.target.value)} className={inputCls} /></label>
+        <label className="tracker-field"><span>Actual start (Day 1)</span><DateInput value={f.actualStart} onChange={e => set('actualStart')(e.target.value)} className={inputCls} /></label>
+        <label className="tracker-field"><span>Onboarding period</span><Select value={f.period} onChange={e => set('period')(e.target.value)} className={inputCls}>{periods.map(d => <option key={d} value={d}>{d} days</option>)}</Select></label>
+        {needsReason && (
+          <label className="tracker-field sm:col-span-2 lg:col-span-1"><span>Why is the {[initial.actualStart && f.actualStart !== initial.actualStart && 'start date', initial.tentativeStart && f.tentativeStart !== initial.tentativeStart && 'tentative start', f.period !== initial.period && 'onboarding period'].filter(Boolean).join(' and ')} changing? *</span>
+            <input value={reason} onChange={e => setReason(e.target.value)} maxLength={1000} placeholder="Who asked for it and why; this goes in the change log" className={`${inputCls} border-amber-300`} />
+          </label>
+        )}
+      </Section>
+      <Section title="Platform & paperwork">
+        <label className="tracker-field sm:col-span-2"><span>Platform URL</span><input value={f.accountUrl} onChange={e => set('accountUrl')(e.target.value)} placeholder="https://acme.taqtics.co/" className={inputCls} />{subdomainOf(f.accountUrl) && <small className="text-[11px] text-gray-500">Subdomain: {subdomainOf(f.accountUrl)}</small>}</label>
+        <label className="tracker-field"><span>COF number</span><input value={f.cofNumber} onChange={e => set('cofNumber')(e.target.value)} className={inputCls} /></label>
+        <label className="tracker-field"><span>Payment reference</span><input value={f.paymentReference} onChange={e => set('paymentReference')(e.target.value)} className={inputCls} /></label>
+      </Section>
       {error && <p role="alert" className="text-sm text-red-600 mt-3">{error}</p>}
-      <div className="flex gap-2 mt-4">
-        <button type="button" onClick={save} disabled={pending || !f.name.trim() || (needsReason && !reason.trim())} className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-40"><Save aria-hidden="true" className="w-3.5 h-3.5" />{pending ? 'Saving…' : 'Save'}</button>
-        <button type="button" onClick={onDone} className="px-3 py-1.5 text-xs text-gray-600 border border-gray-200 rounded-lg hover:bg-white">Cancel</button>
+      <div className="flex gap-2 mt-3">
+        <button type="button" onClick={save} disabled={pending || !f.name.trim() || (needsReason && !reason.trim())} className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-40 lg:!min-h-[32px]"><Save aria-hidden="true" className="w-3.5 h-3.5" />{pending ? 'Saving…' : 'Save'}</button>
+        <button type="button" onClick={onDone} className="px-3 py-1.5 text-xs text-gray-600 border border-gray-200 rounded-lg hover:bg-white lg:!min-h-[32px]">Cancel</button>
       </div>
     </fieldset>
   )
