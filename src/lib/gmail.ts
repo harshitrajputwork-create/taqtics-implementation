@@ -64,7 +64,8 @@ export function safeReturnPath(asked: string | null | undefined): string {
   if (!asked) return DEFAULT_RETURN
   try {
     const u = new URL(asked, APP_URL)
-    return u.origin === new URL(APP_URL).origin ? u.pathname + u.search : DEFAULT_RETURN
+    // A pathname that normalises to "//host" would be scheme-relative when resolved again, so it is refused.
+    return u.origin === new URL(APP_URL).origin && !u.pathname.startsWith('//') && !/%2f|%5c/i.test(u.pathname) ? u.pathname + u.search : DEFAULT_RETURN
   } catch { return DEFAULT_RETURN }
 }
 

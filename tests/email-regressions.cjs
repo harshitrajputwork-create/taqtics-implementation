@@ -91,6 +91,9 @@ test('the Gmail connect route is members only and sets an httpOnly state cookie'
 test('the Gmail return path stays on this site and survives the state cookie', () => {
   const { safeReturnPath, packState, unpackState } = loadTs('src/lib/gmail.ts', stubs)
   for (const bad of ['/\t/x', '/\n/x', '/\r/x', '//x', '/\\x', 'https://evil.example', '', null]) assert.equal(safeReturnPath(bad), '/settings', JSON.stringify(bad))
+  for (const bad of ['/.//evil.example', '/a/..//evil.example', '/%2e//evil.example', '/%2F/evil.example']) assert.equal(safeReturnPath(bad), '/settings', bad)
+  for (const x of ['/\t/x', '/\n/x', '//x', '/\\x', 'https://evil.example', '/.//evil.example', '/a/..//evil.example', '/%2e//evil.example', '/%2F/evil.example', '/clients/abc?v=1.5', '/a/../b', null])
+    assert.equal(new URL(safeReturnPath(x), 'https://x.test').origin, 'https://x.test', String(x))
   assert.equal(safeReturnPath('/clients/abc?v=1.5'), '/clients/abc?v=1.5')
   assert.deepEqual({ ...unpackState(packState('abc123', '/clients/abc?v=1.5')) }, { state: 'abc123', ret: '/clients/abc?v=1.5' })
   assert.deepEqual({ ...unpackState(undefined) }, { state: '', ret: '/settings' })
