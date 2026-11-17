@@ -53,7 +53,7 @@ Each member connects their own Gmail once; emails are sent as them through the G
 4. Apply `supabase/migrations/20261118130000_email_templates.sql` to production before pushing the code. If you apply it through the SQL Editor, also record it in `supabase_migrations.schema_migrations` (version `20261118130000`, name `email_templates`), as with earlier migrations. Account pages read the missing tables as empty, but templates, contacts on trials and sending need the migration.
 5. HubSpot: each sent email is created as an email activity through `/crm/v3/objects/emails` with the existing private app. The repository does not confirm which scope HubSpot requires to create email activities; the scopes in `docs/hubspot-setup.md` (including `crm.objects.contacts.write` and `sales-email-read`) are the ones the app already has. If every send shows "Not logged in HubSpot", the token lacks a scope: open the private app's scopes in HubSpot, add the one it asks for to write email engagements, and redeploy.
 6. Preview and local environments need `NEXT_PUBLIC_APP_URL` set to their own URL (for example `http://localhost:3001`), and that URL's `/api/gmail/callback` added as a redirect URI. Without it the Google callback goes to production and connecting fails.
-7. In Vercel, check that the Node.js version is 22.12 or later (`sanitize-html` needs it) and that Fluid compute is on: one Send emails each ticked contact one after another in a single request.
+7. In Vercel, check that the Node.js version is 22.12 or later (`sanitize-html` needs it) and that Fluid compute is on, because one Send emails every ticked contact, one after another, in a single request.
 
 ## Verification
 
