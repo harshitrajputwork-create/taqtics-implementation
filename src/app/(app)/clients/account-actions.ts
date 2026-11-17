@@ -212,6 +212,10 @@ export async function setGoLiveDateAction(clientId: string, date: string, reason
     const session = await requireMutation()
     await requireClientOwner(session, clientId)
     const next = dateOnly(date, 'Go-live date', false)
+    // Billing on a phased account starts per phase; an account-wide date would email finance the whole account's numbers.
+    const { data: phases, error: phasesError } = await session.supabase.from('client_phases').select('id').eq('client_id', clientId).limit(1)
+    if (phasesError) throw new Error('Could not check the phases. Try again.')
+    if (phases?.length) throw new Error('Each phase has its own go-live date; set it on the phase.')
     const { data: previous } = await session.supabase.from('rollout_confirmations').select('confirmed_date').eq('client_id', clientId).maybeSingle()
     const why = reason?.trim() || ''
     if (previous?.confirmed_date && previous.confirmed_date !== next && !why) throw new Error('Say why the go-live date is changing and who asked for it.')

@@ -124,4 +124,19 @@ test('a finished phased account still shows when it was paid', () => {
   assert.equal(paidMarker(account({ markers: [mark('paid', null, '2026-08-01')] }), today).done_on, '2026-08-01')
 })
 
+test('the migration marks phases that already started as paid: they could not start without payment', () => {
+  const sql = fs.readFileSync('supabase/migrations/20261117120000_phase_payment.sql', 'utf8')
+  const step = sql.slice(sql.indexOf('-- 1b.'), sql.indexOf('-- 2.'))
+  assert.ok(step.includes("p.actual_start <= current_date"), 'only phases that have started')
+  assert.ok(step.includes("acct.phase_id IS NULL AND acct.marker = 'paid'"), 'only where the account had been paid')
+  assert.ok(step.includes("NOT EXISTS (SELECT 1 FROM public.client_markers own WHERE own.client_id = p.client_id AND own.phase_id = p.id AND own.marker = 'paid')"))
+  assert.ok(sql.indexOf('-- 1b.') < sql.indexOf('-- 2.'), 'runs before the account Paid is deleted')
+})
+test('a phased account has no account-level go-live: each phase has its own', () => {
+  const body = fnBody('setGoLiveDateAction')
+  assert.ok(body.includes('Each phase has its own go-live date; set it on the phase.'))
+  const card = fs.readFileSync('src/app/(app)/clients/[id]/AccountSideCards.tsx', 'utf8')
+  assert.ok(!card.includes('Account go-live (billing)'))
+})
+
 console.log(`\n${passed} phase billing checks passed.`)

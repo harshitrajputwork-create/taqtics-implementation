@@ -102,12 +102,11 @@ export function GoLiveCard({ clientId, goLive, changes, canEdit, children, phase
     <div id="go-live" className="rounded-xl border border-amber-300 bg-amber-50/50 overflow-hidden scroll-mt-24">
       <div className="flex items-center justify-between gap-2 px-4 py-2.5">
         <p className="text-sm font-semibold text-amber-900">Go-live confirmation</p>
-        {canEdit && !editing && <button type="button" onClick={() => { setDate(goLive ?? ''); setEditing(true) }} className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-md border border-amber-200 bg-white text-gray-700 hover:bg-amber-50"><Pencil className="w-3 h-3" aria-hidden="true" />{goLive ? 'Change' : 'Set'}</button>}
+        {canEdit && !editing && !phases.length && <button type="button" onClick={() => { setDate(goLive ?? ''); setEditing(true) }} className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-md border border-amber-200 bg-white text-gray-700 hover:bg-amber-50"><Pencil className="w-3 h-3" aria-hidden="true" />{goLive ? 'Change' : 'Set'}</button>}
       </div>
       <div className="px-4 pb-3">
         {phases.length > 0 && <div className="space-y-2 mb-2"><p className="text-xs font-medium text-amber-800">{confirmed} of {phases.length} phases confirmed</p>{phases.map(p => <PhaseGoLive key={p.id} clientId={clientId} phase={p} canEdit={canEdit} log={changes.filter(c => c.field === 'go_live' && c.phase_id === p.id)} />)}</div>}
-        {phases.length > 0 && <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-800 border-t border-amber-200 pt-2">Account go-live (billing)</p>}
-        <p className={`text-2xl font-semibold ${goLive ? 'text-gray-900' : 'text-amber-700 text-base'}`}>{goLive ? formatDate(goLive) : 'Not confirmed'}</p>
+        {!phases.length && <p className={`text-2xl font-semibold ${goLive ? 'text-gray-900' : 'text-amber-700 text-base'}`}>{goLive ? formatDate(goLive) : 'Not confirmed'}</p>}
         {editing && (
           <div className="mt-2 space-y-2 rounded-lg border border-amber-200 bg-white p-3">
             <label className="block text-xs text-gray-600">New date<DateInput value={date} onChange={e => setDate(e.target.value)} className={`${inputCls} mt-1`} /></label>
@@ -122,7 +121,7 @@ export function GoLiveCard({ clientId, goLive, changes, canEdit, children, phase
         {error && <p role="alert" className="text-xs text-red-600 mt-1">{error}</p>}
         {message && <p role="status" className="text-xs text-green-700 mt-1">{message}</p>}
         {children && <div className="mt-2">{children}</div>}
-        {log.length > 0 && (
+        {!phases.length && log.length > 0 && (
           <details className="mt-2 text-xs">
             <summary className="cursor-pointer text-gray-600">Change log · {log.length} {log.length === 1 ? 'entry' : 'entries'}</summary>
             <ul className="mt-1.5 space-y-1.5">

@@ -111,7 +111,9 @@ The user picked A.
 - Subscription billing for a phase starts on that phase's go-live date.
 - Handover only after Implementation completes every phase.
 - Status badge follows the current phase.
-- Existing Paid tick moves to Phase 1 only.
+- Existing Paid tick moves to Phase 1. After the final review the user added: a later phase that has already
+  started was paid (no phase starts without payment), so it gets a Paid dated on its start.
+- Phased accounts have no account-level go-live: each phase's go-live is the billing start (user, after review).
 
 ## Where it touches (from reading the code)
 
