@@ -3,6 +3,8 @@ import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { ArrowLeft } from 'lucide-react'
 import ReportDownloadButton from '../../ReportDownloadButton'
 import { ReportNarrative, ReportScope } from './ReportEditors'
+import BrandDocument from '@/components/brand/BrandDocument'
+import { DocSection, DocTable, KpiCard, StatusBadge } from '@/components/brand/DocParts'
 import { DOCUMENT_TYPES, MARKERS, PHASE_MARKERS, STAGE_LABEL, accountStage, markerMap, periodOf, phaseAsPlan, phaseStage, plannedOn, type withPhases } from '@/lib/implementations'
 import { formatDate } from '@/lib/utils'
 import type { ClientDependency } from '@/lib/cof-workflow'
@@ -19,35 +21,6 @@ export interface Confirmation {
   updated_at: string
 }
 
-const iso = (d: Date) => format(d, 'yyyy-MM-dd')
-const earliest = (dates: (string | null | undefined)[]) => dates.filter((d): d is string => !!d).sort()[0] ?? null
-const latest = (dates: (string | null | undefined)[]) => dates.filter((d): d is string => !!d).sort().at(-1) ?? null
-const endOf = (start: string | null, days: number) => (start ? iso(addDays(parseISO(start), days)) : null)
-const docLabel = (t: string) => DOCUMENT_TYPES.find(d => d.value === t)?.label ?? t
-const FIELD_LABEL: Record<ClientDateChange['field'], string> = { go_live: 'Go-live', start: 'Start', tentative_start: 'Tentative start', onboarding_period: 'Onboarding period' }
-
-function Variance({ planned, done }: { planned: string | null; done: string | null }) {
-  if (!planned || !done) return <span className="text-gray-400">—</span>
-  const days = differenceInCalendarDays(parseISO(done), parseISO(planned))
-  if (days === 0) return <span className="text-gray-600">On plan</span>
-  return <span className={days > 0 ? 'text-red-700' : 'text-green-700'}>{days > 0 ? `${days}d late` : `${-days}d early`}</span>
-}
-
-function Facts({ items }: { items: [string, React.ReactNode][] }) {
-  return (
-    <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-3">
-      {items.map(([label, value]) => (
-        <div key={label} data-pdf-block><dt className="text-[11px] uppercase tracking-wide text-gray-500">{label}</dt><dd className="text-sm font-medium text-gray-900 break-words">{value || '—'}</dd></div>
-      ))}
-    </dl>
-  )
-}
-
-const H2 = ({ children }: { children: React.ReactNode }) => <h2 className="text-base font-semibold text-gray-900 mb-3">{children}</h2>
-const th = 'py-1 px-1 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500'
-const td = 'py-1.5 px-1 border-t border-gray-100 align-top'
-
-
 export interface ReportData {
   documents: ClientDocument[]
   dateChanges: ClientDateChange[]
@@ -61,7 +34,24 @@ export interface ReportData {
   hasOldReport: boolean
 }
 
-/** The Go-Live Confirmation Report for an account, or one phase of it, built from what the account records. */
+const iso = (d: Date) => format(d, 'yyyy-MM-dd')
+const earliest = (dates: (string | null | undefined)[]) => dates.filter((d): d is string => !!d).sort()[0] ?? null
+const latest = (dates: (string | null | undefined)[]) => dates.filter((d): d is string => !!d).sort().at(-1) ?? null
+const endOf = (start: string | null, days: number) => (start ? iso(addDays(parseISO(start), days)) : null)
+const docLabel = (t: string) => DOCUMENT_TYPES.find(d => d.value === t)?.label ?? t
+const FIELD_LABEL: Record<ClientDateChange['field'], string> = { go_live: 'Go-live', start: 'Start', tentative_start: 'Tentative start', onboarding_period: 'Onboarding period' }
+const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`
+
+function Variance({ planned, done }: { planned: string | null; done: string | null }) {
+  if (!planned || !done) return <span className="tq-faint">—</span>
+  const diff = differenceInCalendarDays(parseISO(done), parseISO(planned))
+  if (diff === 0) return <StatusBadge tone="success">On plan</StatusBadge>
+  return diff > 0 ? <StatusBadge tone="error">{days(diff)} late</StatusBadge> : <StatusBadge tone="success">{days(-diff)} early</StatusBadge>
+}
+
+const NotYet = () => <span className="tq-faint">Not yet</span>
+
+/** The Go-Live Confirmation Report for an account, or one phase of it, in the Taqtics document style. */
 export default function GoLiveConfirmationView({ id, client, phase, clientCopy, canEdit, data }: {
   id: string
   client: ReturnType<typeof withPhases<Client>>
@@ -109,7 +99,7 @@ export default function GoLiveConfirmationView({ id, client, phase, clientCopy, 
   const stores = phase ? phase.additional_stores : client.stores_subscribed
   const modules = phase ? phase.modules : client.modules ?? []
   const pao = phase ? documents.find(d => d.doc_type === 'pao') : null
-  const title = phase ? `${client.name} · ${phase.name}` : client.name
+  const implementation = phase?.owner?.full_name ?? owner?.full_name ?? owner?.email ?? null
   const reportHref = (next: { phase?: string | null; copy?: boolean }) => {
     const q = new URLSearchParams()
     if (next.phase) q.set('phase', next.phase)
@@ -118,25 +108,10 @@ export default function GoLiveConfirmationView({ id, client, phase, clientCopy, 
     return `/clients/${id}/go-live-confirmation${s ? `?${s}` : ''}`
   }
 
-  const facts: [string, React.ReactNode][] = [
-    ['Status', status],
-    ['Sector', client.industry],
-    ['Country', client.country],
-    ['COF number', client.cof_number],
-    ['Account URL', client.account_url],
-    ['Sales', client.sales_spoc],
-    ['Implementation', phase?.owner?.full_name ?? owner?.full_name ?? owner?.email ?? null],
-    ['Customer Success Manager', csm],
-    [phase ? 'Stores in this phase' : 'Stores subscribed', stores ?? null],
-    ...(!phase ? [['Stores live', data.liveStores ? `${data.liveStores.functional} (${formatDate(data.liveStores.snapshot_date)})` : null] as [string, React.ReactNode]] : []),
-    ['Modules', modules.length ? modules.join(', ') : null],
-    ...(phase ? [['Phase adds', phase.scope_label ?? phase.adds.replace('_', ' + ')] as [string, React.ReactNode], ['PAO', pao ? `${pao.reference} · ${formatDate(pao.signed_on)}` : null] as [string, React.ReactNode]] : []),
-  ]
-
   const keyDates: { label: string; planned?: string | null; actual: string | null; note?: string }[] = [
     { label: 'COF signed', actual: cofSigned },
     { label: phase ? 'Phase paid' : 'First payment received', actual: firstPaid },
-    { label: 'Onboarding start', planned: plannedStart, actual: actualStart, note: wholePhased ? `${phases[0].name}` : `${period}-day onboarding period` },
+    { label: 'Onboarding start', planned: plannedStart, actual: actualStart, note: wholePhased ? phases[0].name : `${period}-day onboarding period` },
     { label: wholePhased ? 'First go-live' : 'Go-live', actual: goLive, note: wholePhased ? phases.find(p => p.go_live_date === goLive)?.name : undefined },
     { label: 'Onboarding completed', planned: plannedEnd, actual: onboarded, note: wholePhased ? 'Every phase' : undefined },
     ...(!phase ? [{ label: 'Handed over to Customer Success', actual: handedOver?.done_on ?? client.handover_date, note: csm ? `CSM: ${csm}` : undefined }] : []),
@@ -147,189 +122,216 @@ export default function GoLiveConfirmationView({ id, client, phase, clientCopy, 
     summary: saved?.summary ?? '', configured: saved?.configured ?? '', outstanding: saved?.outstanding ?? '',
     clientFeedback: saved?.client_feedback ?? '', notes: saved?.notes ?? '',
   }
+  const counted = scopeRows.filter(r => r.status !== 'dropped')
+  const agreedTotal = counted.reduce((n, r) => n + (r.agreed ?? 0), 0)
+  const deliveredTotal = counted.reduce((n, r) => n + (r.delivered ?? 0), 0)
   const generatedOn = format(new Date(), 'd MMMM yyyy')
+  let section = 0
+  const next = () => ++section
+
+  const details: [string, React.ReactNode][] = [
+    ...(!clientCopy ? [['Status', status] as [string, React.ReactNode]] : []),
+    ['Sector', client.industry],
+    ['Country', client.country],
+    ['Account URL', client.account_url],
+    [phase ? 'Stores in this phase' : 'Stores subscribed', stores ?? null],
+    ...(!phase ? [['Stores live', data.liveStores ? `${data.liveStores.functional} on ${formatDate(data.liveStores.snapshot_date)}` : null] as [string, React.ReactNode]] : []),
+    ['Modules', modules.length ? modules.join(', ') : null],
+    ...(phase ? [['Phase adds', phase.scope_label ?? phase.adds.replace('_', ' + ')] as [string, React.ReactNode], ['PAO', pao ? `${pao.reference} · ${formatDate(pao.signed_on)}` : null] as [string, React.ReactNode]] : []),
+  ]
+
+  const toolbar = (
+    <>
+      <div className="flex flex-wrap items-center gap-3">
+        <Link href={`/clients/${id}`} className="inline-flex items-center gap-2"><ArrowLeft className="w-4 h-4" aria-hidden="true" />Back to account</Link>
+        {phases.length > 0 && (
+          <nav aria-label="Report for" className="flex flex-wrap gap-1">
+            {[{ id: null as string | null, name: 'Whole account' }, ...phases].map(p => (
+              <Link key={p.id ?? 'account'} href={reportHref({ phase: p.id, copy: clientCopy })} aria-current={p.id === phaseId ? 'page' : undefined} className="tq-pill">{p.name}</Link>
+            ))}
+          </nav>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <nav aria-label="Copy" className="flex gap-1">
+          <Link href={reportHref({ phase: phaseId })} aria-current={!clientCopy ? 'page' : undefined} className="tq-pill">Internal</Link>
+          <Link href={reportHref({ phase: phaseId, copy: true })} aria-current={clientCopy ? 'page' : undefined} className="tq-pill">Client copy</Link>
+        </nav>
+        <ReportDownloadButton clientName={phase ? `${client.name} ${phase.name}` : client.name} report="go-live-confirmation" />
+      </div>
+    </>
+  )
 
   return (
-    <div className="report-page min-h-screen bg-white">
-      <div className="no-print bg-gray-900 text-white px-4 sm:px-8 py-3 flex flex-wrap gap-3 items-center justify-between">
-        <div className="flex flex-wrap items-center gap-3 text-sm">
-          <Link href={`/clients/${id}`} className="inline-flex items-center gap-2 text-gray-300 hover:text-white"><ArrowLeft className="w-4 h-4" />Back to account</Link>
-          {phases.length > 0 && (
-            <nav aria-label="Report for" className="flex flex-wrap gap-1">
-              {[{ id: null as string | null, name: 'Whole account' }, ...phases].map(p => (
-                <Link key={p.id ?? 'account'} href={reportHref({ phase: p.id, copy: clientCopy })} aria-current={p.id === phaseId ? 'page' : undefined}
-                  className={`px-2.5 py-1 rounded-full text-xs font-medium ${p.id === phaseId ? 'bg-white text-gray-900' : 'bg-gray-800 text-gray-200 hover:bg-gray-700'}`}>{p.name}</Link>
-              ))}
-            </nav>
-          )}
+    <BrandDocument
+      toolbar={toolbar}
+      label={`Go-Live Confirmation Report${phase ? ` · ${phase.name}` : ''}${clientCopy ? '' : ' · Internal'}`}
+      eyebrow="Go-Live Confirmation Report"
+      title={client.name}
+      subtitle={phase ? `${phase.name}${phase.scope_label ? ` · ${phase.scope_label}` : ''}` : 'Onboarding and go-live summary'}
+      notice={data.hasOldReport && !clientCopy ? <Link href={`/clients/${id}/go-live-report`} className="text-xs font-medium text-[#0056A5] hover:underline">Open the earlier COF Go-Live Report</Link> : undefined}
+      meta={[
+        ['Go-live', goLive ? formatDate(goLive) : 'To be confirmed'],
+        ['COF number', client.cof_number],
+        ['Implementation lead', implementation],
+        ['Customer Success Manager', csm],
+        ['Sales', client.sales_spoc],
+        ['Prepared', generatedOn],
+      ]}
+      footerNote={clientCopy
+        ? `Confidential · prepared for ${client.name}`
+        : saved ? `Internal · last edited by ${saved.updated_by_name ?? 'a team member'} on ${formatDate(saved.updated_at)}` : 'Internal · built from the account record'}
+    >
+      <DocSection number={next()} eyebrow="At a glance" title="Onboarding at a Glance">
+        <div className="tq-kpis">
+          <KpiCard label="Go-live" value={goLive ? formatDate(goLive) : 'To be confirmed'} note={wholePhased ? `${phases.filter(p => p.go_live_date).length} of ${phases.length} phases confirmed` : undefined} />
+          <KpiCard label="Onboarding completed" value={onboarded ? formatDate(onboarded) : 'In progress'} note={plannedEnd ? `Planned ${formatDate(plannedEnd)}` : undefined} />
+          <KpiCard label={phase ? 'Stores in this phase' : 'Stores'} value={phase ? stores ?? '—' : data.liveStores ? `${data.liveStores.functional} live` : stores ?? '—'} note={!phase && stores ? `${stores} subscribed` : undefined} />
+          <KpiCard label="Scope delivered" value={agreedTotal ? `${Math.round((deliveredTotal / agreedTotal) * 100)}%` : '—'} note={agreedTotal ? `${deliveredTotal.toLocaleString('en-IN')} of ${agreedTotal.toLocaleString('en-IN')} agreed` : 'No numbers agreed yet'} />
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <nav aria-label="Copy" className="flex gap-1 text-xs">
-            <Link href={reportHref({ phase: phaseId })} aria-current={!clientCopy ? 'page' : undefined} className={`px-2.5 py-1 rounded-full font-medium ${!clientCopy ? 'bg-white text-gray-900' : 'bg-gray-800 text-gray-200'}`}>Internal</Link>
-            <Link href={reportHref({ phase: phaseId, copy: true })} aria-current={clientCopy ? 'page' : undefined} className={`px-2.5 py-1 rounded-full font-medium ${clientCopy ? 'bg-white text-gray-900' : 'bg-gray-800 text-gray-200'}`}>Client copy</Link>
-          </nav>
-          <ReportDownloadButton clientName={title} report="go-live-confirmation" />
-        </div>
-      </div>
+      </DocSection>
 
-      <div id="report-content" className="max-w-4xl mx-auto px-4 sm:px-8 py-8 space-y-8">
-        <header className="border-b-2 border-gray-900 pb-5">
-          <p className="text-xs font-semibold text-gray-400 uppercase tracking-widest mb-2">Go-Live Confirmation Report · Taqtics{clientCopy ? '' : ' · Internal'}</p>
-          <h1 className="text-3xl font-semibold text-gray-900">{client.name}</h1>
-          {phase && <p className="text-lg text-gray-700 mt-1">{phase.name}</p>}
-          <p className="text-sm text-gray-500 mt-2">Prepared {generatedOn}{goLive ? ` · Go-live ${formatDate(goLive)}` : ' · Go-live not confirmed yet'}</p>
-          {data.hasOldReport && !clientCopy && <p className="no-print text-xs mt-2"><Link href={`/clients/${id}/go-live-report`} className="text-blue-700 hover:underline">Open the earlier COF Go-Live Report</Link></p>}
-        </header>
+      <DocSection number={next()} eyebrow="Account" title="Account Details">
+        <dl className="tq-meta" style={{ marginTop: 0 }}>
+          {details.map(([k, v]) => <div key={k} data-pdf-block style={k === 'Modules' ? { gridColumn: '1 / -1' } : undefined}><dt>{k}</dt><dd>{v || '—'}</dd></div>)}
+        </dl>
+      </DocSection>
 
-        <section><H2>Account</H2><Facts items={facts} /></section>
+      <DocSection number={next()} eyebrow="Timeline" title="Key Dates">
+        <DocTable head={<><th>Milestone</th><th>Planned</th><th>Actual</th><th>Against plan</th></>}>
+          {keyDates.map(d => (
+            <tr key={d.label}>
+              <td className="tq-strong">{d.label}{d.note && <span className="tq-sub">{d.note}</span>}</td>
+              <td className="tq-muted">{d.planned ? formatDate(d.planned) : '—'}</td>
+              <td className="tq-strong">{d.actual ? formatDate(d.actual) : <NotYet />}</td>
+              <td><Variance planned={d.planned ?? null} done={d.actual} /></td>
+            </tr>
+          ))}
+        </DocTable>
+      </DocSection>
 
-        <section data-pdf-block>
-          <H2>Key dates</H2>
-          <table className="w-full text-sm">
-            <thead><tr><th className={th}>Milestone</th><th className={th}>Planned</th><th className={th}>Actual</th><th className={th}>Against plan</th></tr></thead>
-            <tbody>{keyDates.map(d => (
-              <tr key={d.label}>
-                <td className={`${td} text-gray-900`}>{d.label}{d.note && <span className="block text-[11px] text-gray-500">{d.note}</span>}</td>
-                <td className={`${td} text-gray-600`}>{d.planned ? formatDate(d.planned) : '—'}</td>
-                <td className={`${td} font-medium text-gray-900`}>{d.actual ? formatDate(d.actual) : 'Not yet'}</td>
-                <td className={td}><Variance planned={d.planned ?? null} done={d.actual} /></td>
+      {wholePhased && (
+        <DocSection number={next()} eyebrow="Phases" title="Phase by Phase">
+          <DocTable minWidth={600} head={<><th>Phase</th><th>Paid</th><th>Started</th><th>Go-live</th><th>Onboarded</th><th className="tq-num">Stores</th><th>Modules</th></>}>
+            {phases.map(p => {
+              const pm = markerMap(phaseMarkersOf(p))
+              return (
+                <tr key={p.id}>
+                  <td className="tq-strong"><Link href={reportHref({ phase: p.id, copy: clientCopy })} className="hover:underline">{p.name}</Link>{!clientCopy && <span className="tq-sub">{STAGE_LABEL[phaseStage(p, phaseMarkersOf(p))]}</span>}</td>
+                  <td>{pm.paid ? formatDate(pm.paid.done_on) : <NotYet />}</td>
+                  <td>{p.actual_start ? formatDate(p.actual_start) : p.tentative_start ? <>{formatDate(p.tentative_start)}<span className="tq-sub">planned</span></> : <NotYet />}</td>
+                  <td>{p.go_live_date ? formatDate(p.go_live_date) : <NotYet />}</td>
+                  <td>{pm.onboarded ? <StatusBadge tone="success">{formatDate(pm.onboarded.done_on)}</StatusBadge> : <NotYet />}</td>
+                  <td className="tq-num">{p.additional_stores ?? '—'}</td>
+                  <td className="tq-muted">{p.modules.join(', ') || '—'}</td>
+                </tr>
+              )
+            })}
+          </DocTable>
+        </DocSection>
+      )}
+
+      <DocSection number={next()} eyebrow="Journey" title="Onboarding Journey">
+        {wholePhased ? (
+          <DocTable minWidth={480} head={<><th>Step</th>{phases.map(p => <th key={p.id}>{p.name}</th>)}</>}>
+            {PHASE_MARKERS.map(m => (
+              <tr key={m.key}>
+                <td className="tq-strong">{m.label}</td>
+                {phases.map(p => {
+                  const done = markerMap(phaseMarkersOf(p))[m.key]
+                  return <td key={p.id}>{done ? formatDate(done.done_on) : <NotYet />}</td>
+                })}
               </tr>
-            ))}</tbody>
-          </table>
-        </section>
-
-        {!phase && phases.length > 0 && (
-          <section data-pdf-block>
-            <H2>Phases</H2>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead><tr><th className={th}>Phase</th><th className={th}>Paid</th><th className={th}>Started</th><th className={th}>Go-live</th><th className={th}>Onboarded</th><th className={`${th} text-right`}>Stores</th><th className={th}>Modules</th></tr></thead>
-                <tbody>{phases.map(p => {
-                  const pm = markerMap(phaseMarkersOf(p))
-                  return (
-                    <tr key={p.id}>
-                      <td className={`${td} font-medium text-gray-900`}><Link href={reportHref({ phase: p.id, copy: clientCopy })} className="hover:underline">{p.name}</Link><span className="block text-[11px] font-normal text-gray-500">{STAGE_LABEL[phaseStage(p, phaseMarkersOf(p))]}</span></td>
-                      <td className={td}>{formatDate(pm.paid?.done_on)}</td>
-                      <td className={td}>{formatDate(p.actual_start ?? p.tentative_start)}{!p.actual_start && p.tentative_start && <span className="block text-[11px] text-gray-500">planned</span>}</td>
-                      <td className={td}>{formatDate(p.go_live_date)}</td>
-                      <td className={td}>{formatDate(pm.onboarded?.done_on)}</td>
-                      <td className={`${td} text-right tabular-nums`}>{p.additional_stores ?? '—'}</td>
-                      <td className={`${td} text-gray-600`}>{p.modules.join(', ') || '—'}</td>
-                    </tr>
-                  )
-                })}</tbody>
-              </table>
-            </div>
-          </section>
+            ))}
+            <tr>
+              <td className="tq-strong">Handed over to Customer Success</td>
+              <td colSpan={phases.length}>{handedOver ? `${formatDate(handedOver.done_on)}${csm ? ` · ${csm}` : ''}` : <NotYet />}</td>
+            </tr>
+          </DocTable>
+        ) : (
+          <DocTable minWidth={480} head={<><th>Step</th><th>Planned</th><th>Done</th><th>Against plan</th>{!clientCopy && <th>Ticked by</th>}</>}>
+            {journey.map(m => (
+              <tr key={m.key}>
+                <td className="tq-strong">{m.label}{m.key === 'handed_over' && csm && <span className="tq-sub">CSM: {csm}</span>}</td>
+                <td className="tq-muted">{formatDate(m.planned)}</td>
+                <td>{m.done ? formatDate(m.done.done_on) : <NotYet />}</td>
+                <td><Variance planned={m.planned} done={m.done?.done_on ?? null} /></td>
+                {!clientCopy && <td className="tq-muted">{m.done?.done_by_name ?? ''}</td>}
+              </tr>
+            ))}
+          </DocTable>
         )}
+      </DocSection>
 
-        <section data-pdf-block>
-          <H2>Onboarding journey</H2>
-          {!phase && phases.length > 0 ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead><tr><th className={th}>Step</th>{phases.map(p => <th key={p.id} className={th}>{p.name}</th>)}</tr></thead>
-                <tbody>
-                  {PHASE_MARKERS.map(m => (
-                    <tr key={m.key}>
-                      <td className={`${td} text-gray-900`}>{m.label}</td>
-                      {phases.map(p => {
-                        const done = markerMap(phaseMarkersOf(p))[m.key]
-                        return <td key={p.id} className={td}>{done ? formatDate(done.done_on) : <span className="text-gray-400">Not yet</span>}</td>
-                      })}
-                    </tr>
-                  ))}
-                  <tr><td className={`${td} text-gray-900`}>Handed over to Customer Success</td><td colSpan={phases.length} className={td}>{handedOver ? `${formatDate(handedOver.done_on)}${csm ? ` · ${csm}` : ''}` : <span className="text-gray-400">Not yet</span>}</td></tr>
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <table className="w-full text-sm">
-              <thead><tr><th className={th}>Step</th><th className={th}>Planned</th><th className={th}>Done</th><th className={th}>Against plan</th>{!clientCopy && <th className={th}>Ticked by</th>}</tr></thead>
-              <tbody>{journey.map(m => (
-                <tr key={m.key}>
-                  <td className={`${td} text-gray-900`}>{m.label}{m.key === 'handed_over' && csm && <span className="block text-[11px] text-gray-500">CSM: {csm}</span>}</td>
-                  <td className={`${td} text-gray-600`}>{formatDate(m.planned)}</td>
-                  <td className={`${td} font-medium`}>{m.done ? formatDate(m.done.done_on) : <span className="font-normal text-gray-400">Not yet</span>}</td>
-                  <td className={td}><Variance planned={m.planned} done={m.done?.done_on ?? null} /></td>
-                  {!clientCopy && <td className={`${td} text-gray-600`}>{m.done?.done_by_name ?? ''}</td>}
-                </tr>
-              ))}</tbody>
-            </table>
-          )}
-        </section>
+      <ReportScope number={next()} clientId={id} rows={scopeRows} phases={phases} canEdit={canEdit} showPhase={wholePhased} />
 
-        <ReportScope clientId={id} rows={scopeRows} phases={phases} canEdit={canEdit} showPhase={!phase && phases.length > 0} />
+      {inputs.length > 0 && (
+        <DocSection number={next()} eyebrow="Client inputs" title="Inputs from the Client">
+          <p className="tq-caption" style={{ marginTop: -8, marginBottom: 12 }}>{inputs.filter(i => i.received_on).length} of {inputs.length} received</p>
+          <DocTable head={<><th>Input</th><th>Received</th><th>Notes</th></>}>
+            {inputs.map(i => (
+              <tr key={i.id}>
+                <td className="tq-strong">{i.label}</td>
+                <td>{i.received_on ? <StatusBadge tone="success">{formatDate(i.received_on)}</StatusBadge> : <StatusBadge tone="warning">Not received</StatusBadge>}</td>
+                <td className="tq-muted">{i.notes ?? ''}</td>
+              </tr>
+            ))}
+          </DocTable>
+        </DocSection>
+      )}
 
-        {inputs.length > 0 && (
-          <section data-pdf-block>
-            <H2>Inputs from the client · {inputs.filter(i => i.received_on).length} of {inputs.length} received</H2>
-            <table className="w-full text-sm">
-              <thead><tr><th className={th}>Input</th><th className={th}>Received</th><th className={th}>Notes</th></tr></thead>
-              <tbody>{inputs.map(i => (
-                <tr key={i.id}><td className={`${td} text-gray-900`}>{i.label}</td><td className={td}>{i.received_on ? formatDate(i.received_on) : <span className="text-amber-700">Not received</span>}</td><td className={`${td} text-gray-600`}>{i.notes ?? ''}</td></tr>
-              ))}</tbody>
-            </table>
-          </section>
-        )}
+      <ReportNarrative number={next()} clientId={id} phaseId={phaseId} initial={narrative} canEdit={canEdit} clientCopy={clientCopy} />
 
-        <ReportNarrative clientId={id} phaseId={phaseId} initial={narrative} canEdit={canEdit} clientCopy={clientCopy} />
+      {dateChanges.length > 0 && (
+        <DocSection number={next()} eyebrow="Changes" title="Date Changes">
+          <DocTable minWidth={520} head={<><th>Date</th><th>Change</th><th>Reason</th>{!clientCopy && <th>By</th>}</>}>
+            {dateChanges.map(c => (
+              <tr key={c.id}>
+                <td className="whitespace-nowrap">{formatDate(c.changed_at)}</td>
+                <td className="tq-strong">{FIELD_LABEL[c.field]}{!phase && c.phase_id ? ` · ${phases.find(p => p.id === c.phase_id)?.name ?? 'phase'}` : ''}<span className="tq-sub">{c.field === 'onboarding_period' ? `${c.old_value ?? '—'} → ${c.new_value ?? '—'} days` : `${formatDate(c.old_value)} → ${formatDate(c.new_value)}`}</span></td>
+                <td>{c.reason}</td>
+                {!clientCopy && <td className="tq-muted">{c.changed_by_name ?? ''}</td>}
+              </tr>
+            ))}
+          </DocTable>
+        </DocSection>
+      )}
 
-        {dateChanges.length > 0 && (
-          <section data-pdf-block>
-            <H2>Date changes</H2>
-            <table className="w-full text-sm">
-              <thead><tr><th className={th}>Date</th><th className={th}>Change</th><th className={th}>Reason</th>{!clientCopy && <th className={th}>By</th>}</tr></thead>
-              <tbody>{dateChanges.map(c => (
-                <tr key={c.id}>
-                  <td className={`${td} whitespace-nowrap`}>{formatDate(c.changed_at)}</td>
-                  <td className={td}>{FIELD_LABEL[c.field]}{!phase && c.phase_id ? ` (${phases.find(p => p.id === c.phase_id)?.name ?? 'phase'})` : ''}: {c.field === 'onboarding_period' ? `${c.old_value ?? '—'} → ${c.new_value ?? '—'} days` : `${formatDate(c.old_value)} → ${formatDate(c.new_value)}`}</td>
-                  <td className={`${td} text-gray-700`}>{c.reason}</td>
-                  {!clientCopy && <td className={`${td} text-gray-600`}>{c.changed_by_name ?? ''}</td>}
-                </tr>
-              ))}</tbody>
-            </table>
-          </section>
-        )}
-
-        {deviationLog.length > 0 && (
-          <section data-pdf-block>
-            <H2>Deviations and blockers</H2>
-            <ul className="space-y-2">{deviationLog.map(d => (
-              <li key={d.id} data-pdf-block className="text-sm">
-                <p className="text-gray-900 whitespace-pre-wrap">{d.note}</p>
-                <p className="text-[11px] text-gray-500">{formatDate(d.created_at)}{d.cause ? ` · ${d.cause === 'client_caused' ? 'Client side' : d.cause === 'internal' ? 'Taqtics side' : 'Other'}` : ''}{!clientCopy && !d.client_visible ? ' · internal' : ''}{!clientCopy && d.author ? ` · ${d.author.full_name ?? d.author.email}` : ''}</p>
+      {deviationLog.length > 0 && (
+        <DocSection number={next()} eyebrow="Deviations" title="Deviations and Blockers">
+          <ul className="tq-list">
+            {deviationLog.map(d => (
+              <li key={d.id} data-pdf-block className="tq-callout">
+                <p className="tq-text">{d.note}</p>
+                <p className="tq-caption mt-1">{formatDate(d.created_at)}{d.cause ? ` · ${d.cause === 'client_caused' ? 'Client side' : d.cause === 'internal' ? 'Taqtics side' : 'Other'}` : ''}{!clientCopy && !d.client_visible ? ' · internal' : ''}{!clientCopy && d.author ? ` · ${d.author.full_name ?? d.author.email}` : ''}</p>
               </li>
-            ))}</ul>
-          </section>
-        )}
+            ))}
+          </ul>
+        </DocSection>
+      )}
 
-        {(documents.length > 0 || clientSpocs.length > 0) && (
-          <section data-pdf-block className="grid sm:grid-cols-2 gap-6">
+      {(documents.length > 0 || clientSpocs.length > 0) && (
+        <DocSection number={next()} eyebrow="Records" title="Documents and Contacts">
+          <div className="grid sm:grid-cols-2 gap-6">
             {documents.length > 0 && (
-              <div>
-                <H2>Documents</H2>
-                <ul className="space-y-1 text-sm">{documents.map(d => (
-                  <li key={d.id}><span className="font-medium text-gray-900">{docLabel(d.doc_type)}</span> · {d.reference} · {formatDate(d.signed_on)}{!phase && d.phase_id ? ` · ${phases.find(p => p.id === d.phase_id)?.name ?? ''}` : ''}</li>
+              <div data-pdf-block>
+                <h3 className="tq-h3 mb-2">Documents</h3>
+                <ul className="space-y-2">{documents.map(d => (
+                  <li key={d.id}><span className="tq-strong">{docLabel(d.doc_type)}</span><span className="tq-sub tq-faint" style={{ display: 'block', fontSize: 12 }}>{d.reference} · {formatDate(d.signed_on)}{!phase && d.phase_id ? ` · ${phases.find(p => p.id === d.phase_id)?.name ?? ''}` : ''}</span></li>
                 ))}</ul>
               </div>
             )}
             {clientSpocs.length > 0 && (
-              <div>
-                <H2>Client contacts</H2>
-                <ul className="space-y-1 text-sm">{clientSpocs.map(s => (
-                  <li key={s.id}><span className="font-medium text-gray-900">{s.name}</span>{s.department ? ` · ${s.department}` : ''}{s.email ? ` · ${s.email}` : ''}</li>
+              <div data-pdf-block>
+                <h3 className="tq-h3 mb-2">Client contacts</h3>
+                <ul className="space-y-2">{clientSpocs.map(s => (
+                  <li key={s.id}><span className="tq-strong">{s.name}</span><span className="tq-faint" style={{ display: 'block', fontSize: 12 }}>{[s.department, s.email].filter(Boolean).join(' · ')}</span></li>
                 ))}</ul>
               </div>
             )}
-          </section>
-        )}
-
-        <footer className="border-t border-gray-200 pt-3 text-[11px] text-gray-500 flex flex-wrap justify-between gap-2">
-          <span>Taqtics · Go-Live Confirmation Report{phase ? ` · ${phase.name}` : ''}</span>
-          <span>{saved ? `Last edited by ${saved.updated_by_name ?? 'a team member'} on ${formatDate(saved.updated_at)}` : 'Built from the account record'}</span>
-        </footer>
-      </div>
-    </div>
+          </div>
+        </DocSection>
+      )}
+    </BrandDocument>
   )
 }

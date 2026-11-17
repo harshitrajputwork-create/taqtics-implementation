@@ -7,6 +7,15 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-11-17',
+    version: 'v1.27',
+    changes: [
+      "Client-facing documents now follow the Taqtics Brand Guidelines 2026: the Go-Live Confirmation Report, the Client update and the COF Go-Live Report.",
+      "Each has the Taqtics logo, the blue-to-magenta strip, Poppins, navy headings with numbered sections, navy table headers and status badges (green done, amber at risk, red late).",
+      "Downloaded PDFs use the brand's A4 margins, with the strip on every page and a footer showing taqtics.co, the document and \"Page x of y\". Files are named like taqtics_go-live-confirmation_client-name_20261117.pdf.",
+    ],
+  },
+  {
+    date: '2026-11-17',
     version: 'v1.26',
     changes: [
       "Every account has a Go-Live Confirmation Report, however it was created, and a phased account has one per phase too. Open it from the go-live card.",

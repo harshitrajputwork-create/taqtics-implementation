@@ -25,6 +25,45 @@ export function reportPageSlices(height: number, pageHeight: number, blocks: Rep
   return pages
 }
 
+/** 174 mm (the A4 text area) at 96 dpi. */
+const TEXT_AREA_PX = 658
+const PX_PER_MM = 8
+
+/** The G1 signature gradient (Action Blue → Brand Magenta, 90°) as a thin strip for the top edge of each page. */
+function gradientStrip(): string {
+  const canvas = document.createElement('canvas')
+  canvas.width = 840
+  canvas.height = 6
+  const context = canvas.getContext('2d')!
+  const gradient = context.createLinearGradient(0, 0, canvas.width, 0)
+  gradient.addColorStop(0, '#0056A5')
+  gradient.addColorStop(1, '#A74091')
+  context.fillStyle = gradient
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  return canvas.toDataURL('image/png')
+}
+
+/** The page footer in Poppins (drawn on a canvas, since the PDF has no Poppins): taqtics.co in Action Blue, the document, page x of y. */
+function footerLine(font: string, label: string, pageText: string, widthMm: number): string {
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(widthMm * PX_PER_MM)
+  canvas.height = 5 * PX_PER_MM
+  const context = canvas.getContext('2d')!
+  const size = Math.round(2.65 * PX_PER_MM) // 7.5 pt
+  context.textBaseline = 'middle'
+  const y = canvas.height / 2
+  context.font = `600 ${size}px ${font}`
+  context.fillStyle = '#0056A5'
+  context.fillText('taqtics.co', 0, y)
+  const linkWidth = context.measureText('taqtics.co').width
+  context.font = `400 ${size}px ${font}`
+  context.fillStyle = '#667085'
+  context.fillText(`  ·  ${label}`, linkWidth, y)
+  context.textAlign = 'right'
+  context.fillText(pageText, canvas.width, y)
+  return canvas.toDataURL('image/png')
+}
+
 export default function ReportDownloadButton({ clientName, report }: { clientName: string; report: 'client-update' | 'go-live-report' | 'go-live-confirmation' }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -48,13 +87,16 @@ export default function ReportDownloadButton({ clientName, report }: { clientNam
         logging: false,
         onclone(document) {
           const reportElement = document.getElementById('report-content')!
-          // Edit buttons and hints are for the screen only, as when printing.
-          reportElement.querySelectorAll('.no-print').forEach(element => element.remove())
-          // Use a consistent paper layout even when the report is exported on a phone.
-          reportElement.style.width = '794px'
+          // Edit buttons and hints are for the screen only, as when printing. The G1 strip is drawn on every page instead.
+          reportElement.querySelectorAll('.no-print, .tq-strip').forEach(element => element.remove())
+          // The A4 text area (174 mm at 96 dpi), the same on a phone: 14 px body type prints at 10.5 pt.
+          reportElement.style.width = `${TEXT_AREA_PX}px`
           reportElement.style.maxWidth = 'none'
-          reportElement.style.padding = '24px'
+          reportElement.style.padding = '0'
           reportElement.style.margin = '0'
+          reportElement.style.borderRadius = '0'
+          reportElement.style.boxShadow = 'none'
+          reportElement.querySelectorAll<HTMLElement>('.tq-body-wrap').forEach(wrap => { wrap.style.padding = '0' })
           const origin = reportElement.getBoundingClientRect().top
           const addBlock = (block: Element) => {
             const rect = block.getBoundingClientRect()
@@ -73,26 +115,38 @@ export default function ReportDownloadButton({ clientName, report }: { clientNam
         },
       })
 
+      // Brand Guidelines A4 document system: 18 mm sides, 20 mm top, 22 mm bottom.
       const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true })
-      const margin = 14
-      const contentWidth = pdf.internal.pageSize.getWidth() - margin * 2
-      const contentHeight = pdf.internal.pageSize.getHeight() - margin * 2
+      const pageWidth = pdf.internal.pageSize.getWidth()
+      const pageHeight = pdf.internal.pageSize.getHeight()
+      const side = 18, top = 20, bottom = 22
+      const contentWidth = pageWidth - side * 2
+      const contentHeight = pageHeight - top - bottom
       const pagePixels = Math.floor(canvas.width * contentHeight / contentWidth)
       // Keep the captured bottom padding: canvas text can extend beyond the
       // DOM line box, so trimming to element bounds can cut off the footer.
       const pages = reportPageSlices(canvas.height, pagePixels, blocks)
-      for (const [page, { top, bottom }] of pages.entries()) {
+      const font = getComputedStyle(element).fontFamily
+      const label = element.dataset.docLabel ?? clientName
+      const strip = gradientStrip()
+      for (const [page, { top: from, bottom: to }] of pages.entries()) {
         const slice = document.createElement('canvas')
         slice.width = canvas.width
-        slice.height = bottom - top
+        slice.height = to - from
         const context = slice.getContext('2d')
         if (!context) throw new Error('Your browser could not prepare the PDF. Try again.')
-        context.drawImage(canvas, 0, top, canvas.width, slice.height, 0, 0, canvas.width, slice.height)
+        context.drawImage(canvas, 0, from, canvas.width, slice.height, 0, 0, canvas.width, slice.height)
         if (page > 0) pdf.addPage()
-        pdf.addImage(slice.toDataURL('image/png'), 'PNG', margin, margin, contentWidth, slice.height * contentWidth / canvas.width, undefined, 'FAST')
+        pdf.addImage(strip, 'PNG', 0, 0, pageWidth, 1.6, undefined, 'FAST')
+        pdf.addImage(slice.toDataURL('image/png'), 'PNG', side, top, contentWidth, slice.height * contentWidth / canvas.width, undefined, 'FAST')
+        pdf.setDrawColor(228, 231, 236)
+        pdf.setLineWidth(0.35)
+        pdf.line(side, pageHeight - 15, pageWidth - side, pageHeight - 15)
+        pdf.addImage(footerLine(font, label, `Page ${page + 1} of ${pages.length}`, contentWidth), 'PNG', side, pageHeight - 13.5, contentWidth, 5, undefined, 'FAST')
       }
+      // Production naming: lowercase, hyphens inside fields, underscores between them.
       const safeName = clientName.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'client'
-      pdf.save(`${safeName}-${report}.pdf`)
+      pdf.save(`taqtics_${report}_${safeName}_${new Date().toISOString().slice(0, 10).replaceAll('-', '')}.pdf`)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not generate the PDF. Try again.')
     } finally {
@@ -102,11 +156,11 @@ export default function ReportDownloadButton({ clientName, report }: { clientNam
 
   return (
     <div className="flex flex-col items-start gap-2">
-      <button onClick={download} disabled={loading} className="inline-flex items-center gap-2 px-5 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 transition-colors disabled:opacity-60">
+      <button onClick={download} disabled={loading} className="tq-btn-primary disabled:opacity-60">
         {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileDown className="w-4 h-4" />}
         {loading ? 'Generating PDF…' : 'Download PDF'}
       </button>
-      {error && <p role="alert" className="text-xs text-red-700 max-w-xs">{error}</p>}
+      {error && <p role="alert" className="text-xs text-[#FECDCA] max-w-xs">{error}</p>}
     </div>
   )
 }
