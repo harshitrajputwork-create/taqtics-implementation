@@ -16,10 +16,10 @@ import { updateAccountAction } from '../account-actions'
 import type { Client, ConfigOption, Profile } from '@/lib/types'
 
 // lg:!min-h overrides the page-wide 40px field height so this long form stays compact on desktop; phones keep full-size targets
-const inputCls = 'w-full text-sm border border-gray-200 rounded-lg px-2.5 py-1 lg:!min-h-[32px] focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white'
+export const inputCls = 'w-full text-sm border border-gray-200 rounded-lg px-2.5 py-1 lg:!min-h-[32px] focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white'
 const str = (v: number | string | null | undefined) => (v === null || v === undefined ? '' : String(v))
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+export function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="mt-3 pt-2.5 border-t border-gray-200/70 first:mt-0 first:pt-0 first:border-t-0">
       <h4 className="text-[13px] font-semibold text-gray-900 mb-1.5">{title}</h4>
