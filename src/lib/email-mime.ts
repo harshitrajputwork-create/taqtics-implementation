@@ -23,6 +23,15 @@ function encodeWords(s: string): string {
   words.push(cur)
   return words.map(w => `=?UTF-8?B?${Buffer.from(w).toString('base64')}?=`).join(CRLF + ' ')
 }
+// "Name <addr>": quote an ASCII name, encode a non-ASCII one; a bare address passes through. shortcut: one address per header, no comma lists.
+function address(a: string): string {
+  const m = line(a).match(/^\s*(.*?)\s*<([^<>]+)>\s*$/)
+  if (!m) return line(a).trim()
+  const name = m[1].replace(/^"(.*)"$/, '$1')
+  if (!name) return `<${m[2]}>`
+  const shown = /^[\x20-\x7e]*$/.test(name) ? `"${name.replace(/["\\]/g, '\\$&')}"` : encodeWords(name)
+  return `${shown} <${m[2]}>`
+}
 const filename = (n: string) => (/^[\x20-\x7e]*$/.test(n) ? n.replace(/["\\]/g, '_') : encodeWords(n))
 
 const part = (headers: string[], body: string) => headers.join(CRLF) + CRLF + CRLF + body
@@ -41,5 +50,5 @@ export function buildMime(m: MimeMessage): string {
     related,
     ...m.attachments.map(a => part([`Content-Type: ${line(a.contentType)}; name="${filename(a.name)}"`, 'Content-Transfer-Encoding: base64', `Content-Disposition: attachment; filename="${filename(a.name)}"`], b64(a.data))),
   ])
-  return [`From: ${line(m.from)}`, `To: ${line(m.to)}`, `Subject: ${encodeWords(m.subject)}`, 'MIME-Version: 1.0', mixed].join(CRLF)
+  return [`From: ${address(m.from)}`, `To: ${address(m.to)}`, `Subject: ${encodeWords(m.subject)}`, 'MIME-Version: 1.0', mixed].join(CRLF)
 }

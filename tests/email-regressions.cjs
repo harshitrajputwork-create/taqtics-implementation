@@ -41,6 +41,12 @@ test('MIME headers cannot be injected through the subject', () => {
   const raw = buildMime({ from: 'r@taqtics.co', to: 'a@x.com', subject: 'Hi\r\nBcc: evil@x.com', html: '', text: '', inline: [], attachments: [] })
   assert.ok(!/^Bcc:/m.test(raw))
 })
+test('From and To display names are encoded or quoted, bare addresses pass through', () => {
+  const head = m => buildMime({ html: '', text: '', inline: [], attachments: [], subject: 's', ...m }).split('Content-Type: multipart/mixed')[0]
+  const h = head({ from: 'r@taqtics.co', to: 'Zoë <z@x.com>' })
+  assert.ok(!h.includes('ë')); assert.match(h, /^To: =\?UTF-8\?B\?[A-Za-z0-9+/=]+\?= <z@x\.com>/m); assert.match(h, /^From: r@taqtics\.co\r$/m)
+  assert.match(head({ from: 'Ritik "R" S <r@taqtics.co>', to: 'a@x.com' }), /^From: "Ritik \\"R\\" S" <r@taqtics\.co>/m)
+})
 test('secrets round-trip and fail with the wrong key', () => {
   const k = Buffer.alloc(32, 7).toString('base64'); const s = seal('refresh-token', k)
   assert.equal(open(s, k), 'refresh-token'); assert.throws(() => open(s, Buffer.alloc(32, 8).toString('base64')))
