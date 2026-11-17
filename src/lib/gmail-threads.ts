@@ -4,6 +4,8 @@ export type ThreadMessage = {
   subject: string; messageId: string; references: string; date: string; snippet: string
 }
 
+export type ThreadSummary = { id: string; subject: string; people: string[]; lastDate: string; snippet: string }
+
 // Splits on commas outside "quotes" and <angle brackets>, so "Rao, Ananya" <a@x.com> stays one address.
 export function parseAddressList(header: string): { name: string; email: string }[] {
   const parts: string[] = []

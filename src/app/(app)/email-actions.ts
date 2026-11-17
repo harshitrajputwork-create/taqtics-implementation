@@ -5,7 +5,8 @@ import { revalidatePath } from 'next/cache'
 import { getSessionUser } from '@/lib/supabase/server'
 import { actionError, logAction, requireClientOwner, requireMutation, type MutationSession } from '@/lib/mutations'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { GmailReconnect, accessToken, gmailConfigured, sendRaw } from '@/lib/gmail'
+import { GmailReconnect, accessToken, gmailConfigured, listThreads, readScopeGranted, sendRaw } from '@/lib/gmail'
+import type { ThreadSummary } from '@/lib/gmail-threads'
 import { open } from '@/lib/secret-box'
 import { extractInlineImages, htmlToPlainText, sanitizeEmailHtml } from '@/lib/email-html'
 import { buildMime } from '@/lib/email-mime'
@@ -19,9 +20,9 @@ import type { Client, EmailTemplate, EmailTemplateFile, GmailStatus } from '@/li
 export async function gmailStatusAction(): Promise<GmailStatus> {
   const configured = gmailConfigured()
   const { user } = await getSessionUser()
-  if (!configured || !user) return { configured, connected: false, email: null }
-  const { data } = await createAdminClient().from('gmail_connections').select('google_email').eq('user_id', user.id).maybeSingle()
-  return { configured, connected: !!data, email: data?.google_email ?? null }
+  if (!configured || !user) return { configured, connected: false, email: null, canReadThreads: false }
+  const { data } = await createAdminClient().from('gmail_connections').select('google_email, scopes').eq('user_id', user.id).maybeSingle()
+  return { configured, connected: !!data, email: data?.google_email ?? null, canReadThreads: !!data && readScopeGranted(data.scopes) }
 }
 
 export async function disconnectGmailAction(): Promise<{ error?: string }> {
@@ -125,6 +126,30 @@ export async function composeContextAction(kind: Kind, accountId: string): Promi
     if (contacts.error || templates.error) throw new Error('Could not load the contacts and templates. Try again.')
     return { base, senderName, contacts: contacts.data ?? [], templates: templates.data ?? [], gmail }
   } catch (e) { return actionError(e) }
+}
+
+const RECONNECT_TO_READ = 'Reconnect Gmail to reply in threads.'
+
+/** The sender's Gmail threads: a search in Gmail's own syntax, or (null) recent threads with this account's contacts. */
+export async function searchThreadsAction(kind: Kind, accountId: string, query: string | null): Promise<{ threads: ThreadSummary[] } | { error: string; reconnect?: boolean }> {
+  try {
+    const { supabase, user } = await requireSender(kind, accountId)
+    if (!gmailConfigured()) throw new Error("Gmail sending isn't set up yet.")
+    const { data: connection } = await createAdminClient().from('gmail_connections').select('scopes').eq('user_id', user.id).maybeSingle()
+    if (!connection || !readScopeGranted(connection.scopes)) return { error: RECONNECT_TO_READ, reconnect: true }
+    let q: string
+    if (query === null) {
+      const { data: contacts, error } = await contactsOf(supabase, kind, accountId)
+      if (error) throw new Error('Could not load the contacts. Try again.')
+      const emails = [...new Set((contacts ?? []).map(c => (c.email ?? '').trim().toLowerCase()).filter(singleEmail))]
+      if (!emails.length) return { threads: [] }
+      q = `{${emails.map(e => `from:${e} to:${e}`).join(' ')}} newer_than:1y`
+    } else q = requiredText(query, 'Search', 500)
+    return { threads: await listThreads(await accessToken(user.id), q) }
+  } catch (e) {
+    if (e instanceof GmailReconnect) return { error: RECONNECT_TO_READ, reconnect: true }
+    return actionError(e)
+  }
 }
 
 export async function composeUploadUrlAction(kind: Kind, accountId: string, name: string, size: number, contentType: string): Promise<{ path: string; token: string } | { error: string }> {

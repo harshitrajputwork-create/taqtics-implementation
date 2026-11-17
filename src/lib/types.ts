@@ -458,6 +458,8 @@ export interface SentEmail {
   template_id: string | null
   template_name: string | null
   attachment_names: string[]
+  cc_emails: string[]
+  gmail_thread_id: string | null
   status: 'sending' | 'sent' | 'failed'
   error: string | null
   gmail_message_id: string | null
@@ -467,4 +469,4 @@ export interface SentEmail {
   sent_at: string | null
 }
 
-export type GmailStatus = { configured: boolean; connected: boolean; email: string | null }
+export type GmailStatus = { configured: boolean; connected: boolean; email: string | null; canReadThreads: boolean }
