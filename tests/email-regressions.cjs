@@ -1,0 +1,49 @@
+const assert = require('node:assert/strict')
+const { loadTs } = require('./cof-regressions.cjs')
+const { fillInValues, fillHtml, fillSubject, hasFillIns } = loadTs('src/lib/email-fillins.ts')
+// loadTs transpiles without esModuleInterop, so hand the default import over by hand
+const sanitize = require('sanitize-html')
+const { sanitizeEmailHtml, extractInlineImages, htmlToPlainText } = loadTs('src/lib/email-html.ts', { 'sanitize-html': { default: sanitize } })
+const { buildMime } = loadTs('src/lib/email-mime.ts')
+const { seal, open } = loadTs('src/lib/secret-box.ts')
+let passed = 0
+function test(name, fn) { fn(); console.log(`PASS ${name}`); passed++ }
+
+test('fill-ins come from the account, contact and sender', () => {
+  const v = fillInValues({ kind: 'trial', accountName: 'A&B <Ltd>', salesSpoc: 'Riti', implSpoc: null, start: '2026-11-01', goLive: null, platformUrl: 'https://x.taqtics.co', contactName: 'Ananya Rao', senderName: 'Ritik Sharma' })
+  assert.equal(v.contact_first_name, 'Ananya'); assert.equal(v.start_date, '1 Nov 2026'); assert.equal(v.go_live_date, null)
+  const b = fillHtml('<p>Hi <span data-fill="contact_first_name">Contact first name</span>, <span data-fill="account_name">x</span> live <span data-fill="go_live_date">Go-live date</span></p>', v)
+  assert.ok(b.html.includes('Hi Ananya, A&amp;B &lt;Ltd&gt; live')); assert.deepEqual(b.missing, ['go_live_date'])
+  assert.deepEqual(fillSubject('Welcome {{account_name}}', v), { subject: 'Welcome A&B <Ltd>', missing: [] })
+  assert.equal(hasFillIns(b.html, 'ok'), true)
+})
+test('sanitizing keeps formatting and drops scripts, handlers and unsafe links', () => {
+  const out = sanitizeEmailHtml('<p style="color:red;position:fixed" onclick="x()"><strong>a</strong><script>bad()</script><a href="javascript:alert(1)">j</a><a href="https://t.co">ok</a></p>')
+  assert.ok(out.includes('<strong>a</strong>') && out.includes('color:red') && out.includes('href="https://t.co"'))
+  assert.ok(!/script|onclick|javascript:|position/.test(out))
+})
+test('sanitizing keeps fill spans and safe images only', () => {
+  const out = sanitizeEmailHtml('<span data-fill="account_name">x</span><img src="data:image/png;base64,AAAA"><img src="https://evil/x.png"><img src="data:text/html;base64,AAAA">')
+  assert.ok(out.includes('data-fill="account_name"')); assert.equal((out.match(/<img/g) || []).length, 1)
+})
+test('plain text keeps line breaks and decodes entities', () => {
+  assert.equal(htmlToPlainText('<p>A &amp; B</p><p>Line<br>two</p>'), 'A & B\nLine\ntwo')
+})
+test('inline images become cid parts', () => {
+  const r = extractInlineImages('<p><img src="data:image/png;base64,iVBORw0KGgo="></p>')
+  assert.ok(r.html.includes('src="cid:img-1"')); assert.equal(r.inline[0].contentType, 'image/png')
+})
+test('the MIME message carries an encoded subject, both bodies and attachments', () => {
+  const raw = buildMime({ from: 'r@taqtics.co', to: 'Ananya Rao <a@x.com>', subject: 'Kick-off — A&B', html: '<p>Hi</p>', text: 'Hi', inline: [], attachments: [{ name: 'plan.pdf', contentType: 'application/pdf', data: Buffer.from('%PDF') }] })
+  assert.ok(raw.includes('Subject: =?UTF-8?B?')); assert.ok(raw.includes('multipart/alternative')); assert.ok(raw.includes('filename="plan.pdf"')); assert.ok(raw.includes('\r\n'))
+})
+test('MIME headers cannot be injected through the subject', () => {
+  const raw = buildMime({ from: 'r@taqtics.co', to: 'a@x.com', subject: 'Hi\r\nBcc: evil@x.com', html: '', text: '', inline: [], attachments: [] })
+  assert.ok(!/^Bcc:/m.test(raw))
+})
+test('secrets round-trip and fail with the wrong key', () => {
+  const k = Buffer.alloc(32, 7).toString('base64'); const s = seal('refresh-token', k)
+  assert.equal(open(s, k), 'refresh-token'); assert.throws(() => open(s, Buffer.alloc(32, 8).toString('base64')))
+})
+
+console.log(`\n${passed} email checks passed.`)

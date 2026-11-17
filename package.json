@@ -10,7 +10,7 @@
     "sandbox": "next dev --turbopack --hostname 127.0.0.1 --port 3100",
     "build": "next build",
     "start": "next start",
-    "test": "node tests/backend-regressions.cjs && node tests/cof-regressions.cjs && node tests/cof-agreement-regressions.cjs && node tests/cof-conditions-regressions.cjs && node tests/cof-workflow-helpers.cjs && node tests/cof-workflow-regressions.cjs && node tests/cof-workflow-actions.cjs && node tests/local-cof-sandbox-regressions.cjs && node tests/hubspot-regressions.cjs && node tests/phase-billing-regressions.cjs",
+    "test": "node tests/backend-regressions.cjs && node tests/cof-regressions.cjs && node tests/cof-agreement-regressions.cjs && node tests/cof-conditions-regressions.cjs && node tests/cof-workflow-helpers.cjs && node tests/cof-workflow-regressions.cjs && node tests/cof-workflow-actions.cjs && node tests/local-cof-sandbox-regressions.cjs && node tests/hubspot-regressions.cjs && node tests/phase-billing-regressions.cjs && node tests/email-regressions.cjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -29,6 +29,7 @@
     "pdf-lib": "1.17.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "sanitize-html": "^2.18.2",
     "tailwind-merge": "^2.5.4",
     "unpdf": "1.8.1"
   },
@@ -38,6 +39,7 @@
     "@types/nodemailer": "6.4.17",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/sanitize-html": "^2.16.2",
     "autoprefixer": "^10.4.20",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.15",

@@ -1,0 +1,45 @@
+import { randomBytes } from 'node:crypto'
+
+type Part = { contentType: string; data: Buffer }
+export type MimeMessage = {
+  from: string; to: string; subject: string; html: string; text: string
+  inline: (Part & { cid: string })[]
+  attachments: (Part & { name: string })[]
+}
+
+const CRLF = '\r\n'
+const line = (s: string) => s.replace(/[\r\n]+/g, ' ') // header-injection guard
+const b64 = (data: Buffer) => (data.toString('base64').match(/.{1,76}/g) ?? []).join(CRLF)
+const boundary = () => `=_${randomBytes(12).toString('hex')}`
+
+// RFC 2047: split on code points so each word stays under 75 bytes and never cuts a character.
+function encodeWords(s: string): string {
+  const words: string[] = []
+  let cur = ''
+  for (const ch of line(s)) {
+    if (Buffer.byteLength(cur + ch) > 30) { words.push(cur); cur = '' }
+    cur += ch
+  }
+  words.push(cur)
+  return words.map(w => `=?UTF-8?B?${Buffer.from(w).toString('base64')}?=`).join(CRLF + ' ')
+}
+const filename = (n: string) => (/^[\x20-\x7e]*$/.test(n) ? n.replace(/["\\]/g, '_') : encodeWords(n))
+
+const part = (headers: string[], body: string) => headers.join(CRLF) + CRLF + CRLF + body
+const multipart = (type: string, b: string, parts: string[]) =>
+  [`Content-Type: multipart/${type}; boundary="${b}"`, '', ...parts.map(p => `--${b}${CRLF}${p}`), `--${b}--`].join(CRLF)
+const body = (type: string, content: string) =>
+  part([`Content-Type: ${type}; charset=UTF-8`, 'Content-Transfer-Encoding: base64'], b64(Buffer.from(content)))
+
+export function buildMime(m: MimeMessage): string {
+  const alt = multipart('alternative', boundary(), [body('text/plain', m.text), body('text/html', m.html)])
+  const related = multipart('related', boundary(), [
+    alt,
+    ...m.inline.map(i => part([`Content-Type: ${line(i.contentType)}`, 'Content-Transfer-Encoding: base64', `Content-ID: <${line(i.cid)}>`, 'Content-Disposition: inline'], b64(i.data))),
+  ])
+  const mixed = multipart('mixed', boundary(), [
+    related,
+    ...m.attachments.map(a => part([`Content-Type: ${line(a.contentType)}; name="${filename(a.name)}"`, 'Content-Transfer-Encoding: base64', `Content-Disposition: attachment; filename="${filename(a.name)}"`], b64(a.data))),
+  ])
+  return [`From: ${line(m.from)}`, `To: ${line(m.to)}`, `Subject: ${encodeWords(m.subject)}`, 'MIME-Version: 1.0', mixed].join(CRLF)
+}
