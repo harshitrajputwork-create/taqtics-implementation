@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { requireMutation } from '@/lib/mutations'
-import { connectionMatches, exchangeCode, gmailConfigured, unpackState } from '@/lib/gmail'
+import { GmailNoSendScope, connectionMatches, exchangeCode, gmailConfigured, unpackState } from '@/lib/gmail'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { seal } from '@/lib/secret-box'
 import { APP_URL } from '@/lib/email'
@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
   if (req.nextUrl.searchParams.get('error') || !code) return done('denied')
 
   let google
-  try { google = await exchangeCode(code) } catch { return done('failed') }
+  try { google = await exchangeCode(code) } catch (e) { return done(e instanceof GmailNoSendScope ? 'no_send_scope' : 'failed') }
   if (!connectionMatches(google.email, user.email ?? '')) return done('mismatch')
 
   const { error } = await createAdminClient().from('gmail_connections').upsert({

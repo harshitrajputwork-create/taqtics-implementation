@@ -9,6 +9,9 @@ export function sanitizeEmailHtml(html: string): string {
     allowedStyles: { '*': { color: [colour], 'background-color': [colour], 'text-align': [/^(left|right|center|justify)$/] } },
     allowedSchemes: ['http', 'https', 'mailto'],
     allowedSchemesByTag: { img: ['data', 'cid'] },
+    allowProtocolRelative: false,
+    // Relative hrefs ("/settings") carry no scheme, so sanitize-html would keep them; a link must name http, https or mailto.
+    transformTags: { a: (tagName, { href, ...attribs }) => ({ tagName, attribs: /^(https?|mailto):/i.test(href ?? '') ? { ...attribs, href } : attribs }) },
     exclusiveFilter: f => f.tag === 'img' && !/^(data:image\/|cid:)/i.test(f.attribs.src ?? ''),
   })
 }

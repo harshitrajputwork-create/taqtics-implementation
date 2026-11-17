@@ -1,19 +1,11 @@
 import { notFound, redirect } from 'next/navigation'
 import { getSessionUser } from '@/lib/supabase/server'
 import { gmailStatusAction } from '../email-actions'
+import { gmailNotice } from '@/lib/gmail'
 import type { EmailTemplate, EmailTemplateFile } from '@/lib/types'
 import TemplatesClient, { type TemplateRow } from './TemplatesClient'
 
 export const metadata = { title: 'Templates' }
-
-/** The Gmail callback lands here with ?gmail=connected or ?gmail=error&reason=<code>. */
-function gmailNotice(gmail: string | undefined, reason: string | undefined, email: string) {
-  if (gmail === 'connected') return { ok: true, text: 'Gmail connected.' }
-  if (gmail !== 'error') return null
-  if (reason === 'mismatch') return { ok: false, text: `Connect the Google account you sign in with (${email}).` }
-  if (reason === 'not_configured') return { ok: false, text: "Gmail sending isn't set up yet." }
-  return { ok: false, text: 'Could not connect Gmail. Try again.' }
-}
 
 export default async function TemplatesPage({ searchParams }: { searchParams: Promise<{ gmail?: string; reason?: string }> }) {
   const { supabase, user } = await getSessionUser()

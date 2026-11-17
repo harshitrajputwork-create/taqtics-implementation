@@ -77,6 +77,8 @@ function Composer({ kind, accountId, onClose }: { kind: 'client' | 'trial'; acco
   const total = files.reduce((sum, f) => sum + f.size, 0) + uploads.reduce((sum, u) => sum + u.size, 0)
   const gmail = ctx?.gmail
   const reconnect = !!sent?.reconnect
+  // Connect Gmail leaves the page, so a draft that differs from what was loaded is confirmed first.
+  const dirty = touched || ticked.length > 0
   const canSend = !!gmail?.configured && gmail.connected && !reconnect && ticked.length > 0 && !!subject.trim() && total <= MAX && !busy
 
   function pickTemplate(id: string) {
@@ -159,7 +161,7 @@ function Composer({ kind, accountId, onClose }: { kind: 'client' | 'trial'; acco
                 : <>
                   <span className="text-gray-600">{reconnect ? 'Google no longer accepts your Gmail connection. Nothing was sent.' : 'Connect Gmail to send from your own account.'}</span>
                   {/* A plain link: the route redirects to Google's consent screen, then back to this page. */}
-                  <a href={`/api/gmail/connect?return=${encodeURIComponent(pathname)}`} className={`${primaryBtn} ml-auto`}>{reconnect ? 'Reconnect Gmail' : 'Connect Gmail'}</a>
+                  <a href={`/api/gmail/connect?return=${encodeURIComponent(pathname)}`} onClick={e => { if (dirty && !window.confirm('Leave this email? Your changes will be lost.')) e.preventDefault() }} className={`${primaryBtn} ml-auto`}>{reconnect ? 'Reconnect Gmail' : 'Connect Gmail'}</a>
                 </>}
             </div>
 

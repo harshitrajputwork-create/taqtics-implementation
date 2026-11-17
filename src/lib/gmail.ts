@@ -8,7 +8,13 @@ export class GmailReconnect extends Error {
   constructor() { super('Reconnect Gmail to send email.') }
 }
 
-const SCOPES = 'openid email https://www.googleapis.com/auth/gmail.send'
+/** Thrown when the member unticked "send email" on Google's consent screen. Nothing is stored. */
+export class GmailNoSendScope extends Error {
+  constructor() { super('Google did not grant gmail.send') }
+}
+
+const SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send'
+const SCOPES = `openid email ${SEND_SCOPE}`
 const redirectUri = () => `${APP_URL}/api/gmail/callback`
 
 export const gmailConfigured = () => !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GMAIL_TOKEN_KEY)
@@ -30,9 +36,13 @@ async function tokenRequest(body: Record<string, string>) {
   return { ok: res.ok, json: (await res.json().catch(() => ({}))) as Record<string, string> }
 }
 
+/** Google lets the member untick a permission, so the granted scope list is checked. */
+export const grantsSend = (scope: string | undefined) => (scope ?? '').split(' ').includes(SEND_SCOPE)
+
 export async function exchangeCode(code: string): Promise<{ refreshToken: string; email: string }> {
   const { ok, json } = await tokenRequest({ code, grant_type: 'authorization_code', redirect_uri: redirectUri() })
   if (!ok || !json.refresh_token || !json.id_token) throw new Error(`Google token exchange failed (${json.error ?? 'no refresh token'})`)
+  if (!grantsSend(json.scope)) throw new GmailNoSendScope()
   // The id_token came straight from Google's token endpoint over TLS, so its payload is read without checking the signature.
   const email = JSON.parse(Buffer.from(json.id_token.split('.')[1], 'base64url').toString('utf8')).email
   if (typeof email !== 'string' || !email) throw new Error('Google did not return an email address')
@@ -42,7 +52,10 @@ export async function exchangeCode(code: string): Promise<{ refreshToken: string
 export async function accessToken(userId: string): Promise<string> {
   const { data } = await createAdminClient().from('gmail_connections').select('refresh_token_sealed').eq('user_id', userId).maybeSingle()
   if (!data) throw new GmailReconnect()
-  const { ok, json } = await tokenRequest({ grant_type: 'refresh_token', refresh_token: open(data.refresh_token_sealed, process.env.GMAIL_TOKEN_KEY!) })
+  let refreshToken
+  // A changed GMAIL_TOKEN_KEY can't open the stored token; connecting again stores one under the new key.
+  try { refreshToken = open(data.refresh_token_sealed, process.env.GMAIL_TOKEN_KEY!) } catch { throw new GmailReconnect() }
+  const { ok, json } = await tokenRequest({ grant_type: 'refresh_token', refresh_token: refreshToken })
   if (json.error === 'invalid_grant') throw new GmailReconnect()
   if (!ok || !json.access_token) throw new Error(`Google token refresh failed (${json.error ?? 'unknown'})`)
   return json.access_token
@@ -76,6 +89,16 @@ export function unpackState(cookie: string | undefined): { state: string; ret: s
   let asked = ''
   try { asked = decodeURIComponent(rest.join('.')) } catch { /* default */ }
   return { state, ret: safeReturnPath(asked) }
+}
+
+/** The Gmail callback returns with ?gmail=connected or ?gmail=error&reason=<code>; Templates and account pages show this. */
+export function gmailNotice(gmail: string | undefined, reason: string | undefined, email: string) {
+  if (gmail === 'connected') return { ok: true, text: 'Gmail connected.' }
+  if (gmail !== 'error') return null
+  if (reason === 'mismatch') return { ok: false, text: `Connect the Google account you sign in with (${email}).` }
+  if (reason === 'not_configured') return { ok: false, text: "Gmail sending isn't set up yet." }
+  if (reason === 'no_send_scope') return { ok: false, text: 'Allow Gmail to send email for you to connect it.' }
+  return { ok: false, text: 'Could not connect Gmail. Try again.' }
 }
 
 export const connectionMatches = (googleEmail: string, userEmail: string) =>

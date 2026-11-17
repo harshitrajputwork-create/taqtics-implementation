@@ -30,6 +30,7 @@ import type { ClientDocument, ClientDateChange, ClientScopeRow } from '@/lib/typ
 import type { Client, PlanStep, DeviationLogEntry, RolloutConfirmation, Profile, UseCase, ClientUseCase, ActivityEntry, ConfigOption, ClientSpoc, ClientNoteEntry, StoreCount } from '@/lib/types'
 
 import { recordTitle } from '@/lib/page-title'
+import { gmailNotice } from '@/lib/gmail'
 
 export function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   return params.then(({ id }) => recordTitle('clients', id))
@@ -40,10 +41,10 @@ export default async function ClientDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ tab?: string }>
+  searchParams: Promise<{ tab?: string; gmail?: string; reason?: string }>
 }) {
   const { id }  = await params
-  const { tab } = await searchParams
+  const { tab, gmail, reason } = await searchParams
   // Notes and activity sit on the plan page; older ?tab=notes and ?tab=activity links land there too.
   const activeTab = tab === 'growth' || tab === 'stores' ? tab : 'plan'
 
@@ -138,7 +139,9 @@ export default async function ClientDetailPage({
     p?.role === 'visitor' ? Promise.resolve({ data: null, error: null }) : supabase.from('sent_emails').select('id, subject, to_name, to_email, sender_email, attachment_names, status, error, hubspot_status, created_at, sent_at, sender:profiles!sender_id(full_name, email)').eq('client_id', id).order('created_at', { ascending: false }).limit(50),
   ])
 
-  if ([planStepsError, deviationLogError, rolloutError, ucGlobalError, ucIndustryError, cucError, actLogError, memError, optsError, spocsError, notesRowsError, docsError, changesError, scopeRowsError, sentError].some(Boolean)) {
+  if ([planStepsError, deviationLogError, rolloutError, ucGlobalError, ucIndustryError, cucError, actLogError, memError, optsError, spocsError, notesRowsError, docsError, changesError, scopeRowsError,
+    // Until the email migration is applied, a missing sent_emails table reads as no emails.
+    sentError && !['42P01', 'PGRST205'].includes(sentError.code)].some(Boolean)) {
     throw new Error('Could not load the client details. Try again.')
   }
   // Existing clients remain readable during rollout of the optional scope
@@ -204,6 +207,7 @@ export default async function ClientDetailPage({
   const goLive = typedRollout?.confirmed_date ?? null
   const canWrite = profile?.role === 'admin' || profile?.role === 'member'
   const todos = accountTodos({ client: { ...typedClient, phases, phaseMarkers }, documents, goLive, hasSignedScope: !!signedScope, phases, phaseMarkers })
+  const notice = gmailNotice(gmail, reason, user.email ?? '')
   const workflow = (parts: ('setup' | 'exclusions' | 'report')[], compact = false) => signedScope
     ? <DeliveryWorkflow clientId={id} scope={signedScope.scope} delivery={delivery} dependencies={dependencies} report={goLiveReport} share={reportShare} taskDone={scopeTaskDone(typedSteps)} openTasks={typedSteps.filter(step => step.status !== 'done' && !step.scope_item_ids?.some(ref => ref === 'go-live-report' || ref === 'handover')).length} canEdit={canEdit} parts={parts} compact={compact} />
     : null
@@ -214,6 +218,7 @@ export default async function ClientDetailPage({
       <Link href="/dashboard" className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700 w-fit">
         <ArrowLeft className="w-3.5 h-3.5" />Implementations
       </Link>
+      {notice && <p role="status" className={`text-sm ${notice.ok ? 'text-green-700' : 'text-red-600'}`}>{notice.text}</p>}
 
       <AccountHeader client={typedClient} phases={phases} phaseMarkers={phaseMarkers} goLive={goLive} liveStores={latestCount?.functional ?? null} documents={documents} hasSignedScope={!!signedScope}
         configOptions={configOptions} members={members} isAdmin={isAdmin} isVisitor={profile?.role === 'visitor'} canEdit={canEdit} currentUserId={currentUserId} />
@@ -242,7 +247,7 @@ export default async function ClientDetailPage({
           <div className="space-y-4 min-w-0">
             <PlanSection client={typedClient} phases={phases} phaseMarkers={phaseMarkers} canEdit={canEdit} />
             <AccountActivity
-              clientId={id} clientName={typedClient.name} showHubspot={profile?.role !== 'visitor'} emails={sentRows ? sentRows as unknown as SentEmailRow[] : undefined} hubspotLinked={profile?.role !== 'visitor' && !!typedClient.hubspot_deal_id} notes={clientNotes} dateChanges={dateChanges} members={members} currentUserId={currentUserId} canEdit={canEdit} canWrite={canWrite} flagged={!!typedClient.flagged}
+              clientId={id} clientName={typedClient.name} showHubspot={profile?.role !== 'visitor'} emails={profile?.role !== 'visitor' ? (sentRows ?? []) as unknown as SentEmailRow[] : undefined} hubspotLinked={profile?.role !== 'visitor' && !!typedClient.hubspot_deal_id} notes={clientNotes} dateChanges={dateChanges} members={members} currentUserId={currentUserId} canEdit={canEdit} canWrite={canWrite} flagged={!!typedClient.flagged}
               inputs={workflow(['setup'])} inputsCount={signedScope ? `${dependencies.filter(d => d.received_on).length}/${dependencies.length}` : undefined}
               deviations={<DeviationLogSection entries={typedLog} clientId={id} canEdit={canEdit} members={members} />} deviationsCount={typedLog.length}
               activity={<ActivityLog entries={activityLog} />}

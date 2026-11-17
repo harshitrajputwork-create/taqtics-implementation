@@ -9,8 +9,12 @@ const { seal, open } = loadTs('src/lib/secret-box.ts')
 let passed = 0
 const pending = []
 const pass = name => { console.log(`PASS ${name}`); passed++ }
-// Async checks are awaited before the total prints; a rejection fails the run.
-function test(name, fn) { const r = fn(); if (r && r.then) pending.push(r.then(() => pass(name))); else pass(name) }
+// Checks run one after another, so a stubbed fetch or env var in one never leaks into another; any failure fails the run.
+let last = Promise.resolve()
+function test(name, fn) {
+  last = last.catch(() => {}).then(fn).then(() => pass(name), e => { console.log(`FAIL ${name}: ${String(e.message).split('\n')[0]}`); throw e })
+  pending.push(last)
+}
 
 test('fill-ins come from the account, contact and sender', () => {
   const v = fillInValues({ kind: 'trial', accountName: 'A&B <Ltd>', salesSpoc: 'Riti', implSpoc: null, start: '2026-11-01', goLive: null, platformUrl: 'https://x.taqtics.co', contactName: 'Ananya Rao', senderName: 'Ritik Sharma' })
@@ -345,6 +349,64 @@ test('a contact email that is not exactly one address is refused before anything
   const { singleEmail } = loadTs('src/lib/contacts.ts')
   assert.equal(singleEmail('ana.rao+x@mail.example.co'), true)
   assert.match(fs.readFileSync('src/components/email/ComposeEmail.tsx', 'utf8'), /disabled=\{!usable\}/)
+})
+
+test('account pages read a missing sent_emails or trial_contacts table as empty, so they load before the migration', () => {
+  const tolerant = v => `${v} && !['42P01', 'PGRST205'].includes(${v}.code)`
+  const client = fs.readFileSync('src/app/(app)/clients/[id]/page.tsx', 'utf8'), trial = fs.readFileSync('src/app/(app)/trial/[id]/page.tsx', 'utf8')
+  assert.ok(client.includes(tolerant('sentError')), 'client sent_emails')
+  assert.ok(trial.includes(tolerant('sentError')), 'trial sent_emails')
+  assert.ok(trial.includes(tolerant('contactsError')), 'trial contacts')
+})
+test('the Gmail notice after connecting maps each outcome, and account pages show the same notice as Templates', () => {
+  const { gmailNotice } = loadTs('src/lib/gmail.ts', stubs)
+  assert.deepEqual(gmailNotice('connected', undefined, 'r@taqtics.co'), { ok: true, text: 'Gmail connected.' })
+  assert.deepEqual(gmailNotice('error', 'mismatch', 'r@taqtics.co'), { ok: false, text: 'Connect the Google account you sign in with (r@taqtics.co).' })
+  assert.deepEqual(gmailNotice('error', 'not_configured', 'r@taqtics.co'), { ok: false, text: "Gmail sending isn't set up yet." })
+  assert.deepEqual(gmailNotice('error', 'no_send_scope', 'r@taqtics.co'), { ok: false, text: 'Allow Gmail to send email for you to connect it.' })
+  assert.deepEqual(gmailNotice('error', 'failed', 'r@taqtics.co'), { ok: false, text: 'Could not connect Gmail. Try again.' })
+  assert.equal(gmailNotice(undefined, undefined, 'r@taqtics.co'), null)
+  for (const page of ['src/app/(app)/templates/page.tsx', 'src/app/(app)/clients/[id]/page.tsx', 'src/app/(app)/trial/[id]/page.tsx']) {
+    const src = fs.readFileSync(page, 'utf8')
+    assert.match(src, /import \{[^}]*gmailNotice[^}]*\} from '@\/lib\/gmail'/, page)
+    assert.ok(src.includes('gmailNotice(gmail, reason, user.email'), page)
+    assert.ok(!src.includes('function gmailNotice'), page)
+  }
+})
+test('Connect or Reconnect Gmail from the compose box asks before leaving a changed draft', () => {
+  const src = fs.readFileSync('src/components/email/ComposeEmail.tsx', 'utf8')
+  assert.match(src, /const dirty = touched \|\| ticked\.length > 0/)
+  assert.match(src, /href=\{`\/api\/gmail\/connect\?return=[^`]*`\} onClick=\{e => \{ if \(dirty && !window\.confirm\('Leave this email\? Your changes will be lost\.'\)\) e\.preventDefault\(\) \}\}/)
+})
+test('a Google consent without gmail.send is refused and the callback stores nothing', async () => {
+  const { grantsSend, exchangeCode, GmailNoSendScope } = loadTs('src/lib/gmail.ts', stubs)
+  assert.equal(grantsSend('openid email https://www.googleapis.com/auth/gmail.send'), true)
+  assert.equal(grantsSend('https://www.googleapis.com/auth/gmail.send openid'), true)
+  for (const s of ['openid email', 'https://www.googleapis.com/auth/gmail.sendx', '', undefined]) assert.equal(grantsSend(s), false, String(s))
+  const idToken = 'x.' + Buffer.from(JSON.stringify({ email: 'r@taqtics.co' })).toString('base64url') + '.y'
+  const realFetch = globalThis.fetch
+  try {
+    globalThis.fetch = async () => new Response(JSON.stringify({ refresh_token: 'rt', id_token: idToken, scope: 'openid email' }), { status: 200 })
+    await assert.rejects(exchangeCode('c'), GmailNoSendScope)
+    globalThis.fetch = async () => new Response(JSON.stringify({ refresh_token: 'rt', id_token: idToken, scope: 'openid email https://www.googleapis.com/auth/gmail.send' }), { status: 200 })
+    assert.deepEqual({ ...(await exchangeCode('c')) }, { refreshToken: 'rt', email: 'r@taqtics.co' })
+  } finally { globalThis.fetch = realFetch }
+  assert.match(fs.readFileSync('src/app/api/gmail/callback/route.ts', 'utf8'), /catch \(e\) \{ return done\(e instanceof GmailNoSendScope \? 'no_send_scope' : 'failed'\) \}/)
+})
+test('links need an explicit http, https or mailto scheme; relative and protocol-relative hrefs are dropped', () => {
+  const out = sanitizeEmailHtml('<a href="//evil.example">a</a><a href="/settings">b</a><a href="settings">c</a><a href="mailto:a@x.com">d</a><a href="https://t.co">e</a>')
+  assert.ok(!/evil|settings/.test(out), out)
+  assert.ok(out.includes('<a>a</a>') && out.includes('<a>b</a>'), 'the link text stays')
+  assert.ok(out.includes('href="mailto:a@x.com"') && out.includes('href="https://t.co"'))
+})
+test('a token sealed under an old GMAIL_TOKEN_KEY asks to reconnect instead of throwing a crypto error', async () => {
+  const sealed = seal('rt', Buffer.alloc(32, 1).toString('base64'))
+  const { accessToken, GmailReconnect } = loadTs('src/lib/gmail.ts', { ...stubs, '@/lib/supabase/admin': { createAdminClient: () => fakeDb({ gmail_connections: { data: { refresh_token_sealed: sealed } } }, []) } })
+  const realFetch = globalThis.fetch, realKey = process.env.GMAIL_TOKEN_KEY
+  process.env.GMAIL_TOKEN_KEY = Buffer.alloc(32, 2).toString('base64')
+  globalThis.fetch = async () => { throw new Error('Google must not be called') }
+  try { await assert.rejects(accessToken('u1'), GmailReconnect) }
+  finally { globalThis.fetch = realFetch; if (realKey === undefined) delete process.env.GMAIL_TOKEN_KEY; else process.env.GMAIL_TOKEN_KEY = realKey }
 })
 
 Promise.all(pending).then(() => console.log(`\n${passed} email checks passed.`))

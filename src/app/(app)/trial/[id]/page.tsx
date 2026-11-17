@@ -11,13 +11,15 @@ import type { SentEmailRow } from '@/components/email/SentEmails'
 import type { TrialAccount, ClientNoteEntry, ConfigOption, Profile, TrialUseCase, TrialContact } from '@/lib/types'
 
 import { recordTitle } from '@/lib/page-title'
+import { gmailNotice } from '@/lib/gmail'
 
 export function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   return params.then(({ id }) => recordTitle('trial_accounts', id))
 }
 
-export default async function TrialDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function TrialDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ gmail?: string; reason?: string }> }) {
   const { id } = await params
+  const { gmail, reason } = await searchParams
   const { supabase, user } = await getSessionUser()
   if (!user) redirect('/login')
 
@@ -34,7 +36,9 @@ export default async function TrialDetailPage({ params }: { params: Promise<{ id
     // Visitors get no Emails tab. shortcut: the newest 50; bodies load when a row is opened.
     supabase.from('sent_emails').select('id, subject, to_name, to_email, sender_email, attachment_names, status, error, hubspot_status, created_at, sent_at, sender:profiles!sender_id(full_name, email)').eq('trial_id', id).order('created_at', { ascending: false }).limit(50),
   ])
-  if (trialError || loginError || notesError || optionsError || membersError || profileError || useCasesError || contactsError || sentError) throw new Error('Could not load this trial account. Try again.')
+  // Until the email migration is applied, missing trial_contacts and sent_emails tables read as empty.
+  if (trialError || loginError || notesError || optionsError || membersError || profileError || useCasesError
+    || (contactsError && !['42P01', 'PGRST205'].includes(contactsError.code)) || (sentError && !['42P01', 'PGRST205'].includes(sentError.code))) throw new Error('Could not load this trial account. Try again.')
 
   if (!trial) notFound()
   // Retries any note HubSpot missed; visitors only read, so their views don't trigger sends.
@@ -43,6 +47,7 @@ export default async function TrialDetailPage({ params }: { params: Promise<{ id
   const typedTrial = trial as TrialAccount
   const notes = (notesRows ?? []) as ClientNoteEntry[]
   const configOptions = (opts ?? []) as ConfigOption[]
+  const notice = gmailNotice(gmail, reason, user.email ?? '')
 
   return (
     <div className="tracker-page p-4 sm:p-6 lg:p-8 w-full">
@@ -51,6 +56,7 @@ export default async function TrialDetailPage({ params }: { params: Promise<{ id
         <ArrowLeft aria-hidden="true" className="w-4 h-4" />
         Free trials
       </Link>
+      {notice && <p role="status" className={`mb-4 text-sm ${notice.ok ? 'text-green-700' : 'text-red-600'}`}>{notice.text}</p>}
 
       <TrialDetailClient
         trial={typedTrial}
