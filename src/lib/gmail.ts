@@ -57,5 +57,25 @@ export async function sendRaw(token: string, raw: string): Promise<{ id: string 
   return { id: json.id }
 }
 
+const DEFAULT_RETURN = '/settings'
+
+/** Resolves like a browser would (tabs and newlines stripped) and keeps the result only if it stays on this site. */
+export function safeReturnPath(asked: string | null | undefined): string {
+  if (!asked) return DEFAULT_RETURN
+  try {
+    const u = new URL(asked, APP_URL)
+    return u.origin === new URL(APP_URL).origin ? u.pathname + u.search : DEFAULT_RETURN
+  } catch { return DEFAULT_RETURN }
+}
+
+/** The state cookie holds `state.return`; state is hex, so the first dot is the separator. */
+export const packState = (state: string, ret: string) => `${state}.${encodeURIComponent(ret)}`
+export function unpackState(cookie: string | undefined): { state: string; ret: string } {
+  const [state = '', ...rest] = (cookie ?? '').split('.')
+  let asked = ''
+  try { asked = decodeURIComponent(rest.join('.')) } catch { /* default */ }
+  return { state, ret: safeReturnPath(asked) }
+}
+
 export const connectionMatches = (googleEmail: string, userEmail: string) =>
   googleEmail.trim().toLowerCase() === userEmail.trim().toLowerCase()

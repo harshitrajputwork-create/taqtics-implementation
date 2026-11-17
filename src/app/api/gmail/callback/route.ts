@@ -1,14 +1,12 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { requireMutation } from '@/lib/mutations'
-import { connectionMatches, exchangeCode, gmailConfigured } from '@/lib/gmail'
+import { connectionMatches, exchangeCode, gmailConfigured, unpackState } from '@/lib/gmail'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { seal } from '@/lib/secret-box'
 import { APP_URL } from '@/lib/email'
 
 export async function GET(req: NextRequest) {
-  const [state = '', encoded = ''] = (req.cookies.get('gmail_oauth_state')?.value ?? '').split('.')
-  let ret = '/settings'
-  try { const r = decodeURIComponent(encoded); if (r.startsWith('/') && !r.startsWith('//') && !r.includes('\\')) ret = r } catch { /* keep default */ }
+  const { state, ret } = unpackState(req.cookies.get('gmail_oauth_state')?.value)
   const done = (outcome: string) => {
     const u = new URL(ret, APP_URL)
     if (outcome === 'connected') u.searchParams.set('gmail', 'connected')

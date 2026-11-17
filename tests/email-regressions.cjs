@@ -88,5 +88,12 @@ test('the Gmail connect route is members only and sets an httpOnly state cookie'
   assert.ok(src.indexOf("requireMutation('member')") < src.indexOf('authUrl(state'))
   assert.match(src, /httpOnly: true, sameSite: 'lax'/)
 })
+test('the Gmail return path stays on this site and survives the state cookie', () => {
+  const { safeReturnPath, packState, unpackState } = loadTs('src/lib/gmail.ts', stubs)
+  for (const bad of ['/\t/x', '/\n/x', '/\r/x', '//x', '/\\x', 'https://evil.example', '', null]) assert.equal(safeReturnPath(bad), '/settings', JSON.stringify(bad))
+  assert.equal(safeReturnPath('/clients/abc?v=1.5'), '/clients/abc?v=1.5')
+  assert.deepEqual({ ...unpackState(packState('abc123', '/clients/abc?v=1.5')) }, { state: 'abc123', ret: '/clients/abc?v=1.5' })
+  assert.deepEqual({ ...unpackState(undefined) }, { state: '', ret: '/settings' })
+})
 
 console.log(`\n${passed} email checks passed.`)
