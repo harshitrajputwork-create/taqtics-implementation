@@ -9,7 +9,7 @@ import type { Profile } from '@/lib/types'
 import { cn, getInitials } from '@/lib/utils'
 import { CHANGELOG } from '@/lib/changelog'
 import NotificationBell from './NotificationBell'
-import { CirclePlus, LogOut, ChevronDown, PanelLeftClose, PanelLeftOpen, ChevronRight, Menu, Moon, Search, Sun, X, BarChart3 } from 'lucide-react'
+import { CirclePlus, LogOut, ChevronDown, PanelLeftClose, PanelLeftOpen, ChevronRight, Menu, Moon, Search, Sun, X, BarChart3, Mail } from 'lucide-react'
 import { OverviewIcon, ImplementationIcon, UseCasesIcon, ChangelogIcon, SettingsIcon, PlannerIcon, TrialIcon, TourIcon, ClientIcon } from '@/components/icons'
 
 interface SidebarClient { id: string; name: string; status: string }
@@ -386,6 +386,7 @@ export default function Sidebar({ user, clients, rail: initialRail }: SidebarPro
       <div className={cn('border-t py-1.5 flex-shrink-0 space-y-0.5', R.line, expanded ? 'px-3' : 'px-2')}>
         <NavLink href="/planner" label="Planner" icon={PlannerIcon} />
         <NavLink href="/analytics" label="Analytics" icon={BarChart3} />
+        {user.role !== 'visitor' && <NavLink href="/templates" label="Templates" icon={Mail} />}
         <NotificationBell expanded={expanded} itemClass={R.item} />
         {isAdmin && <div data-tour="admin-links" className="space-y-0.5">{adminLinks.map(({ href, label, icon: Icon }) => {
           const isActive = pathname.startsWith(href)

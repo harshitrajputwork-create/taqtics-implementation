@@ -7,7 +7,10 @@ const { sanitizeEmailHtml, extractInlineImages, htmlToPlainText } = loadTs('src/
 const { buildMime } = loadTs('src/lib/email-mime.ts')
 const { seal, open } = loadTs('src/lib/secret-box.ts')
 let passed = 0
-function test(name, fn) { fn(); console.log(`PASS ${name}`); passed++ }
+const pending = []
+const pass = name => { console.log(`PASS ${name}`); passed++ }
+// Async checks are awaited before the total prints; a rejection fails the run.
+function test(name, fn) { const r = fn(); if (r && r.then) pending.push(r.then(() => pass(name))); else pass(name) }
 
 test('fill-ins come from the account, contact and sender', () => {
   const v = fillInValues({ kind: 'trial', accountName: 'A&B <Ltd>', salesSpoc: 'Riti', implSpoc: null, start: '2026-11-01', goLive: null, platformUrl: 'https://x.taqtics.co', contactName: 'Ananya Rao', senderName: 'Ritik Sharma' })
@@ -90,13 +93,76 @@ test('the Gmail connect route is members only and sets an httpOnly state cookie'
 })
 test('the Gmail return path stays on this site and survives the state cookie', () => {
   const { safeReturnPath, packState, unpackState } = loadTs('src/lib/gmail.ts', stubs)
-  for (const bad of ['/\t/x', '/\n/x', '/\r/x', '//x', '/\\x', 'https://evil.example', '', null]) assert.equal(safeReturnPath(bad), '/settings', JSON.stringify(bad))
-  for (const bad of ['/.//evil.example', '/a/..//evil.example', '/%2e//evil.example', '/%2F/evil.example']) assert.equal(safeReturnPath(bad), '/settings', bad)
+  for (const bad of ['/\t/x', '/\n/x', '/\r/x', '//x', '/\\x', 'https://evil.example', '', null]) assert.equal(safeReturnPath(bad), '/templates', JSON.stringify(bad))
+  for (const bad of ['/.//evil.example', '/a/..//evil.example', '/%2e//evil.example', '/%2F/evil.example']) assert.equal(safeReturnPath(bad), '/templates', bad)
   for (const x of ['/\t/x', '/\n/x', '//x', '/\\x', 'https://evil.example', '/.//evil.example', '/a/..//evil.example', '/%2e//evil.example', '/%2F/evil.example', '/clients/abc?v=1.5', '/a/../b', null])
     assert.equal(new URL(safeReturnPath(x), 'https://x.test').origin, 'https://x.test', String(x))
   assert.equal(safeReturnPath('/clients/abc?v=1.5'), '/clients/abc?v=1.5')
   assert.deepEqual({ ...unpackState(packState('abc123', '/clients/abc?v=1.5')) }, { state: 'abc123', ret: '/clients/abc?v=1.5' })
-  assert.deepEqual({ ...unpackState(undefined) }, { state: '', ret: '/settings' })
+  assert.deepEqual({ ...unpackState(undefined) }, { state: '', ret: '/templates' })
 })
 
-console.log(`\n${passed} email checks passed.`)
+const actionBodies = () => fs.readFileSync('src/app/(app)/templates/actions.ts', 'utf8').split('export async function ').slice(1)
+test('the Templates page is refused to visitors', () => {
+  assert.match(fs.readFileSync('src/app/(app)/templates/page.tsx', 'utf8'), /role === 'visitor'\) notFound\(\)/)
+})
+test("every template action starts with requireMutation('member'), and the body is sanitised before saving", () => {
+  const bodies = actionBodies()
+  assert.deepEqual(bodies.map(b => b.split('(')[0]).sort(), ['addTemplateFileAction', 'deleteTemplateAction', 'removeTemplateFileAction', 'saveTemplateAction', 'templateUploadUrlAction'])
+  for (const b of bodies) assert.match(b, /^[^\n]*\{\n  try \{\n    const \{[^}]*\} = await requireMutation\('member'\)\n/, b.split('(')[0])
+  const save = bodies.find(b => b.startsWith('saveTemplateAction'))
+  assert.ok(save.indexOf('sanitizeEmailHtml(') > 0 && save.indexOf('sanitizeEmailHtml(') < save.indexOf(".from('email_templates')"))
+})
+test('template file paths are checked against their template before they are stored or deleted', () => {
+  for (const name of ['addTemplateFileAction', 'removeTemplateFileAction', 'deleteTemplateAction']) {
+    const b = actionBodies().find(x => x.startsWith(name))
+    assert.ok(b.includes('ownsPath('), name)
+  }
+  const add = actionBodies().find(x => x.startsWith('addTemplateFileAction'))
+  assert.ok(add.indexOf('ownsPath(') < add.indexOf('.insert('))
+  assert.ok(add.indexOf('.info(') < add.indexOf('.insert('), 'the stored size is read from Storage, not taken from the browser')
+})
+// A chainable stand-in for the Supabase client: `results[table]` answers single()/maybeSingle(), `results[table + '[]']` a plain await.
+function fakeDb(results) {
+  let table
+  const q = new Proxy({}, { get(_, k) {
+    if (k === 'then') return resolve => resolve(results[table + '[]'] ?? { data: [], error: null })
+    if (k === 'single' || k === 'maybeSingle') return async () => results[table] ?? { data: null, error: null }
+    return (...a) => { if (k === 'from') table = a[0]; return q }
+  } })
+  return q
+}
+async function templateActions(results, storedSize = 1) {
+  const calls = []
+  const storage = { info: async p => { calls.push(['info', p]); return { data: { size: storedSize, contentType: 'application/pdf' }, error: null } }, remove: async ps => { calls.push(['remove', ps]); return { error: null } } }
+  const mutations = loadTs('src/lib/mutations.ts', { '@/lib/supabase/server': {} })
+  const actions = loadTs('src/app/(app)/templates/actions.ts', {
+    'next/cache': { revalidatePath() {} },
+    '@/lib/email-html': { sanitizeEmailHtml: s => s },
+    '@/lib/supabase/admin': { createAdminClient: () => ({ storage: { from: () => storage } }) },
+    '@/lib/mutations': { ...mutations, requireMutation: async () => ({ supabase: fakeDb(results), user: { id: 'u1' }, role: 'member' }) },
+  })
+  return { actions, calls }
+}
+const T = '11111111-1111-4111-8111-111111111111', OTHER = '22222222-2222-4222-8222-222222222222', F = '33333333-3333-4333-8333-333333333333'
+test('a template file outside its template folder is never stored or deleted', async () => {
+  const { actions, calls } = await templateActions({ email_templates: { data: { id: T } } })
+  for (const path of [`templates/${OTHER}/${F}-a.pdf`, `templates/${T}/../${OTHER}/${F}-a.pdf`, `templates/${T}/${F}-a.pdf/x`, `templates/${T}/..`])
+    assert.deepEqual(await actions.addTemplateFileAction(T, { path, name: 'a.pdf', size: 1, contentType: 'application/pdf' }), { error: 'That file does not belong to this template.' }, path)
+  assert.deepEqual(calls, [])
+  const stray = await templateActions({ email_template_files: { data: { id: F, template_id: T, path: `templates/${OTHER}/${F}-a.pdf` } } })
+  assert.deepEqual(await stray.actions.removeTemplateFileAction(F), {})
+  assert.deepEqual(stray.calls, [])
+})
+test('template files over 25 MB in total are refused using the stored size, and the upload is removed', async () => {
+  const path = `templates/${T}/${F}-plan.pdf`
+  const { actions, calls } = await templateActions({ email_templates: { data: { id: T } }, 'email_template_files[]': { data: [{ size: 24 * 1024 * 1024 }], error: null } }, 2 * 1024 * 1024)
+  assert.deepEqual(await actions.addTemplateFileAction(T, { path, name: 'plan.pdf', size: 1, contentType: 'application/pdf' }), { error: "Template files can't be over 25 MB in total." })
+  assert.deepEqual(calls, [['info', path], ['remove', [path]]])
+  assert.deepEqual(await actions.templateUploadUrlAction(T, 'big.pdf', 2 * 1024 * 1024, 'application/pdf'), { error: "Template files can't be over 25 MB in total." })
+})
+test('the Templates link is shown only to members and admins', () => {
+  assert.match(fs.readFileSync('src/components/Sidebar.tsx', 'utf8'), /user\.role !== 'visitor' && <NavLink href="\/templates" label="Templates" icon=\{Mail\} \/>/)
+})
+
+Promise.all(pending).then(() => console.log(`\n${passed} email checks passed.`))
