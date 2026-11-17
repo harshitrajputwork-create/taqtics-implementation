@@ -34,7 +34,7 @@ export default async function TrialDetailPage({ params, searchParams }: { params
     supabase.from('trial_use_cases').select('*').eq('trial_account_id', id).order('position').order('created_at'),
     supabase.from('trial_contacts').select('*').eq('trial_account_id', id).order('sort_order'),
     // Visitors get no Emails tab. shortcut: the newest 50; bodies load when a row is opened.
-    supabase.from('sent_emails').select('id, subject, to_name, to_email, sender_email, attachment_names, status, error, hubspot_status, created_at, sent_at, sender:profiles!sender_id(full_name, email)').eq('trial_id', id).order('created_at', { ascending: false }).limit(50),
+    supabase.from('sent_emails').select('id, subject, to_name, to_email, cc_emails, gmail_thread_id, sender_email, attachment_names, status, error, hubspot_status, created_at, sent_at, sender:profiles!sender_id(full_name, email)').eq('trial_id', id).order('created_at', { ascending: false }).limit(50),
   ])
   // Until the email migration is applied, missing trial_contacts and sent_emails tables read as empty.
   if (trialError || loginError || notesError || optionsError || membersError || profileError || useCasesError

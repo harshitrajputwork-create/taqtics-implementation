@@ -1,4 +1,5 @@
 import 'server-only'
+import { randomUUID } from 'node:crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { open } from '@/lib/secret-box'
 import { APP_URL } from '@/lib/email'
@@ -72,9 +73,14 @@ export async function accessToken(userId: string): Promise<string> {
   return json.access_token
 }
 
-export async function sendRaw(token: string, raw: string): Promise<{ id: string }> {
-  const res = await fetch('https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media', {
-    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'message/rfc822' }, body: raw,
+export async function sendRaw(token: string, raw: string, threadId?: string): Promise<{ id: string }> {
+  const b = randomUUID()
+  // A media upload can't carry a thread id, so a reply goes as multipart: { threadId } first, then the message.
+  const [type, body] = threadId
+    ? [`multipart/related; boundary=${b}`, [`--${b}`, 'Content-Type: application/json; charset=UTF-8', '', JSON.stringify({ threadId }), `--${b}`, 'Content-Type: message/rfc822', '', raw, `--${b}--`].join('\r\n')]
+    : ['message/rfc822', raw]
+  const res = await fetch(`https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=${threadId ? 'multipart' : 'media'}`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': type }, body,
   })
   const json = await res.json().catch(() => ({}))
   if (!res.ok || !json.id) throw new Error(`Gmail send failed (${res.status})`)

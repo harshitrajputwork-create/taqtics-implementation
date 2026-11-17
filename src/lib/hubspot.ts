@@ -247,18 +247,18 @@ export function createNote(p: { dealId: string; companyIds: string[]; body: stri
   })
 }
 
-/** An email sent from the app, logged as outgoing on the deal, its companies and the HubSpot contact with that address. */
-export function createEmail(p: { dealId: string; companyIds: string[]; contactId: string | null; subject: string; html: string; text: string; fromEmail: string; toEmail: string; at: string }): Promise<string> {
+/** An email sent from the app, logged as outgoing on the deal, its companies and the HubSpot contacts it went to. `toEmail` is one address or a ", " list. */
+export function createEmail(p: { dealId: string; companyIds: string[]; contactIds: string[]; subject: string; html: string; text: string; fromEmail: string; toEmail: string; at: string }): Promise<string> {
   return createObject('emails', {
     properties: {
       hs_timestamp: p.at, hs_email_direction: 'EMAIL', hs_email_status: 'SENT',
       hs_email_subject: p.subject, hs_email_html: p.html, hs_email_text: p.text,
-      hs_email_headers: JSON.stringify({ from: { email: p.fromEmail }, to: [{ email: p.toEmail }] }),
+      hs_email_headers: JSON.stringify({ from: { email: p.fromEmail }, to: p.toEmail.split(', ').map(email => ({ email })) }),
     },
     associations: [
       assoc(p.dealId, ASSOC.emailToDeal),
       ...p.companyIds.map(c => assoc(c, ASSOC.emailToCompany)),
-      ...(p.contactId ? [assoc(p.contactId, ASSOC.emailToContact)] : []),
+      ...p.contactIds.map(c => assoc(c, ASSOC.emailToContact)),
     ],
   })
 }

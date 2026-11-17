@@ -8,7 +8,7 @@ import { sentEmailBodyAction } from '@/app/(app)/email-actions'
 import type { SentEmail } from '@/lib/types'
 
 /** The columns the account pages load; bodies stay on the server until a row is opened. */
-export type SentEmailRow = Pick<SentEmail, 'id' | 'subject' | 'to_name' | 'to_email' | 'sender_email' | 'attachment_names' | 'status' | 'error' | 'hubspot_status' | 'created_at' | 'sent_at'>
+export type SentEmailRow = Pick<SentEmail, 'id' | 'subject' | 'to_name' | 'to_email' | 'cc_emails' | 'gmail_thread_id' | 'sender_email' | 'attachment_names' | 'status' | 'error' | 'hubspot_status' | 'created_at' | 'sent_at'>
   & { sender: { full_name: string | null; email: string } | null }
 
 const STATUS: Record<SentEmail['status'], { label: string; cls: string }> = {
@@ -44,7 +44,8 @@ export default function SentEmails({ emails }: { emails: SentEmailRow[] }) {
             <button type="button" aria-expanded={open === e.id} onClick={() => toggle(e.id)} className="w-full text-left px-3 py-2 text-xs">
               <span className="flex items-center gap-1.5 flex-wrap">
                 <span className="font-semibold text-gray-900">{e.subject}</span>
-                <span className="text-gray-500">to {e.to_name ? `${e.to_name} <${e.to_email}>` : e.to_email}</span>
+                <span className="text-gray-500">to {e.to_name ? `${e.to_name} <${e.to_email}>` : e.to_email}{e.cc_emails.length ? `, cc ${e.cc_emails.join(', ')}` : ''}</span>
+                {e.gmail_thread_id && <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-50 text-blue-700">Reply in thread</span>}
                 <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${status.cls}`} title={e.error ?? undefined}>{status.label}</span>
                 {e.hubspot_status === 'failed' && <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-800">Not logged in HubSpot</span>}
                 <span className="ml-auto flex items-center gap-1 text-[11px] text-gray-500" suppressHydrationWarning>

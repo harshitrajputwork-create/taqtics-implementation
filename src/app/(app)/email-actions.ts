@@ -5,8 +5,8 @@ import { revalidatePath } from 'next/cache'
 import { getSessionUser } from '@/lib/supabase/server'
 import { actionError, logAction, requireClientOwner, requireMutation, type MutationSession } from '@/lib/mutations'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { GmailReconnect, accessToken, gmailConfigured, listThreads, readScopeGranted, sendRaw } from '@/lib/gmail'
-import type { ThreadSummary } from '@/lib/gmail-threads'
+import { GmailReconnect, accessToken, getThread, gmailConfigured, listThreads, readScopeGranted, sendRaw } from '@/lib/gmail'
+import { replyAllRecipients, replyHeaders, replyParent, replySubject, type ThreadMessage, type ThreadSummary } from '@/lib/gmail-threads'
 import { open } from '@/lib/secret-box'
 import { extractInlineImages, htmlToPlainText, sanitizeEmailHtml } from '@/lib/email-html'
 import { buildMime } from '@/lib/email-mime'
@@ -177,6 +177,8 @@ export async function sentEmailBodyAction(id: string): Promise<{ html: string } 
 }
 
 type SendResult ={ contactId: string; status: 'sent' | 'failed'; error?: string; hubspot: 'logged' | 'failed' | 'not_linked' }
+const NO_THREAD = "That thread isn't in your Gmail."
+const NO_ONE_TO_REPLY_TO = 'This thread has no one to reply to.'
 
 export async function sendEmailAction(input: {
   kind: Kind
@@ -187,21 +189,27 @@ export async function sendEmailAction(input: {
   bodyHtml: string
   templateFileIds: string[]
   uploads: { path: string; name: string; size: number; contentType: string }[]
+  thread?: { id: string; mode: 'reply_all' | 'ticked' }
 }): Promise<{ results: SendResult[]; error?: string; reconnect?: boolean }> {
   try {
     // 1. A member allowed to send from this account.
     const { session, senderName, base, dealId } = await loadAccount(input.kind, input.accountId)
     const { supabase, user } = session
+    const thread = input.thread ?? null
+    if (thread && (typeof thread.id !== 'string' || !thread.id || (thread.mode !== 'reply_all' && thread.mode !== 'ticked'))) throw new Error('Choose a thread to reply in.')
+    const replyAll = thread?.mode === 'reply_all'
 
-    // 2. Recipients are read from the account by id; an address never comes from the browser.
-    const ids = [...new Set(Array.isArray(input.contactIds) ? input.contactIds : [])]
-    if (!ids.length) throw new Error('Tick at least one contact.')
-    const { data: contacts, error: contactsError } = await contactsOf(supabase, input.kind, input.accountId).in('id', ids)
-    if (contactsError || !contacts || contacts.length !== ids.length) throw new Error(NOT_ON_ACCOUNT)
-    const noEmail = contacts.find(c => !c.email?.trim())
-    if (noEmail) throw new Error(`${noEmail.name} has no email address.`)
-    const badEmail = contacts.find(c => !singleEmail(c.email.trim()))
-    if (badEmail) throw new Error(`${badEmail.name}'s email address isn't valid.`)
+    // 2. Recipients are read from the account by id; an address never comes from the browser. Reply all takes them from the thread (7).
+    const ids = replyAll ? [] : [...new Set(Array.isArray(input.contactIds) ? input.contactIds : [])]
+    if (!replyAll && !ids.length) throw new Error('Tick at least one contact.')
+    const { data: contacts, error: contactsError } = await (replyAll ? contactsOf(supabase, input.kind, input.accountId) : contactsOf(supabase, input.kind, input.accountId).in('id', ids))
+    if (contactsError || !contacts || (!replyAll && contacts.length !== ids.length)) throw new Error(NOT_ON_ACCOUNT)
+    if (!replyAll) {
+      const noEmail = contacts.find(c => !c.email?.trim())
+      if (noEmail) throw new Error(`${noEmail.name} has no email address.`)
+      const badEmail = contacts.find(c => !singleEmail(c.email.trim()))
+      if (badEmail) throw new Error(`${badEmail.name}'s email address isn't valid.`)
+    }
 
     // 3. Template files by id, from the chosen template only.
     let template: { id: string; name: string } | null = null
@@ -234,21 +242,46 @@ export async function sendEmailAction(input: {
     // 5. Gmail's limit, counting template files and added files.
     if ([...files, ...added].reduce((sum, f) => sum + f.size, 0) > ATTACHMENTS_MAX) throw new Error(TOO_BIG)
 
-    // 6.
-    const subject = requiredText(input.subject, 'Subject', 500)
+    // 6. A thread reply takes its subject from the thread (7).
+    let subject = thread ? '' : requiredText(input.subject, 'Subject', 500)
     const body = sanitizeEmailHtml(typeof input.bodyHtml === 'string' ? input.bodyHtml : '')
 
     // 7. Nothing is recorded or sent when Google refuses the stored permission.
     if (!gmailConfigured()) throw new Error("Gmail sending isn't set up yet.")
+    const db = createAdminClient()
+    const { data: connection } = await db.from('gmail_connections').select('google_email, scopes').eq('user_id', user.id).maybeSingle()
+    // A send-only connection can't read the thread, so it reconnects before Google is asked for anything.
+    if (thread && !readScopeGranted(connection?.scopes ?? null)) return { results: [], reconnect: true, error: RECONNECT_TO_READ }
     let token: string
     try { token = await accessToken(user.id) } catch (e) {
       if (e instanceof GmailReconnect) return { results: [], reconnect: true, error: e.message }
       throw e
     }
-    const db = createAdminClient()
-    const { data: connection } = await db.from('gmail_connections').select('google_email').eq('user_id', user.id).maybeSingle()
     if (!connection) return { results: [], reconnect: true, error: new GmailReconnect().message }
     const fromEmail: string = connection.google_email
+
+    // The thread is read on the server: its latest message sets the subject, the reply headers and, for Reply all, who receives it.
+    let reply: { inReplyTo: string; references: string } | undefined
+    let to: string[] = [], cc: string[] = []
+    if (thread) {
+      let messages: ThreadMessage[]
+      try { messages = await getThread(token, thread.id) } catch (e) {
+        if (e instanceof GmailReconnect) return { results: [], reconnect: true, error: RECONNECT_TO_READ }
+        // getThread passes Gmail's status on: 404 is a thread id that isn't in this mailbox.
+        if (e instanceof Error && e.message === 'Gmail read failed (404)') throw new Error(NO_THREAD)
+        throw e
+      }
+      const parent = replyParent(messages)
+      if (!parent) throw new Error(NO_ONE_TO_REPLY_TO)
+      subject = replySubject(parent.subject)
+      reply = replyHeaders(parent)
+      if (replyAll) ({ to, cc } = replyAllRecipients(parent, fromEmail))
+    }
+    const contactAt = (email: string) => contacts.find(c => c.email?.trim().toLowerCase() === email)
+    if (replyAll) {
+      if (!to.length) throw new Error(NO_ONE_TO_REPLY_TO)
+      if (![...to, ...cc].some(contactAt)) throw new Error("This thread has none of this account's contacts on it.")
+    }
 
     // 8.
     const attachments = await Promise.all([...files, ...added].map(async f => {
@@ -257,34 +290,51 @@ export async function sendEmailAction(input: {
       return { name: f.name, contentType: f.content_type, data: Buffer.from(await data.arrayBuffer()) }
     }))
 
-    // 9. Every contact's copy is filled before the first one goes, so a refusal never leaves a partial send.
-    const messages = contacts.map(c => {
-      const values = fillInValues({ ...base, contactName: c.name, senderName })
+    // 9. Every copy is filled before the first one goes, so a refusal never leaves a partial send.
+    const fill = (contactName: string) => {
+      const values = fillInValues({ ...base, contactName, senderName })
       const s = fillSubject(subject, values), b = fillHtml(body, values)
       if (s.missing.length || b.missing.length || hasFillIns(b.html, s.subject)) throw new Error(UNFILLED)
-      return { contact: { id: c.id as string, name: c.name as string, email: (c.email as string).trim() }, subject: s.subject, html: b.html }
-    })
+      return { subject: s.subject, html: b.html }
+    }
+    // `id` keys the result; `name` is null when a Reply all goes to several people; `contactEmails` are the account contacts it reaches.
+    type Outgoing = { id: string; name: string | null; to: string; cc: string[]; contactEmails: string[]; subject: string; html: string }
+    let messages: Outgoing[]
+    if (replyAll) {
+      const onThread = [...to, ...cc].filter(contactAt)
+      // Contact-name fill-ins come from the first To recipient who is a contact; with none, they stay unfilled and are refused.
+      const lead = to.map(contactAt).find(Boolean)
+      messages = [{ id: (lead ?? contactAt(onThread[0]))!.id, name: null, to: to.join(', '), cc, contactEmails: onThread, ...fill(lead?.name ?? '') }]
+    } else {
+      messages = contacts.map(c => {
+        const email = (c.email as string).trim()
+        return { id: c.id as string, name: c.name as string, to: email, cc: [], contactEmails: [email], ...fill(c.name) }
+      })
+    }
     const account = input.kind === 'client' ? { client_id: input.accountId } : { trial_id: input.accountId }
     const results: SendResult[] = []
     let companyIds: Promise<string[]> | null = null
     for (const m of messages) {
-      const c = m.contact
       const text = htmlToPlainText(m.html)
       const inlined = extractInlineImages(m.html)
-      const raw = buildMime({ from: `${senderName} <${fromEmail}>`, to: `${c.name} <${c.email}>`, subject: m.subject, html: inlined.html, text, inline: inlined.inline, attachments })
+      const raw = buildMime({
+        from: `${senderName} <${fromEmail}>`, to: m.name ? `${m.name} <${m.to}>` : m.to, cc: m.cc.join(', '), subject: m.subject,
+        html: inlined.html, text, inline: inlined.inline, attachments, ...reply,
+      })
       const { data: row, error: rowError } = await db.from('sent_emails').insert({
-        ...account, sender_id: user.id, sender_email: fromEmail, to_name: c.name, to_email: c.email, subject: m.subject, body_html: withoutImages(m.html),
+        ...account, sender_id: user.id, sender_email: fromEmail, to_name: m.name, to_email: m.to, cc_emails: m.cc, gmail_thread_id: thread?.id ?? null,
+        subject: m.subject, body_html: withoutImages(m.html),
         template_id: template?.id ?? null, template_name: template?.name ?? null, attachment_names: attachments.map(a => a.name), status: 'sending',
       }).select('id').single()
       // An email that could not be recorded is not sent.
-      if (rowError || !row) { results.push({ contactId: c.id, status: 'failed', error: 'Could not record the email, so it was not sent.', hubspot: 'not_linked' }); continue }
+      if (rowError || !row) { results.push({ contactId: m.id, status: 'failed', error: 'Could not record the email, so it was not sent.', hubspot: 'not_linked' }); continue }
       try {
-        const sent = await sendRaw(token, raw)
+        const sent = await sendRaw(token, raw, thread?.id)
         await db.from('sent_emails').update({ status: 'sent', gmail_message_id: sent.id, sent_at: new Date().toISOString(), hubspot_status: dealId ? null : 'not_linked' }).eq('id', row.id)
       } catch (e) {
         const reason = e instanceof Error ? e.message : 'Gmail send failed.'
         await db.from('sent_emails').update({ status: 'failed', error: reason }).eq('id', row.id)
-        results.push({ contactId: c.id, status: 'failed', error: reason, hubspot: 'not_linked' })
+        results.push({ contactId: m.id, status: 'failed', error: reason, hubspot: 'not_linked' })
         continue
       }
       let hubspot: SendResult['hubspot'] = 'not_linked'
@@ -292,9 +342,10 @@ export async function sendEmailAction(input: {
         // A HubSpot failure never fails the send; the record shows "Not logged in HubSpot".
         try {
           companyIds ??= getDeal(dealId).then(d => d.companyIds)
+          const contactIds = await Promise.all(m.contactEmails.map(e => findContactIdByEmail(e).catch(() => null)))
           const hubspotId = await createEmail({
-            dealId, companyIds: await companyIds, contactId: await findContactIdByEmail(c.email).catch(() => null),
-            subject: m.subject, html: withoutImages(m.html), text, fromEmail, toEmail: c.email, at: new Date().toISOString(),
+            dealId, companyIds: await companyIds, contactIds: contactIds.filter((id): id is string => !!id),
+            subject: m.subject, html: withoutImages(m.html), text, fromEmail, toEmail: m.to, at: new Date().toISOString(),
           })
           await db.from('sent_emails').update({ hubspot_status: 'logged', hubspot_email_id: hubspotId }).eq('id', row.id)
           hubspot = 'logged'
@@ -303,7 +354,7 @@ export async function sendEmailAction(input: {
           hubspot = 'failed'
         }
       }
-      results.push({ contactId: c.id, status: 'sent', hubspot })
+      results.push({ contactId: m.id, status: 'sent', hubspot })
     }
 
     // 10. Added files are kept while any email failed, so the sender can retry with them.
@@ -313,8 +364,8 @@ export async function sendEmailAction(input: {
     }
     // 11.
     if (input.kind === 'client') {
-      for (const m of messages.filter(m => results.some(r => r.contactId === m.contact.id && r.status === 'sent'))) {
-        await logAction(session, input.accountId, 'sent an email', `${m.subject} to ${m.contact.name}`)
+      for (const m of messages.filter(m => results.some(r => r.contactId === m.id && r.status === 'sent'))) {
+        await logAction(session, input.accountId, 'sent an email', `${m.subject} to ${m.name ?? m.to}`)
       }
     }
     revalidatePath(input.kind === 'client' ? `/clients/${input.accountId}` : `/trial/${input.accountId}`)
