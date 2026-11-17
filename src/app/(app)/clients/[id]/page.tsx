@@ -134,8 +134,8 @@ export default async function ClientDetailPage({
     supabase.from('client_date_changes').select('*').eq('client_id', id).order('changed_at', { ascending: false }),
     supabase.from('store_counts').select('functional').eq('client_id', id).order('snapshot_date', { ascending: false }).limit(1).maybeSingle(),
     supabase.from('client_scope_rows').select('*').eq('client_id', id).order('position').order('created_at'),
-    // shortcut: the newest 50 with their bodies; page or load bodies on open if an account sends far more.
-    p?.role === 'visitor' ? Promise.resolve({ data: null, error: null }) : supabase.from('sent_emails').select('*, sender:profiles!sender_id(full_name, email)').eq('client_id', id).order('created_at', { ascending: false }).limit(50),
+    // shortcut: the newest 50; add paging if an account sends far more. Bodies load when a row is opened.
+    p?.role === 'visitor' ? Promise.resolve({ data: null, error: null }) : supabase.from('sent_emails').select('id, subject, to_name, to_email, sender_email, attachment_names, status, error, hubspot_status, created_at, sent_at, sender:profiles!sender_id(full_name, email)').eq('client_id', id).order('created_at', { ascending: false }).limit(50),
   ])
 
   if ([planStepsError, deviationLogError, rolloutError, ucGlobalError, ucIndustryError, cucError, actLogError, memError, optsError, spocsError, notesRowsError, docsError, changesError, scopeRowsError, sentError].some(Boolean)) {
@@ -242,7 +242,7 @@ export default async function ClientDetailPage({
           <div className="space-y-4 min-w-0">
             <PlanSection client={typedClient} phases={phases} phaseMarkers={phaseMarkers} canEdit={canEdit} />
             <AccountActivity
-              clientId={id} clientName={typedClient.name} showHubspot={profile?.role !== 'visitor'} emails={sentRows ? sentRows as SentEmailRow[] : undefined} hubspotLinked={profile?.role !== 'visitor' && !!typedClient.hubspot_deal_id} notes={clientNotes} dateChanges={dateChanges} members={members} currentUserId={currentUserId} canEdit={canEdit} canWrite={canWrite} flagged={!!typedClient.flagged}
+              clientId={id} clientName={typedClient.name} showHubspot={profile?.role !== 'visitor'} emails={sentRows ? sentRows as unknown as SentEmailRow[] : undefined} hubspotLinked={profile?.role !== 'visitor' && !!typedClient.hubspot_deal_id} notes={clientNotes} dateChanges={dateChanges} members={members} currentUserId={currentUserId} canEdit={canEdit} canWrite={canWrite} flagged={!!typedClient.flagged}
               inputs={workflow(['setup'])} inputsCount={signedScope ? `${dependencies.filter(d => d.received_on).length}/${dependencies.length}` : undefined}
               deviations={<DeviationLogSection entries={typedLog} clientId={id} canEdit={canEdit} members={members} />} deviationsCount={typedLog.length}
               activity={<ActivityLog entries={activityLog} />}

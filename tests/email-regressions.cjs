@@ -125,7 +125,7 @@ test('template file paths are checked against their template before they are sto
 // A chainable stand-in for the Supabase client. `results[table]` answers single()/maybeSingle() and `results[table + '[]']` a plain
 // await; a `table:op` key (op = select, insert, update or delete) wins over `table`, and a function result is called each time.
 // Every write is recorded in `writes`.
-function fakeDb(results, writes) {
+function fakeDb(results, writes, payloads = []) {
   let table, op
   const answer = suffix => { const r = results[`${table}:${op}${suffix}`] ?? results[table + suffix]; return typeof r === 'function' ? r() : r }
   const q = new Proxy({}, { get(_, k) {
@@ -133,7 +133,7 @@ function fakeDb(results, writes) {
     if (k === 'single' || k === 'maybeSingle') return async () => answer('') ?? { data: null, error: null }
     return (...a) => {
       if (k === 'from') { table = a[0]; op = 'select' }
-      else if (['insert', 'update', 'delete', 'upsert'].includes(k)) { op = k; writes.push([table, k]) }
+      else if (['insert', 'update', 'delete', 'upsert'].includes(k)) { op = k; writes.push([table, k]); payloads.push([table, k, a[0]]) }
       return q
     }
   } })
@@ -247,9 +247,9 @@ test('createEmail logs an outgoing email on the deal (210), its companies (186) 
 
 class FakeReconnect extends Error {}
 function sendHarness(results, { storedSize = 1, reconnect = false } = {}) {
-  const calls = [], writes = []
+  const calls = [], writes = [], payloads = []
   const storage = { info: async p => { calls.push(['info', p]); return { data: { size: storedSize, contentType: 'application/pdf' }, error: null } }, download: async () => ({ data: new Blob(['x']), error: null }), remove: async ps => { calls.push(['remove', ps]); return { error: null } } }
-  const db = fakeDb(results, writes)
+  const db = fakeDb(results, writes, payloads)
   const mutations = loadTs('src/lib/mutations.ts', { '@/lib/supabase/server': {} })
   const actions = loadTs('src/app/(app)/email-actions.ts', {
     'next/cache': { revalidatePath() {} },
@@ -261,7 +261,7 @@ function sendHarness(results, { storedSize = 1, reconnect = false } = {}) {
     '@/lib/hubspot': {},
     '@/lib/email-html': { sanitizeEmailHtml: s => s, htmlToPlainText: s => s, extractInlineImages: html => ({ html, inline: [] }) },
   })
-  return { actions, calls, writes }
+  return { actions, calls, writes, payloads }
 }
 const C = '44444444-4444-4444-8444-444444444444'
 const account = { clients: { data: { id: 'a1', name: 'Acme', sales_spoc: null, account_url: null, markers: [], phases: [] } }, profiles: { data: { full_name: 'Ritik', email: 'r@taqtics.co' } } }
@@ -312,6 +312,38 @@ test('each ticked contact gets their own email: recorded as sending, sent, then 
   assert.deepEqual(r, { results: [{ contactId: C, status: 'sent', hubspot: 'not_linked' }, { contactId: D, status: 'sent', hubspot: 'not_linked' }] })
   assert.deepEqual(calls.filter(c => c[0] === 'send').map(c => c[1].match(/^To: .*$/m)[0]), ['To: "Ana Rao" <a@x.com>', 'To: "Bo Li" <b@x.com>'])
   assert.deepEqual(writes.filter(w => w[0] === 'sent_emails').map(w => w[1]), ['insert', 'update', 'insert', 'update'])
+})
+test('the stored copy drops inline data: images, so a record stays small', async () => {
+  const { actions, payloads } = sendHarness({
+    ...account, 'client_spocs[]': { data: [{ id: C, name: 'Ana Rao', email: 'a@x.com' }], error: null },
+    gmail_connections: { data: { google_email: 'r@taqtics.co' } }, sent_emails: { data: { id: 's1' } },
+  })
+  const r = await actions.sendEmailAction(sendInput({ bodyHtml: '<p>Hi</p><p><img src="data:image/png;base64,' + 'A'.repeat(5000) + '" alt="logo"></p>' }))
+  assert.equal(r.results[0].status, 'sent')
+  const row = payloads.find(p => p[0] === 'sent_emails' && p[1] === 'insert')[2]
+  assert.ok(row.body_html.includes('<p>Hi</p>')); assert.ok(!/data:/.test(row.body_html), row.body_html.slice(0, 80))
+})
+test('account pages list sent emails without their bodies; a body loads on open, for members only', async () => {
+  for (const page of ['src/app/(app)/clients/[id]/page.tsx', 'src/app/(app)/trial/[id]/page.tsx']) {
+    const select = fs.readFileSync(page, 'utf8').match(/from\('sent_emails'\)\.select\('([^']*)'\)/)
+    assert.ok(select, page); assert.ok(!/body_html|\*/.test(select[1]), `${page}: ${select[1]}`)
+  }
+  assert.match(fs.readFileSync('src/components/email/SentEmails.tsx', 'utf8'), /sentEmailBodyAction\(/)
+  assert.match(sendSrc().split('export async function sentEmailBodyAction')[1] ?? '', /^[^\n]*\r?\n  try \{\r?\n    const \{ supabase \} = await requireMutation\('member'\)/)
+  const { actions } = sendHarness({ sent_emails: { data: null } })
+  assert.deepEqual(await actions.sentEmailBodyAction(C), { error: 'This email could not be found. Refresh and try again.' })
+  const found = sendHarness({ sent_emails: { data: { body_html: '<p>Hi</p>' } } })
+  assert.deepEqual(await found.actions.sentEmailBodyAction(C), { html: '<p>Hi</p>' })
+})
+test('a contact email that is not exactly one address is refused before anything is sent or recorded', async () => {
+  for (const email of ['a@x.com, b@y.com', 'a@x.com;b@y.com', 'a@x.com b@y.com', 'a@@x.com', 'a@x', 'Ana <a@x.com>']) {
+    const { actions, calls, writes } = sendHarness({ ...account, 'client_spocs[]': { data: [{ id: C, name: 'Ana Rao', email }], error: null } })
+    assert.deepEqual(await actions.sendEmailAction(sendInput()), { results: [], error: "Ana Rao's email address isn't valid." }, email)
+    assert.deepEqual(calls, [], email); assert.deepEqual(writes, [], email)
+  }
+  const { singleEmail } = loadTs('src/lib/contacts.ts')
+  assert.equal(singleEmail('ana.rao+x@mail.example.co'), true)
+  assert.match(fs.readFileSync('src/components/email/ComposeEmail.tsx', 'utf8'), /disabled=\{!usable\}/)
 })
 
 Promise.all(pending).then(() => console.log(`\n${passed} email checks passed.`))

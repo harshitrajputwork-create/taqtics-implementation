@@ -31,8 +31,8 @@ export default async function TrialDetailPage({ params }: { params: Promise<{ id
     supabase.from('profiles').select('role').eq('id', user.id).single(),
     supabase.from('trial_use_cases').select('*').eq('trial_account_id', id).order('position').order('created_at'),
     supabase.from('trial_contacts').select('*').eq('trial_account_id', id).order('sort_order'),
-    // Visitors get no Emails tab. shortcut: the newest 50 with their bodies.
-    supabase.from('sent_emails').select('*, sender:profiles!sender_id(full_name, email)').eq('trial_id', id).order('created_at', { ascending: false }).limit(50),
+    // Visitors get no Emails tab. shortcut: the newest 50; bodies load when a row is opened.
+    supabase.from('sent_emails').select('id, subject, to_name, to_email, sender_email, attachment_names, status, error, hubspot_status, created_at, sent_at, sender:profiles!sender_id(full_name, email)').eq('trial_id', id).order('created_at', { ascending: false }).limit(50),
   ])
   if (trialError || loginError || notesError || optionsError || membersError || profileError || useCasesError || contactsError || sentError) throw new Error('Could not load this trial account. Try again.')
 
@@ -58,7 +58,7 @@ export default async function TrialDetailPage({ params }: { params: Promise<{ id
         notes={notes}
         useCases={(uc ?? []) as TrialUseCase[]}
         contacts={(contacts ?? []) as TrialContact[]}
-        emails={me?.role === 'visitor' ? undefined : (sentRows ?? []) as SentEmailRow[]}
+        emails={me?.role === 'visitor' ? undefined : (sentRows ?? []) as unknown as SentEmailRow[]}
         currentUserId={user.id}
         configOptions={configOptions}
         members={(members ?? []) as Profile[]}

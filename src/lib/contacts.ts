@@ -1,5 +1,8 @@
 import { requiredText } from './validation'
 
+/** One plain address, so a stored "a@x.com, b@y.com" can never put two people in one To header. */
+export const singleEmail = (email: string) => /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)
+
 export interface ContactInput { name: string; email?: string; department?: string; phone?: string; notes?: string }
 
 /** Validated client contact row, shared by the contacts list and client creation. */

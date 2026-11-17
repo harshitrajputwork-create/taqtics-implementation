@@ -8,6 +8,7 @@ import Select from '@/components/ui/Select'
 import { createClient } from '@/lib/supabase/client'
 import { actionErrorMessage } from '@/lib/action-error'
 import { FILL_INS, fillHtml, fillInValues, fillSubject, hasFillIns } from '@/lib/email-fillins'
+import { singleEmail } from '@/lib/contacts'
 import type { EmailTemplateFile } from '@/lib/types'
 import { composeContextAction, composeUploadUrlAction, sendEmailAction } from '@/app/(app)/email-actions'
 
@@ -174,13 +175,18 @@ function Composer({ kind, accountId, onClose }: { kind: 'client' | 'trial'; acco
               <legend className="mb-1">To</legend>
               {ctx.contacts.length === 0 ? <p className="text-xs text-gray-500">This account has no contacts yet. Add them in the contacts card first.</p> : (
                 <div className="flex flex-wrap gap-1.5">
-                  {ctx.contacts.map(c => (
-                    <label key={c.id} className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs ${c.email ? 'border-gray-200 text-gray-800 cursor-pointer hover:bg-gray-50' : 'border-dashed border-gray-200 text-gray-500'}`}>
-                      <input type="checkbox" disabled={!c.email} checked={ticked.includes(c.id)} className="accent-blue-600"
-                        onChange={e => setTicked(t => e.target.checked ? [...t, c.id] : t.filter(x => x !== c.id))} />
-                      <span className="font-medium">{c.name}</span><span className="text-gray-500">{c.email ?? 'No email address'}</span>
-                    </label>
-                  ))}
+                  {ctx.contacts.map(c => {
+                    const usable = !!c.email && singleEmail(c.email.trim())
+                    return (
+                      <label key={c.id} title={!c.email ? 'No email address' : usable ? undefined : 'This email address isn\'t valid. Fix it in the contacts card.'}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs ${usable ? 'border-gray-200 text-gray-800 cursor-pointer hover:bg-gray-50' : 'border-dashed border-gray-200 text-gray-500'}`}>
+                        <input type="checkbox" disabled={!usable} checked={ticked.includes(c.id)} className="accent-blue-600"
+                          onChange={e => setTicked(t => e.target.checked ? [...t, c.id] : t.filter(x => x !== c.id))} />
+                        <span className="font-medium">{c.name}</span><span className="text-gray-500">{c.email ?? 'No email address'}</span>
+                        {c.email && !usable && <span className="text-red-600">Email isn&apos;t valid</span>}
+                      </label>
+                    )
+                  })}
                 </div>
               )}
             </fieldset>

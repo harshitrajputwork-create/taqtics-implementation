@@ -13,6 +13,7 @@ import { fillHtml, fillInValues, fillSubject, hasFillIns, type FillSource } from
 import { accountStatus, startOf, withPhases } from '@/lib/implementations'
 import { createEmail, findContactIdByEmail, getDeal } from '@/lib/hubspot'
 import { requiredText } from '@/lib/validation'
+import { singleEmail } from '@/lib/contacts'
 import type { Client, EmailTemplate, EmailTemplateFile, GmailStatus } from '@/lib/types'
 
 export async function gmailStatusAction(): Promise<GmailStatus> {
@@ -53,6 +54,8 @@ type Kind = 'client' | 'trial'
 type Supabase = MutationSession['supabase']
 type Person = { full_name: string | null; email: string } | null | undefined
 const nameOf = (p: Person) => p?.full_name || p?.email || null
+// Inline images are data: URLs (up to 7 MB), so the stored record and the HubSpot copy leave them out.
+const withoutImages = (html: string) => html.replace(/<img\b[^>]*>/gi, '[image]')
 
 const contactsOf = (supabase: Supabase, kind: Kind, accountId: string) => kind === 'client'
   ? supabase.from('client_spocs').select('id, name, email').eq('client_id', accountId)
@@ -138,7 +141,17 @@ export async function composeUploadUrlAction(kind: Kind, accountId: string, name
   } catch (e) { return actionError(e) }
 }
 
-type SendResult = { contactId: string; status: 'sent' | 'failed'; error?: string; hubspot: 'logged' | 'failed' | 'not_linked' }
+/** The Emails tab lists rows without bodies; one body loads when its row is opened. Reading is RLS-limited to members and admins. */
+export async function sentEmailBodyAction(id: string): Promise<{ html: string } | { error: string }> {
+  try {
+    const { supabase } = await requireMutation('member')
+    const { data } = await supabase.from('sent_emails').select('body_html').eq('id', id).maybeSingle()
+    if (!data) throw new Error('This email could not be found. Refresh and try again.')
+    return { html: data.body_html }
+  } catch (e) { return actionError(e) }
+}
+
+type SendResult ={ contactId: string; status: 'sent' | 'failed'; error?: string; hubspot: 'logged' | 'failed' | 'not_linked' }
 
 export async function sendEmailAction(input: {
   kind: Kind
@@ -162,6 +175,8 @@ export async function sendEmailAction(input: {
     if (contactsError || !contacts || contacts.length !== ids.length) throw new Error(NOT_ON_ACCOUNT)
     const noEmail = contacts.find(c => !c.email?.trim())
     if (noEmail) throw new Error(`${noEmail.name} has no email address.`)
+    const badEmail = contacts.find(c => !singleEmail(c.email.trim()))
+    if (badEmail) throw new Error(`${badEmail.name}'s email address isn't valid.`)
 
     // 3. Template files by id, from the chosen template only.
     let template: { id: string; name: string } | null = null
@@ -222,7 +237,7 @@ export async function sendEmailAction(input: {
       const values = fillInValues({ ...base, contactName: c.name, senderName })
       const s = fillSubject(subject, values), b = fillHtml(body, values)
       if (s.missing.length || b.missing.length || hasFillIns(b.html, s.subject)) throw new Error(UNFILLED)
-      return { contact: c as { id: string; name: string; email: string }, subject: s.subject, html: b.html }
+      return { contact: { id: c.id as string, name: c.name as string, email: (c.email as string).trim() }, subject: s.subject, html: b.html }
     })
     const account = input.kind === 'client' ? { client_id: input.accountId } : { trial_id: input.accountId }
     const results: SendResult[] = []
@@ -233,7 +248,7 @@ export async function sendEmailAction(input: {
       const inlined = extractInlineImages(m.html)
       const raw = buildMime({ from: `${senderName} <${fromEmail}>`, to: `${c.name} <${c.email}>`, subject: m.subject, html: inlined.html, text, inline: inlined.inline, attachments })
       const { data: row, error: rowError } = await db.from('sent_emails').insert({
-        ...account, sender_id: user.id, sender_email: fromEmail, to_name: c.name, to_email: c.email, subject: m.subject, body_html: m.html,
+        ...account, sender_id: user.id, sender_email: fromEmail, to_name: c.name, to_email: c.email, subject: m.subject, body_html: withoutImages(m.html),
         template_id: template?.id ?? null, template_name: template?.name ?? null, attachment_names: attachments.map(a => a.name), status: 'sending',
       }).select('id').single()
       // An email that could not be recorded is not sent.
@@ -254,8 +269,7 @@ export async function sendEmailAction(input: {
           companyIds ??= getDeal(dealId).then(d => d.companyIds)
           const hubspotId = await createEmail({
             dealId, companyIds: await companyIds, contactId: await findContactIdByEmail(c.email).catch(() => null),
-            // Inline images stay out of HubSpot: they would only bloat the activity.
-            subject: m.subject, html: m.html.replace(/<img\b[^>]*>/gi, ''), text, fromEmail, toEmail: c.email, at: new Date().toISOString(),
+            subject: m.subject, html: withoutImages(m.html), text, fromEmail, toEmail: c.email, at: new Date().toISOString(),
           })
           await db.from('sent_emails').update({ hubspot_status: 'logged', hubspot_email_id: hubspotId }).eq('id', row.id)
           hubspot = 'logged'
