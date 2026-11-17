@@ -308,7 +308,7 @@ function Composer({ kind, accountId, onClose }: { kind: 'client' | 'trial'; acco
               <span>Message</span>
               <p className="text-xs text-gray-500">{replyAll ? 'One reply goes to everyone on the latest message in the thread. Contact names are filled in when it is sent, from the first account contact the reply goes to.'
                 : first ? `Showing ${first.name}'s copy. Each ticked contact gets their own ${replyMode ? 'reply' : 'email'} with their name filled in.` : 'Tick a contact to see their copy.'} Amber fields have no value: type over or delete them.</p>
-              <EmailEditor key={`${version}-${first?.id ?? ''}`} value={body} values={values} onChange={html => { setBody(html); setTouched(true) }} />
+              <EmailEditor key={`${version}-${replyAll}-${first?.id ?? ''}`} value={body} values={values} onChange={html => { setBody(html); setTouched(true) }} />
             </div>
 
             <div className="tracker-field">
