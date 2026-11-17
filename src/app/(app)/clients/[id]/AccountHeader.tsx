@@ -152,7 +152,7 @@ export default function AccountHeader({ client, phases, phaseMarkers, goLive, li
           <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 mb-0.5">Markers</p>
           <MarkerHeadings />
           {phases.length
-            ? <PhaseMarkerStack rows={phases.map(p => { const plan = phaseAsPlan(p, client.markers ?? [], phaseMarkers[p.id] ?? []); return { name: p.name, plan, markers: plan.markers } })} />
+            ? <PhaseMarkerStack rows={phases.map(p => { const plan = phaseAsPlan(p, phaseMarkers[p.id] ?? []); return { name: p.name, plan, markers: plan.markers } })} />
             : <MarkerBoxes target={accountTarget(client)} canEdit={canEdit} />}
         </div>
         <Cell className="col-span-2 xl:col-span-1">

@@ -12,7 +12,7 @@ const days = (a: string, b: string) => differenceInCalendarDays(parseISO(b), par
 const short = (d: string) => format(parseISO(d), 'd MMM')
 
 export function phaseTarget(client: Client, phase: ClientPhase, phaseMarkers: ClientMarker[]): MarkerTarget {
-  const plan = phaseAsPlan(phase, client.markers ?? [], phaseMarkers)
+  const plan = phaseAsPlan(phase, phaseMarkers)
   return { clientId: client.id, phaseId: phase.id, name: `${client.name} · ${phase.name}`, plan, markers: plan.markers }
 }
 
@@ -20,7 +20,7 @@ export function phaseTarget(client: Client, phase: ClientPhase, phaseMarkers: Cl
 function RolloutChart({ client, phases, phaseMarkers }: { client: Client; phases: ClientPhase[]; phaseMarkers: Record<string, ClientMarker[]> }) {
   const today = todayIso()
   const rows = phases.map(p => {
-    const plan = phaseAsPlan(p, client.markers ?? [], phaseMarkers[p.id] ?? [])
+    const plan = phaseAsPlan(p, phaseMarkers[p.id] ?? [])
     const plannedStart = p.tentative_start ?? p.actual_start
     const plannedEnd = plannedStart ? format(addDays(parseISO(plannedStart), p.onboarding_period_days - 1), 'yyyy-MM-dd') : null
     const handed = markerMap(plan.markers).handed_over?.done_on ?? null

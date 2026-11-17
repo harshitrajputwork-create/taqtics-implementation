@@ -17,6 +17,9 @@ export const MARKERS: { key: ClientMarkerKey; short: string; label: string; at: 
   { key: 'handed_over', short: 'CSM', label: 'Handed over to Customer Success Manager', at: p => p },
 ]
 
+/** A phase's markers: the same plan, ending at Onboarding complete. Handover is the account's, once every phase is done. */
+export const PHASE_MARKERS = MARKERS.filter(m => m.key !== 'handed_over')
+
 /** Who a marker was ticked by when the migration dated it on the handover because the old plan had no date. */
 export const FILLED_ON_HANDOVER = 'Dated on the handover (carried over)'
 
@@ -35,7 +38,7 @@ export const DOCUMENT_TYPES: { value: string; label: string; short: string }[] =
   { value: 'other', label: 'Other', short: 'Other' },
 ]
 
-type Plan = Pick<Client, 'kickoff_date' | 'tentative_start' | 'onboarding_period_days'>
+export type Plan = Pick<Client, 'kickoff_date' | 'tentative_start' | 'onboarding_period_days'>
 const iso = (date: Date) => format(date, 'yyyy-MM-dd')
 
 export function periodOf(client: Pick<Client, 'onboarding_period_days'>): number {
@@ -71,42 +74,93 @@ export function daysLeft(client: Plan, today = new Date()): number | null {
   return day === null ? null : periodOf(client) - day
 }
 
-export type AccountStage = 'cancelled' | 'on_hold' | 'handed_over' | 'payment_due' | 'not_scheduled' | 'scheduled' | 'overdue' | 'ending_soon' | 'in_progress'
+export type AccountStage = 'cancelled' | 'on_hold' | 'handed_over' | 'handover_due' | 'payment_due' | 'not_scheduled' | 'scheduled' | 'overdue' | 'ending_soon' | 'in_progress' | 'onboarded'
+export type PhaseStage = Extract<AccountStage, 'not_scheduled' | 'scheduled' | 'payment_due' | 'in_progress' | 'ending_soon' | 'overdue' | 'onboarded'>
 
-type StageInput = Plan & Pick<Client, 'hold_status' | 'is_handed_over'> & { markers?: ClientMarker[]; phases?: ClientPhase[] }
+type StageInput = Plan & Pick<Client, 'hold_status' | 'is_handed_over'> & { markers?: ClientMarker[]; phases?: ClientPhase[]; phaseMarkers?: Record<string, ClientMarker[]> }
 
-/** A phased account tracks its work per phase; only Paid is the account's own marker. */
-const ownMarkers = (client: StageInput) => (client.phases?.length ? MARKERS.filter(m => m.key === 'paid') : MARKERS)
+/** A phased account plans its work per phase; its own handover has no plan date of its own. */
+const ownMarkers = (client: StageInput) => (client.phases?.length ? [] : MARKERS)
 
-/** Where an account stands. On hold and Cancelled are set by hand; everything else follows the plan. */
-export function accountStage(client: StageInput, today = new Date()): AccountStage {
-  if (client.hold_status === 'cancelled') return 'cancelled'
-  if (client.hold_status === 'on_hold') return 'on_hold'
-  const done = markerMap(client.markers)
-  if (client.is_handed_over || done.handed_over) return 'handed_over'
-  if (!done.paid) return 'payment_due'
-  const start = startOf(client)
+/** Where a paid plan stands against its dates. */
+function runningStage(plan: Plan, today: Date): Extract<AccountStage, 'not_scheduled' | 'scheduled' | 'overdue' | 'ending_soon' | 'in_progress'> {
+  const start = startOf(plan)
   if (!start) return 'not_scheduled'
   if (start > iso(today)) return 'scheduled'
-  const left = daysLeft(client, today) ?? 0
+  const left = daysLeft(plan, today) ?? 0
   if (left < 0) return 'overdue'
   if (left <= 3) return 'ending_soon'
   return 'in_progress'
 }
 
+/** Days before a phase's start when its payment is chased. */
+const PAYMENT_LEAD_DAYS = 7
+
+/** Where one phase stands: paid before it starts, then run on its own dates until Onboarding complete. */
+export function phaseStage(phase: ClientPhase, phaseMarkers: ClientMarker[], today = new Date()): PhaseStage {
+  const done = markerMap(phaseMarkers)
+  if (done.onboarded) return 'onboarded'
+  const plan = phaseAsPlan(phase, phaseMarkers)
+  const start = startOf(plan)
+  if (!start) return 'not_scheduled'
+  if (!done.paid) return start <= iso(addDays(today, PAYMENT_LEAD_DAYS)) ? 'payment_due' : 'scheduled'
+  return runningStage(plan, today)
+}
+
+/** The phase being worked on: the first one not yet onboarded. */
+export function currentPhase(phases: ClientPhase[], phaseMarkers: Record<string, ClientMarker[]>): ClientPhase | null {
+  return [...phases].sort((a, b) => a.position - b.position).find(p => !markerMap(phaseMarkers[p.id]).onboarded) ?? null
+}
+
+export function allPhasesOnboarded(phases: ClientPhase[], phaseMarkers: Record<string, ClientMarker[]>): boolean {
+  return phases.length > 0 && phases.every(p => !!markerMap(phaseMarkers[p.id]).onboarded)
+}
+
+/** The stage, the phase it comes from (phased accounts), the dates it is measured on, and phases waiting on payment. */
+export interface AccountStatus { stage: AccountStage; phase: ClientPhase | null; plan: Plan & { markers?: ClientMarker[] }; duePhases: ClientPhase[] }
+
+/** Where an account stands. On hold and Cancelled are set by hand; everything else follows the plan, or for a phased account its current phase. */
+export function accountStatus(client: StageInput, today = new Date()): AccountStatus {
+  const phases = client.phases ?? []
+  const idle = (stage: AccountStage): AccountStatus => ({ stage, phase: null, plan: client, duePhases: [] })
+  if (client.hold_status === 'cancelled') return idle('cancelled')
+  if (client.hold_status === 'on_hold') return idle('on_hold')
+  const done = markerMap(client.markers)
+  if (client.is_handed_over || done.handed_over) return idle('handed_over')
+  if (!phases.length) return idle(done.paid ? runningStage(client, today) : 'payment_due')
+  const pm = client.phaseMarkers ?? {}
+  const duePhases = phases.filter(p => phaseStage(p, pm[p.id] ?? [], today) === 'payment_due')
+  const current = currentPhase(phases, pm)
+  if (!current) return { ...idle('handover_due'), duePhases }
+  return { stage: phaseStage(current, pm[current.id] ?? [], today), phase: current, plan: phaseAsPlan(current, pm[current.id] ?? []), duePhases }
+}
+
+export function accountStage(client: StageInput, today = new Date()): AccountStage {
+  return accountStatus(client, today).stage
+}
+
 export const STAGE_LABEL: Record<AccountStage, string> = {
-  cancelled: 'Cancelled', on_hold: 'On hold', handed_over: 'Handed over', payment_due: 'Payment due', not_scheduled: 'Not scheduled',
-  scheduled: 'Scheduled', overdue: 'Overdue', ending_soon: 'Ending soon', in_progress: 'In progress',
+  cancelled: 'Cancelled', on_hold: 'On hold', handed_over: 'Handed over', handover_due: 'Handover due', payment_due: 'Payment due', not_scheduled: 'Not scheduled',
+  scheduled: 'Scheduled', overdue: 'Overdue', ending_soon: 'Ending soon', in_progress: 'In progress', onboarded: 'Onboarded',
 }
 
 export const STAGE_COLOR: Record<AccountStage, string> = {
   cancelled: 'bg-gray-100 text-gray-500', on_hold: 'bg-amber-50 text-amber-800', handed_over: 'bg-green-50 text-green-700',
+  handover_due: 'bg-amber-50 text-amber-800', onboarded: 'bg-green-50 text-green-700',
   payment_due: 'bg-amber-50 text-amber-800', not_scheduled: 'bg-gray-100 text-gray-600', scheduled: 'bg-sky-50 text-sky-700',
   overdue: 'bg-red-50 text-red-700', ending_soon: 'bg-amber-50 text-amber-800', in_progress: 'bg-blue-50 text-blue-700',
 }
 
 /** A marker is late once its planned date has passed while the account is still being onboarded. */
 export function lateMarkers(client: StageInput, today = new Date()): ClientMarkerKey[] {
+  if (client.phases?.length) {
+    // A phased account is late on its current phase's plan, once that phase is running.
+    const status = accountStatus(client, today)
+    if (!status.phase || !['in_progress', 'ending_soon', 'overdue'].includes(status.stage)) return []
+    const done = markerMap(status.plan.markers)
+    const now = iso(today)
+    return PHASE_MARKERS.filter(m => !done[m.key]).map(m => m.key).filter(key => { const p = plannedOn(status.plan, key); return !!p && p < now })
+  }
   const stage = accountStage(client, today)
   if (['cancelled', 'on_hold', 'handed_over', 'not_scheduled', 'scheduled'].includes(stage)) return []
   const done = markerMap(client.markers)
@@ -120,17 +174,18 @@ export function isActive(stage: AccountStage): boolean {
 
 /** Most urgent first. */
 export function attentionRank(client: StageInput & { flagged?: boolean }, today = new Date()): number {
-  const order: Record<AccountStage, number> = { overdue: 1, ending_soon: 2, payment_due: 3, in_progress: 4, scheduled: 5, not_scheduled: 6, on_hold: 7, handed_over: 8, cancelled: 9 }
+  const order: Record<AccountStage, number> = { overdue: 1, ending_soon: 2, payment_due: 3, handover_due: 3, in_progress: 4, onboarded: 4, scheduled: 5, not_scheduled: 6, on_hold: 7, handed_over: 8, cancelled: 9 }
   return (client.flagged ? 0 : 10) + order[accountStage(client, today)] + (lateMarkers(client, today).length ? -0.5 : 0)
 }
 
 export interface AccountTodo { key: string; text: string; detail?: string; due?: string | null; overdue?: boolean; href?: string }
 
 /** What is still open: missing documents, an unconfirmed go-live date, and late markers. */
-export function accountTodos({ client, documents, goLive, hasSignedScope, phases = [], today = new Date() }: {
+export function accountTodos({ client, documents, goLive, hasSignedScope, phases = [], phaseMarkers = {}, today = new Date() }: {
   client: StageInput
   documents: { doc_type: string; phase_id?: string | null }[]
   phases?: ClientPhase[]
+  phaseMarkers?: Record<string, ClientMarker[]>
   goLive: string | null
   hasSignedScope: boolean
   today?: Date
@@ -143,6 +198,10 @@ export function accountTodos({ client, documents, goLive, hasSignedScope, phases
   if (!documents.some(d => d.doc_type === 'cof') && !hasSignedScope) todos.push({ key: 'cof', text: 'Attach the signed COF', detail: 'Add it under Signed documents', due: start, overdue: !!start && start < now, href: '#documents' })
   if (!documents.some(d => d.doc_type === 'scope') && !hasSignedScope) todos.push({ key: 'scope', text: 'Upload the signed scope document', detail: 'The scope governs what this onboarding covers', due: start, overdue: !!start && start < now, href: '#documents' })
   for (const p of phases) {
+    if (phaseStage(p, phaseMarkers[p.id] ?? [], today) === 'payment_due') {
+      const due = startOf(phaseAsPlan(p, []))
+      todos.push({ key: `pay-${p.id}`, text: `Collect payment for ${p.name}`, detail: 'Due before the phase starts', due, overdue: !!due && due < now, href: '#plan' })
+    }
     if (!documents.some(d => d.doc_type === 'pao' && d.phase_id === p.id)) todos.push({ key: `pao-${p.id}`, text: `Link the signed PAO for ${p.name}`, detail: 'Phase Activation Order', due: p.tentative_start ?? p.actual_start, overdue: !!(p.actual_start ?? p.tentative_start) && (p.actual_start ?? p.tentative_start)! < now, href: '#documents' })
   }
   if (!goLive && !phases.length) { const due = plannedOn(client, 'onboarded'); todos.push({ key: 'go-live', text: 'Confirm the go-live date', detail: 'Needed for the Go-Live Confirmation Report', due, overdue: !!due && due < now, href: '#go-live' }) }
@@ -163,14 +222,11 @@ export function formatShort(date: string | null | undefined): string {
 
 export const PHASE_ADDS = [{ value: 'stores_products', label: 'Stores + products' }, { value: 'stores', label: 'Stores' }, { value: 'products', label: 'Products' }] as const
 
-/** A phase seen through the same plan fields as an account, so the account helpers apply to it. */
-export function phaseAsPlan(phase: ClientPhase, accountMarkers: ClientMarker[], phaseMarkers: ClientMarker[]) {
-  // Payment is made for the account, so every phase shares the account's Paid marker.
-  const paid = accountMarkers.find(m => m.marker === 'paid')
+/** A phase seen through the same plan fields as an account, so the account helpers apply to it. Each phase is paid for on its own. */
+export function phaseAsPlan(phase: ClientPhase, phaseMarkers: ClientMarker[]) {
   return {
     kickoff_date: phase.actual_start, tentative_start: phase.tentative_start, onboarding_period_days: phase.onboarding_period_days,
-    hold_status: null, is_handed_over: false,
-    markers: [...phaseMarkers.filter(m => m.marker !== 'paid'), ...(paid ? [{ ...paid, phase_id: phase.id }] : [])],
+    hold_status: null, is_handed_over: false, markers: phaseMarkers,
   }
 }
 

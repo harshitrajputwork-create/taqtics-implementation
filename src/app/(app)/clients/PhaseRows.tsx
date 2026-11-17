@@ -18,7 +18,7 @@ export default function PhaseRows({ client, phases, phaseMarkers, canEdit, onRem
   return (
     <>
       {phases.map(p => {
-        const plan = phaseAsPlan(p, client.markers ?? [], phaseMarkers[p.id] ?? [])
+        const plan = phaseAsPlan(p, phaseMarkers[p.id] ?? [])
         const stage = accountStage(plan)
         const day = onboardingDay(plan)
         const left = daysLeft(plan)

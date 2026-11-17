@@ -1,6 +1,6 @@
 import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
 import type { Client, ClientMarker, TrialAccount, TrialUseCase } from '@/lib/types'
-import { FILLED_ON_HANDOVER, MARKERS, accountStage, isActive, markerMap, phaseAsPlan, plannedOn, withPhases } from '@/lib/implementations'
+import { FILLED_ON_HANDOVER, MARKERS, PHASE_MARKERS, accountStage, isActive, markerMap, phaseAsPlan, plannedOn, withPhases } from '@/lib/implementations'
 import { TRIAL_MILESTONES, milestoneMap, trialLength, trialStage } from '@/lib/trials'
 
 export type AnalyticsTrial = TrialAccount & { use_cases?: TrialUseCase[] }
@@ -154,13 +154,13 @@ export function startedPerMonth(trials: AnalyticsTrial[]) {
 export function markerDelays(c: AnalyticsClient, today = new Date()): { key: string; late: number | null }[] {
   const now = iso(today)
   const targets = c.phases?.length
-    ? c.phases.map(p => phaseAsPlan(p, c.markers ?? [], c.phaseMarkers[p.id] ?? []))
+    ? c.phases.map(p => phaseAsPlan(p, c.phaseMarkers[p.id] ?? []))
     : [{ ...c, markers: c.markers ?? [] }]
   const out: { key: string; late: number | null }[] = []
   for (const t of targets) {
     const done = markerMap(t.markers as ClientMarker[])
-    for (const m of MARKERS) {
-      if (c.phases?.length && m.key === 'paid') continue
+    // Phases own their Paid and end at Onboarding complete.
+    for (const m of c.phases?.length ? PHASE_MARKERS : MARKERS) {
       const planned = plannedOn(t, m.key)
       if (!planned) continue
       // A date filled in on the handover is not when the work was done.
