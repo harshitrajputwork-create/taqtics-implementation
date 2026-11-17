@@ -207,4 +207,10 @@ test('trial contact actions are member-only and scoped to the trial, like client
   }
 })
 
+test('the contacts card says "Contacts" on trials and keeps "Client contacts" on client pages', () => {
+  const src = fs.readFileSync('src/app/(app)/clients/[id]/ClientSpocs.tsx', 'utf8')
+  assert.match(src, /\{trial \? 'Contacts' : 'Client contacts'\}/)
+  assert.equal((src.match(/Client contacts/g) || []).length, 1, 'the only "Client contacts" text is the client branch')
+})
+
 Promise.all(pending).then(() => console.log(`\n${passed} email checks passed.`))

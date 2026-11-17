@@ -137,7 +137,7 @@ export default function ClientSpocs({ spocs: initial, clientId, canEdit, kind = 
   return (
     <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
       <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-        <h3 className="text-sm font-semibold text-gray-800 flex items-center gap-2"><ContactsIcon className="w-4 h-4 text-gray-500" />Client contacts</h3>
+        <h3 className="text-sm font-semibold text-gray-800 flex items-center gap-2"><ContactsIcon className="w-4 h-4 text-gray-500" />{trial ? 'Contacts' : 'Client contacts'}</h3>
         {canEdit && !adding && (
           <button
             onClick={() => setAdding(true)}
