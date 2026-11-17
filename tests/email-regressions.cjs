@@ -52,4 +52,20 @@ test('secrets round-trip and fail with the wrong key', () => {
   assert.equal(open(s, k), 'refresh-token'); assert.throws(() => open(s, Buffer.alloc(32, 8).toString('base64')))
 })
 
+const fs = require('node:fs')
+const migration = fs.readFileSync('supabase/migrations/20261118120000_email_templates.sql', 'utf8')
+const tableSql = name => (migration.match(new RegExp('CREATE TABLE public\\.' + name + ' \\([\\s\\S]*?\\n\\);')) || [''])[0]
+test('the email tables exist and gmail_connections is closed to signed-in users', () => {
+  for (const t of ['email_templates', 'email_template_files', 'trial_contacts', 'sent_emails', 'gmail_connections']) assert.ok(tableSql(t), t)
+  assert.match(migration, /REVOKE ALL ON public\.gmail_connections FROM PUBLIC, anon, authenticated/)
+  assert.ok(!/(GRANT|POLICY)[^;]*public\.gmail_connections/.test(migration))
+})
+test('sent_emails belongs to exactly one of client or trial and is read-only for signed-in users', () => {
+  assert.match(tableSql('sent_emails'), /CHECK \(\(client_id IS NULL\) <> \(trial_id IS NULL\)\)/)
+  assert.deepEqual(migration.match(/GRANT [^;]*ON public\.sent_emails TO authenticated;/g), ['GRANT SELECT ON public.sent_emails TO authenticated;'])
+})
+test('the email-files bucket is private', () => {
+  assert.match(migration, /VALUES \('email-files', 'email-files', false, 26214400/)
+})
+
 console.log(`\n${passed} email checks passed.`)

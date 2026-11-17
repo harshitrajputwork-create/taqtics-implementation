@@ -411,3 +411,60 @@ export interface PlannerTask {
   created_at: string
   client_name?: string | null
 }
+
+export interface EmailTemplate {
+  id: string
+  name: string
+  subject: string
+  body_html: string
+  created_by: string | null
+  updated_by: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface EmailTemplateFile {
+  id: string
+  template_id: string
+  name: string
+  path: string
+  size: number
+  content_type: string
+  created_at: string
+}
+
+export interface TrialContact {
+  id: string
+  trial_account_id: string
+  name: string
+  email: string | null
+  department: string | null
+  phone: string | null
+  notes: string | null
+  sort_order: number
+  created_at: string
+}
+
+export interface SentEmail {
+  id: string
+  client_id: string | null
+  trial_id: string | null
+  sender_id: string | null
+  sender_email: string
+  to_name: string | null
+  to_email: string
+  subject: string
+  body_html: string
+  template_id: string | null
+  template_name: string | null
+  attachment_names: string[]
+  status: 'sending' | 'sent' | 'failed'
+  error: string | null
+  gmail_message_id: string | null
+  hubspot_email_id: string | null
+  hubspot_status: 'logged' | 'failed' | 'not_linked' | null
+  created_at: string
+  sent_at: string | null
+}
+
+export type GmailStatus = { configured: boolean; connected: boolean; email: string | null }
