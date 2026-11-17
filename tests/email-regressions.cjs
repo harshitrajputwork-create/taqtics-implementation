@@ -56,7 +56,7 @@ test('secrets round-trip and fail with the wrong key', () => {
 })
 
 const fs = require('node:fs')
-const migration = fs.readFileSync('supabase/migrations/20261118120000_email_templates.sql', 'utf8')
+const migration = fs.readFileSync('supabase/migrations/20261118130000_email_templates.sql', 'utf8')
 const tableSql = name => (migration.match(new RegExp('CREATE TABLE public\\.' + name + ' \\([\\s\\S]*?\\n\\);')) || [''])[0]
 test('the email tables exist and gmail_connections is closed to signed-in users', () => {
   for (const t of ['email_templates', 'email_template_files', 'trial_contacts', 'sent_emails', 'gmail_connections']) assert.ok(tableSql(t), t)
@@ -102,7 +102,8 @@ test('the Gmail return path stays on this site and survives the state cookie', (
   assert.deepEqual({ ...unpackState(undefined) }, { state: '', ret: '/templates' })
 })
 
-const actionBodies = () => fs.readFileSync('src/app/(app)/templates/actions.ts', 'utf8').split('export async function ').slice(1)
+// git may check files out with CRLF; the checks below match LF
+const actionBodies = () => fs.readFileSync('src/app/(app)/templates/actions.ts', 'utf8').replace(/\r\n/g, '\n').split('export async function ').slice(1)
 test('the Templates page is refused to visitors', () => {
   assert.match(fs.readFileSync('src/app/(app)/templates/page.tsx', 'utf8'), /role === 'visitor'\) notFound\(\)/)
 })

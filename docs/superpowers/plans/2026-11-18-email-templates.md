@@ -122,7 +122,7 @@ test('secrets round-trip and fail with the wrong key', () => {
 ### Task 2: Database — templates, trial contacts, sent emails, Gmail connections, file bucket
 
 **Files:**
-- Create: `supabase/migrations/20261118120000_email_templates.sql`
+- Create: `supabase/migrations/20261118130000_email_templates.sql`
 - Modify: `src/lib/types.ts` (adds `EmailTemplate`, `EmailTemplateFile`, `TrialContact`, `SentEmail`)
 - Modify: `tests/email-regressions.cjs`
 
