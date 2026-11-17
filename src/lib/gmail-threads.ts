@@ -27,7 +27,7 @@ export function parseAddressList(header: string): { name: string; email: string 
 export function replyParent(messages: ThreadMessage[]): ThreadMessage | null {
   let best: ThreadMessage | null = null
   for (const m of messages) {
-    if (m.labelIds.includes('DRAFT')) continue
+    if (['DRAFT', 'TRASH', 'SPAM'].some(l => m.labelIds.includes(l))) continue
     if (!best || Date.parse(m.date) >= Date.parse(best.date)) best = m
   }
   return best

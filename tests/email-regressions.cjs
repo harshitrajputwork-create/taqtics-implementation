@@ -419,6 +419,29 @@ test('the reply follows the latest non-draft message and keeps the references ch
   const p = replyParent([m('1', '2026-11-01T10:00:00Z'), m('2', '2026-11-02T10:00:00Z', { references: '<1@x>' }), m('3', '2026-11-03T10:00:00Z', { labelIds: ['DRAFT'] })])
   assert.equal(p.id, '2'); assert.deepEqual(replyHeaders(p), { inReplyTo: '<2@x>', references: '<1@x> <2@x>' })
 })
+test('a trashed or spam message never becomes the reply parent', () => {
+  const m = (id, date, labelIds = []) => ({ id, labelIds, from: 'a@client.com', to: ['me@taqtics.co'], cc: [], subject: 'Kick-off', messageId: `<${id}@x>`, references: '', date, snippet: '' })
+  assert.equal(replyParent([m('1', '2026-11-01T10:00:00Z'), m('2', '2026-11-02T10:00:00Z', ['TRASH']), m('3', '2026-11-03T10:00:00Z', ['SPAM'])]).id, '1')
+})
+test('a very long References header is folded, in order, with no line over 998 characters', () => {
+  const ids = Array.from({ length: 40 }, (_, i) => `<${String(i).padStart(2, '0')}-${'a'.repeat(20)}@mail.example.test>`)
+  const head = buildMime({ from: 'r@t.co', to: 'a@x.com', subject: 's', html: '', text: '', inline: [], attachments: [], references: ids.join(' ') }).split('\r\n\r\n')[0]
+  assert.ok(head.split('\r\n').every(l => l.length <= 998))
+  const refs = head.match(/^References: [\s\S]*?(?=\r\n\S)/m)[0].replace(/\r\n /g, ' ').slice('References: '.length)
+  assert.equal(refs, ids.join(' '))
+  assert.ok(head.split('\r\n').every(l => l.length <= 76 + 1), 'folded near 76 characters')
+})
+test('the Templates page asks send-only connections to reconnect, and the compose box fixes the Reply all preview and Send', () => {
+  const strip = fs.readFileSync('src/app/(app)/templates/TemplatesClient.tsx', 'utf8').replace(/\r\n/g, '\n')
+  assert.ok(strip.includes('Reconnect Gmail to reply in threads'))
+  assert.match(strip, /gmail\.connected \? <>[\s\S]*\{!gmail\.canReadThreads && <>/)
+  assert.ok(strip.includes('/api/gmail/connect?return=/templates'))
+  const src = fs.readFileSync('src/components/email/ComposeEmail.tsx', 'utf8').replace(/\r\n/g, '\n')
+  assert.match(src, /if \(replyAll && !failed\.length\) setPicked\(null\)/)
+  assert.match(src, /contact_first_name: labelOf\('contact_first_name'\)/)
+  assert.ok(!src.includes('first contact on its To line'))
+  assert.ok(src.includes('first account contact the reply goes to'))
+})
 test('reply all follows Gmail and never includes the sender', () => {
   const fromClient = { from: 'a@client.com', to: ['ritik.sharma@taqtics.co', 'b@client.com'], cc: ['c@client.com', 'A@client.com'] }
   assert.deepEqual(replyAllRecipients(fromClient, 'Ritik.Sharma@Taqtics.co'), { to: ['a@client.com', 'b@client.com'], cc: ['c@client.com'] })

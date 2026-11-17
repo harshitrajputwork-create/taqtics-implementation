@@ -83,10 +83,12 @@ function Composer({ kind, accountId, onClose }: { kind: 'client' | 'trial'; acco
   }
 
   const replyAll = replyMode === 'reply_all'
-  // In Reply all the thread decides who receives it, so ticks are ignored and contact names stay unfilled in the preview.
+  // In Reply all the server picks the lead contact from the thread, which the browser can't see, so ticks are ignored
+  // and contact-name fill-ins show their label as neutral text instead of amber.
   const first = replyAll ? undefined : ctx?.contacts.find(c => ticked.includes(c.id))
   const valuesFor = (contactName: string) => ctx && fillInValues({ ...ctx.base, contactName, senderName: ctx.senderName })
-  const values = valuesFor(first?.name ?? '') ?? undefined
+  const base = valuesFor(first?.name ?? '') ?? undefined
+  const values = base && replyAll ? { ...base, contact_first_name: labelOf('contact_first_name'), contact_full_name: labelOf('contact_full_name') } : base
   const total = files.reduce((sum, f) => sum + f.size, 0) + uploads.reduce((sum, u) => sum + u.size, 0)
   const gmail = ctx?.gmail
   const reconnect = !!sent?.reconnect
@@ -168,6 +170,8 @@ function Composer({ kind, accountId, onClose }: { kind: 'client' | 'trial'; acco
         const failed = r.results.filter(x => x.status === 'failed').map(x => x.contactId)
         setTicked(failed)
         if (!failed.length) setUploads([])
+        // One Reply all goes to the whole thread, so Send stays off until a thread is picked again.
+        if (replyAll && !failed.length) setPicked(null)
       }
     } catch (e) { setError(actionErrorMessage(e, 'Could not send the email. Try again.')) }
     finally { setBusy('') }
@@ -302,7 +306,7 @@ function Composer({ kind, accountId, onClose }: { kind: 'client' | 'trial'; acco
 
             <div className="tracker-field">
               <span>Message</span>
-              <p className="text-xs text-gray-500">{replyAll ? 'One reply goes to everyone on the latest message in the thread. Contact names are filled in from the first contact on its To line.'
+              <p className="text-xs text-gray-500">{replyAll ? 'One reply goes to everyone on the latest message in the thread. Contact names are filled in when it is sent, from the first account contact the reply goes to.'
                 : first ? `Showing ${first.name}'s copy. Each ticked contact gets their own ${replyMode ? 'reply' : 'email'} with their name filled in.` : 'Tick a contact to see their copy.'} Amber fields have no value: type over or delete them.</p>
               <EmailEditor key={`${version}-${first?.id ?? ''}`} value={body} values={values} onChange={html => { setBody(html); setTouched(true) }} />
             </div>

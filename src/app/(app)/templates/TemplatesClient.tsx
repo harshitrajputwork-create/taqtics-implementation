@@ -93,6 +93,10 @@ function GmailStrip({ gmail, notice }: { gmail: GmailStatus; notice: Notice }) {
       {!gmail.configured ? <span className="text-gray-600">Gmail sending isn&apos;t set up yet.</span>
         : gmail.connected ? <>
           <span className="text-gray-700 min-w-0 truncate">Gmail connected as <span className="font-medium text-gray-900">{gmail.email}</span></span>
+          {!gmail.canReadThreads && <>
+            <span className="text-amber-800">Reconnect Gmail to reply in threads</span>
+            <a href="/api/gmail/connect?return=/templates" className={secondaryBtn}>Reconnect Gmail</a>
+          </>}
           <button type="button" onClick={disconnect} disabled={pending} className={`${secondaryBtn} ml-auto`}>{pending ? 'Disconnecting…' : 'Disconnect'}</button>
         </> : <>
           <span className="text-gray-600">Connect Gmail to send templates from your own account.</span>
