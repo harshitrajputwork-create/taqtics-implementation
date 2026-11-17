@@ -96,4 +96,11 @@ test('a phase go-live emails finance only when the date is set or changed', () =
 })
 
 
+test('the migration moves the account Paid to Phase 1 without clobbering its own, and leaves the account handover', () => {
+  const sql = fs.readFileSync('supabase/migrations/20261117120000_phase_payment.sql', 'utf8')
+  assert.ok(/UPDATE public\.client_markers m\s+SET phase_id = first\.id/.test(sql))
+  assert.ok(/AND m\.marker = 'paid'\s+AND NOT EXISTS \(SELECT 1 FROM public\.client_markers own WHERE own\.client_id = m\.client_id AND own\.phase_id = first\.id AND own\.marker = 'paid'\)/.test(sql))
+  for (const stmt of sql.split(';').filter(s => /handed_over/.test(s))) assert.ok(/phase_id IS NOT NULL/.test(stmt), 'only phase-level handovers are touched')
+})
+
 console.log(`\n${passed} phase billing checks passed.`)
