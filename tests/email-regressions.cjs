@@ -183,6 +183,15 @@ test('the same file cannot be attached to a template twice, and the second add s
   assert.deepEqual(writes, [['email_template_files', 'insert']])
   assert.deepEqual(calls, [], 'the stored object is not read or removed')
 })
+test('inline images in one email are capped at 7 MB of data URLs, so Save stays under the 10 MB action limit', () => {
+  const { imageFits, INLINE_IMAGES_MAX } = loadTs('src/lib/email-images.ts')
+  assert.equal(INLINE_IMAGES_MAX, 7 * 1024 * 1024)
+  const url = n => 'data:image/png;base64,' + 'A'.repeat(n - 22)
+  const html = `<p>x</p><img src="${url(3 * 1024 * 1024)}"><img src="${url(3 * 1024 * 1024)}"><img src="cid:img-1"><img src="https://x.test/a.png">`
+  assert.equal(imageFits(html, url(1024 * 1024)), true)
+  assert.equal(imageFits(html, url(1024 * 1024 + 1)), false)
+  assert.equal(imageFits('', url(INLINE_IMAGES_MAX + 1)), false)
+})
 test('the Templates link is shown only to members and admins', () => {
   assert.match(fs.readFileSync('src/components/Sidebar.tsx', 'utf8'), /user\.role !== 'visitor' && <NavLink href="\/templates" label="Templates" icon=\{Mail\} \/>/)
 })

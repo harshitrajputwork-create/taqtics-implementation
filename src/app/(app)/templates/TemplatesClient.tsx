@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, useTransition } from 'react'
+import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { format, parseISO } from 'date-fns'
 import { Mail, Paperclip, Plus, Save, Trash2, X } from 'lucide-react'
@@ -23,6 +23,18 @@ const readableSubject = (s: string) => s.replace(/\{\{(\w+)\}\}/g, (token, key: 
 
 export default function TemplatesClient({ templates, gmail, notice }: { templates: TemplateRow[]; gmail: GmailStatus; notice: Notice }) {
   const [editing, setEditing] = useState<string | null>(null)
+  const dirty = useRef(false)
+  // Every way of leaving the open form (Close, another row, New template) asks first when it has unsaved changes.
+  function open(id: string | null) {
+    if (dirty.current && !window.confirm('Discard your unsaved changes?')) return
+    dirty.current = false
+    setEditing(id)
+  }
+  const formProps = {
+    onClose: () => open(null),
+    onDone: (id: string | null) => { dirty.current = false; setEditing(id) },
+    onDirty: (d: boolean) => { dirty.current = d },
+  }
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -30,22 +42,22 @@ export default function TemplatesClient({ templates, gmail, notice }: { template
           <h1 className="text-xl font-semibold text-gray-900">Templates</h1>
           <p className="text-xs text-gray-500">Shared emails the team sends to account contacts. Fill-ins are completed for each contact when you send.</p>
         </div>
-        <button type="button" onClick={() => setEditing('new')} disabled={editing === 'new'} className={primaryBtn}><Plus className="w-3.5 h-3.5" aria-hidden="true" />New template</button>
+        <button type="button" onClick={() => open('new')} disabled={editing === 'new'} className={primaryBtn}><Plus className="w-3.5 h-3.5" aria-hidden="true" />New template</button>
       </div>
 
       <GmailStrip gmail={gmail} notice={notice} />
 
-      {editing === 'new' && <TemplateForm onClose={() => setEditing(null)} onCreated={setEditing} />}
+      {editing === 'new' && <TemplateForm {...formProps} />}
 
       {templates.length === 0 && editing !== 'new' ? (
         <p className="rounded-xl border border-dashed border-gray-200 bg-white px-4 py-6 text-center text-sm text-gray-500">No templates yet. Create one to reuse it whenever you email an account&apos;s contacts.</p>
       ) : templates.length > 0 && (
         <ul className="rounded-xl border border-gray-200 bg-white divide-y divide-gray-100">
           {templates.map(t => editing === t.id ? (
-            <li key={t.id}><TemplateForm key={t.id} template={t} onClose={() => setEditing(null)} onCreated={setEditing} /></li>
+            <li key={t.id}><TemplateForm key={t.id} template={t} {...formProps} /></li>
           ) : (
             <li key={t.id}>
-              <button type="button" onClick={() => setEditing(t.id)} className="w-full text-left px-4 py-2.5 flex items-center gap-3 hover:bg-gray-50">
+              <button type="button" onClick={() => open(t.id)} className="w-full text-left px-4 py-2.5 flex items-center gap-3 hover:bg-gray-50">
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-medium text-gray-900 truncate">{t.name}</span>
                   <span className="block text-xs text-gray-500 truncate">{t.subject ? readableSubject(t.subject) : 'No subject'}</span>
@@ -93,7 +105,7 @@ function GmailStrip({ gmail, notice }: { gmail: GmailStatus; notice: Notice }) {
   )
 }
 
-function TemplateForm({ template, onClose, onCreated }: { template?: TemplateRow; onClose: () => void; onCreated: (id: string) => void }) {
+function TemplateForm({ template, onClose, onDone, onDirty }: { template?: TemplateRow; onClose: () => void; onDone: (id: string | null) => void; onDirty: (dirty: boolean) => void }) {
   const [name, setName] = useState(template?.name ?? '')
   const [subject, setSubject] = useState(template?.subject ?? '')
   const [body, setBody] = useState(template?.body_html ?? '')
@@ -104,6 +116,7 @@ function TemplateForm({ template, onClose, onCreated }: { template?: TemplateRow
   const [pending, start] = useTransition()
   const subjectInput = useRef<HTMLInputElement>(null)
   const dirty = name !== savedAs.name || subject !== savedAs.subject || body !== savedAs.body
+  useEffect(() => onDirty(dirty), [dirty, onDirty])
 
   function insertSubjectFill(key: string) {
     const el = subjectInput.current
@@ -115,11 +128,14 @@ function TemplateForm({ template, onClose, onCreated }: { template?: TemplateRow
 
   function save() {
     setError(''); setSaved(false)
+    // A thrown action (e.g. a request over the size limit) must not reach the error boundary and lose the form.
     start(async () => {
-      const r = await saveTemplateAction({ id: template?.id, name, subject, bodyHtml: body })
-      if (r.error) return setError(r.error)
-      if (!template && r.id) return onCreated(r.id)
-      setSavedAs({ name, subject, body }); setSaved(true)
+      try {
+        const r = await saveTemplateAction({ id: template?.id, name, subject, bodyHtml: body })
+        if (r.error) return setError(r.error)
+        if (!template && r.id) return onDone(r.id)
+        setSavedAs({ name, subject, body }); setSaved(true)
+      } catch (e) { setError(actionErrorMessage(e, 'Could not save the template. Try again.')) }
     })
   }
 
@@ -127,14 +143,11 @@ function TemplateForm({ template, onClose, onCreated }: { template?: TemplateRow
     if (!template || !window.confirm(`Delete "${template.name}"? Emails already sent keep their record.`)) return
     setError('')
     start(async () => {
-      const r = await deleteTemplateAction(template.id)
-      if (r.error) setError(r.error); else onClose()
+      try {
+        const r = await deleteTemplateAction(template.id)
+        if (r.error) setError(r.error); else onDone(null)
+      } catch (e) { setError(actionErrorMessage(e, 'Could not delete the template. Try again.')) }
     })
-  }
-
-  function close() {
-    if (dirty && !window.confirm('Discard your unsaved changes?')) return
-    onClose()
   }
 
   return (
@@ -157,7 +170,7 @@ function TemplateForm({ template, onClose, onCreated }: { template?: TemplateRow
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" onClick={save} disabled={pending || !name.trim()} className={primaryBtn}><Save className="w-3.5 h-3.5" aria-hidden="true" />{pending ? 'Saving…' : 'Save'}</button>
-        <button type="button" onClick={close} disabled={pending} className={secondaryBtn}>Close</button>
+        <button type="button" onClick={onClose} disabled={pending} className={secondaryBtn}>Close</button>
         {saved && !dirty && <span role="status" className="text-xs text-green-700">Saved.</span>}
         {template && <button type="button" onClick={remove} disabled={pending} className="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-red-600 rounded-lg hover:bg-red-50 disabled:opacity-40 lg:!min-h-[32px]"><Trash2 className="w-3.5 h-3.5" aria-hidden="true" />Delete template</button>}
       </div>
@@ -188,9 +201,11 @@ function TemplateFiles({ template }: { template: TemplateRow }) {
   async function removeFile(f: EmailTemplateFile) {
     if (!window.confirm(`Remove ${f.name} from this template?`)) return
     setError(''); setBusy(true)
-    const r = await removeTemplateFileAction(f.id)
-    if (r.error) setError(r.error)
-    setBusy(false)
+    try {
+      const r = await removeTemplateFileAction(f.id)
+      if (r.error) setError(r.error)
+    } catch (e) { setError(actionErrorMessage(e, 'Could not remove the file. Try again.')) }
+    finally { setBusy(false) }
   }
 
   const total = template.files.reduce((sum, f) => sum + f.size, 0)

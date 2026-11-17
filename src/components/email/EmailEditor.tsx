@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import Select from '@/components/ui/Select'
 import { FILL_INS } from '@/lib/email-fillins'
+import { imageFits } from '@/lib/email-images'
 
 const IMAGE_MAX = 2 * 1024 * 1024
 const HIGHLIGHT = '#fde68a'
@@ -96,7 +97,11 @@ export default function EmailEditor({ value, onChange }: { value: string; onChan
     if (!/^image\/(png|jpeg|gif|webp)$/.test(file.type)) return setError('Add a PNG, JPEG, GIF or WebP image.')
     if (file.size > IMAGE_MAX) return setError('Images must be 2 MB or smaller.')
     const reader = new FileReader()
-    reader.onload = () => chain().setImage({ src: String(reader.result), alt: file.name }).run()
+    reader.onload = () => {
+      const src = String(reader.result)
+      if (!editor || !imageFits(editor.getHTML(), src)) return setError('Images in one email can total 7 MB at most.')
+      chain().setImage({ src, alt: file.name }).run()
+    }
     reader.onerror = () => setError('Could not read that image. Try again.')
     reader.readAsDataURL(file)
   }
