@@ -68,4 +68,25 @@ test('the email-files bucket is private', () => {
   assert.match(migration, /VALUES \('email-files', 'email-files', false, 26214400/)
 })
 
+const stubs = { 'server-only': {}, '@/lib/supabase/admin': {}, '@/lib/email': { APP_URL: 'https://x.test' } }
+test('a Google account matches the signed-in user ignoring case', () => {
+  const { connectionMatches } = loadTs('src/lib/gmail.ts', stubs)
+  assert.equal(connectionMatches('Ritik@Taqtics.co', 'ritik@taqtics.co'), true)
+  assert.equal(connectionMatches('other@gmail.com', 'ritik@taqtics.co'), false)
+})
+test('the Gmail callback checks state before exchanging the code, and the account before saving', () => {
+  const src = fs.readFileSync('src/app/api/gmail/callback/route.ts', 'utf8'), at = s => src.indexOf(s)
+  const stateCheck = at("state !== req.nextUrl.searchParams.get('state')")
+  assert.ok(stateCheck > 0)
+  assert.ok(stateCheck < at('exchangeCode(code)'))
+  assert.ok(at("requireMutation('member')") < at('exchangeCode(code)'))
+  assert.ok(at('connectionMatches(') < at('.upsert('))
+  assert.ok(at('cookies.delete') > 0)
+})
+test('the Gmail connect route is members only and sets an httpOnly state cookie', () => {
+  const src = fs.readFileSync('src/app/api/gmail/connect/route.ts', 'utf8')
+  assert.ok(src.indexOf("requireMutation('member')") < src.indexOf('authUrl(state'))
+  assert.match(src, /httpOnly: true, sameSite: 'lax'/)
+})
+
 console.log(`\n${passed} email checks passed.`)

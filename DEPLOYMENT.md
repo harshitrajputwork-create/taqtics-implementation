@@ -43,6 +43,14 @@ Supabase's Site URL is `https://implementation.taqtics.in`. Its redirect allowli
 
 Google's OAuth audience is Internal to `taqtics.co`. The dedicated web OAuth client uses `https://qojfocrslkqepkeiyewp.supabase.co/auth/v1/callback` as its redirect URI. Its secret is configured in Supabase Auth, not application source or Vercel's public environment variables. Google provider is enabled with nonce checks retained. Login requests only basic identity (name, profile picture and email).
 
+### Gmail sending (email templates)
+
+Each member connects their own Gmail once; emails are sent as them through the Gmail API. Setup:
+
+1. In Google Cloud, create a separate Web OAuth client in the same Internal project and enable the Gmail API. Add `https://implementation.taqtics.in/api/gmail/callback` (plus any preview or local origin in use) as an authorised redirect URI. Scopes used: `openid`, `email`, `gmail.send`.
+2. Add `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GMAIL_TOKEN_KEY` to Vercel (server-side, no `NEXT_PUBLIC_` prefix). Generate the key with `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`. Changing or losing it forces everyone to reconnect.
+3. If any of the three is missing, connecting reports that Gmail is not configured and nothing else is affected.
+
 ## Verification
 
 - The remote Vercel production build passed using Next.js 16.3.8; the canonical URL serves the hydrated Google login screen.
