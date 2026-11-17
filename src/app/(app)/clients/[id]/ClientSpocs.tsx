@@ -5,7 +5,10 @@ import { useEffect, useState } from 'react'
 import { UserRoundPlus, SquarePen, Trash2, X, Save, Mail, Phone, ChevronDown, ChevronUp, Loader2 } from 'lucide-react'
 import { ContactsIcon } from '@/components/icons'
 import { addSpocAction, updateSpocAction, deleteSpocAction } from './actions'
+import { addTrialContactAction, updateTrialContactAction, deleteTrialContactAction } from '../../trial/actions'
 import type { ClientSpoc } from '@/lib/types'
+
+type Contact = Omit<ClientSpoc, 'client_id'>
 
 function initials(name: string) {
   return name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()
@@ -26,7 +29,7 @@ function deptColor(dept: string) {
 const inputCls = 'w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-blue-500'
 
 interface SpocFormProps {
-  initial?: ClientSpoc
+  initial?: Contact
   onSave: (fields: { name: string; email: string; department: string; phone: string; notes: string }) => void
   onCancel: () => void
   isPending: boolean
@@ -85,12 +88,21 @@ function SpocForm({ initial, onSave, onCancel, isPending }: SpocFormProps) {
 }
 
 interface Props {
-  spocs: ClientSpoc[]
+  spocs: Contact[]
+  /** The client's id, or the trial's id when kind is 'trial'. */
   clientId: string
   canEdit: boolean
+  kind?: 'client' | 'trial'
 }
 
-export default function ClientSpocs({ spocs: initial, clientId, canEdit }: Props) {
+// Trial actions report failures as { error } instead of throwing; the form expects a throw.
+async function unwrap(result: Promise<{ error?: string } | void>) {
+  const done = await result
+  if (done && done.error) throw new Error(done.error)
+}
+
+export default function ClientSpocs({ spocs: initial, clientId, canEdit, kind = 'client' }: Props) {
+  const trial = kind === 'trial'
   const [spocs, setSpocs]       = useState(initial)
   useEffect(() => { setSpocs(initial) }, [initial])
   const [adding, setAdding]     = useState(false)
@@ -101,14 +113,14 @@ export default function ClientSpocs({ spocs: initial, clientId, canEdit }: Props
 
   function handleAdd(fields: { name: string; email: string; department: string; phone: string; notes: string }) {
     start(async () => {
-      await addSpocAction(clientId, fields)
+      await (trial ? unwrap(addTrialContactAction(clientId, fields)) : addSpocAction(clientId, fields))
       setAdding(false)
     })
   }
 
   function handleUpdate(id: string, fields: { name: string; email: string; department: string; phone: string; notes: string }) {
     start(async () => {
-      await updateSpocAction(id, clientId, fields)
+      await (trial ? unwrap(updateTrialContactAction(id, clientId, fields)) : updateSpocAction(id, clientId, fields))
       setEditing(null)
     })
   }
@@ -116,7 +128,7 @@ export default function ClientSpocs({ spocs: initial, clientId, canEdit }: Props
   function handleDelete(id: string) {
     if (confirmDel !== id) { setConfirm(id); return }
     start(async () => {
-      await deleteSpocAction(id, clientId)
+      await (trial ? unwrap(deleteTrialContactAction(id, clientId)) : deleteSpocAction(id, clientId))
       setSpocs((prev) => prev.filter((s) => s.id !== id))
       setConfirm(null)
     })

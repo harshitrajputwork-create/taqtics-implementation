@@ -15,11 +15,12 @@ import RichText from '@/components/RichText'
 import { RichTextarea } from '@/components/FormatToolbar'
 import { updateTrialAccountAction } from '../actions'
 import { formatDate, downloadCsv, defaultDemoPassword, todayIso } from '@/lib/utils'
-import type { TrialAccount, TrialStatus, TrialSentiment, ClientNoteEntry, ConfigOption, Profile, DemoCredential, TrialUseCase } from '@/lib/types'
+import type { TrialAccount, TrialStatus, TrialSentiment, ClientNoteEntry, ConfigOption, Profile, DemoCredential, TrialUseCase, TrialContact } from '@/lib/types'
 import TrialHeader from './TrialHeader'
 import TrialMilestonesCard from './TrialMilestonesCard'
 import TrialUseCases from './TrialUseCases'
 import TrialNotes from './TrialNotes'
+import ClientSpocs from '../../clients/[id]/ClientSpocs'
 
 const STATUSES = TRIAL_STATUSES
 const STATUS_ICON = { Active: TrialIcon, Completed: BadgeCheck, Stalled: CirclePause, Converted: CompleteIcon, Lost: CircleX }
@@ -59,10 +60,11 @@ function SentimentPicker({ value, onChange, labelledBy, disabled }: { value: Tri
 }
 
 export default function TrialDetailClient({
-  trial, credentials: initialCredentials, notes, useCases, currentUserId, configOptions, members, isAdmin, isVisitor,
+  trial, credentials: initialCredentials, notes, useCases, contacts, currentUserId, configOptions, members, isAdmin, isVisitor,
 }: {
   trial: TrialAccount
   useCases: TrialUseCase[]
+  contacts: TrialContact[]
   credentials: DemoCredential[] | null
   notes: ClientNoteEntry[]
   currentUserId: string
@@ -543,6 +545,7 @@ export default function TrialDetailClient({
         {savingCredentials && <p className="text-[11px] text-gray-400 mt-1">Saving…</p>}
         {credentialsError && <div role="alert" className="text-xs text-red-600 mt-2"><p>{credentialsError}</p><button onClick={() => saveCredentials()} disabled={savingCredentials} className="mt-1 underline font-medium">Retry saving demo logins</button></div>}
       </div>}
+      <ClientSpocs kind="trial" spocs={contacts} clientId={trial.id} canEdit={!isVisitor} />
       </div>
 
       {/* Right column — working content */}

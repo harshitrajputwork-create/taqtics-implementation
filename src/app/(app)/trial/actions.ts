@@ -7,6 +7,7 @@ import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { pushPendingNotes, deleteHubspotNoteCopy } from '@/lib/hubspot-sync'
 import { notifyMentions } from '@/lib/notify'
+import { contactFields, type ContactInput } from '@/lib/contacts'
 import type { TrialStatus, TrialSentiment, DemoCredential, TrialMilestoneKey, UseCaseStatus } from '@/lib/types'
 import { DEFAULT_TRIAL_DAYS, TRIAL_MILESTONES, TRIAL_SENTIMENTS, TRIAL_STATUSES, USE_CASE_STATUSES, ticketForMrr } from '@/lib/trials'
 
@@ -368,6 +369,37 @@ export async function deleteTrialUseCaseAction(id: string, trialAccountId: strin
     const { supabase } = await requireMutation()
     requireSaved(await supabase.from('trial_use_cases').delete().eq('id', id).eq('trial_account_id', trialAccountId).select('id').single(), 'remove the use case')
     revalidatePath(`/trial/${trialAccountId}`)
+    return {}
+  } catch (error) { return actionError(error) }
+}
+
+// ── Trial contacts (the same fields as client contacts) ──
+
+export async function addTrialContactAction(trialId: string, fields: ContactInput): Promise<{ error?: string }> {
+  try {
+    const { supabase } = await requireMutation('member')
+    const { data: last, error } = await supabase.from('trial_contacts').select('sort_order').eq('trial_account_id', trialId).order('sort_order', { ascending: false }).limit(1)
+    if (error) throw new Error('Could not load contacts. Refresh and try again.')
+    requireSaved(await supabase.from('trial_contacts').insert({ trial_account_id: trialId, ...contactFields(fields), sort_order: (last?.[0]?.sort_order ?? 0) + 1 }).select('id').single(), 'add the contact')
+    revalidatePath(`/trial/${trialId}`)
+    return {}
+  } catch (error) { return actionError(error) }
+}
+
+export async function updateTrialContactAction(contactId: string, trialId: string, fields: ContactInput): Promise<{ error?: string }> {
+  try {
+    const { supabase } = await requireMutation('member')
+    requireSaved(await supabase.from('trial_contacts').update(contactFields(fields)).eq('id', contactId).eq('trial_account_id', trialId).select('id').single(), 'save the contact')
+    revalidatePath(`/trial/${trialId}`)
+    return {}
+  } catch (error) { return actionError(error) }
+}
+
+export async function deleteTrialContactAction(contactId: string, trialId: string): Promise<{ error?: string }> {
+  try {
+    const { supabase } = await requireMutation('member')
+    requireSaved(await supabase.from('trial_contacts').delete().eq('id', contactId).eq('trial_account_id', trialId).select('id').single(), 'delete the contact')
+    revalidatePath(`/trial/${trialId}`)
     return {}
   } catch (error) { return actionError(error) }
 }

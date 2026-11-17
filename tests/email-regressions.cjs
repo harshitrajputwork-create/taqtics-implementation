@@ -196,4 +196,15 @@ test('the Templates link is shown only to members and admins', () => {
   assert.match(fs.readFileSync('src/components/Sidebar.tsx', 'utf8'), /user\.role !== 'visitor' && <NavLink href="\/templates" label="Templates" icon=\{Mail\} \/>/)
 })
 
+test('trial contact actions are member-only and scoped to the trial, like client contacts', () => {
+  const src = fs.readFileSync('src/app/(app)/trial/actions.ts', 'utf8')
+  for (const name of ['addTrialContactAction', 'updateTrialContactAction', 'deleteTrialContactAction']) {
+    const body = src.split(`export async function ${name}`)[1]?.split('export async function')[0]
+    assert.ok(body, name)
+    assert.match(body, /requireMutation\('member'\)/, name)
+    assert.match(body, /\.eq\('trial_account_id', trialId\)/, name)
+    if (name !== 'deleteTrialContactAction') assert.match(body, /contactFields\(fields\)/, name)
+  }
+})
+
 Promise.all(pending).then(() => console.log(`\n${passed} email checks passed.`))

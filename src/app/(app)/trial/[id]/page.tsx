@@ -7,7 +7,7 @@ import { ArrowLeft } from 'lucide-react'
 import ScrollToHashHighlight from '@/components/ScrollToHashHighlight'
 import TrialDetailClient from './TrialDetailClient'
 import { readDemoCredentials } from '@/lib/validation'
-import type { TrialAccount, ClientNoteEntry, ConfigOption, Profile, TrialUseCase } from '@/lib/types'
+import type { TrialAccount, ClientNoteEntry, ConfigOption, Profile, TrialUseCase, TrialContact } from '@/lib/types'
 
 import { recordTitle } from '@/lib/page-title'
 
@@ -20,7 +20,7 @@ export default async function TrialDetailPage({ params }: { params: Promise<{ id
   const { supabase, user } = await getSessionUser()
   if (!user) redirect('/login')
 
-  const [{ data: trial, error: trialError }, { data: login, error: loginError }, { data: notesRows, error: notesError }, { data: opts, error: optionsError }, { data: members, error: membersError }, { data: me, error: profileError }, { data: uc, error: useCasesError }] = await Promise.all([
+  const [{ data: trial, error: trialError }, { data: login, error: loginError }, { data: notesRows, error: notesError }, { data: opts, error: optionsError }, { data: members, error: membersError }, { data: me, error: profileError }, { data: uc, error: useCasesError }, { data: contacts, error: contactsError }] = await Promise.all([
     supabase.from('trial_accounts').select('*, owner:profiles!owner_id(id, full_name, email, role), flagger:profiles!flagged_by(full_name, email), milestones:trial_milestones(trial_account_id, milestone, done_on, done_by, done_by_name)').eq('id', id).maybeSingle(),
     // Visitors get no row: demo passwords are readable only by members and admins.
     supabase.from('trial_credentials').select('credentials').eq('trial_account_id', id).maybeSingle(),
@@ -29,8 +29,9 @@ export default async function TrialDetailPage({ params }: { params: Promise<{ id
     supabase.from('profiles').select('id, full_name, email, role').in('role', ['admin', 'member']).order('full_name'),
     supabase.from('profiles').select('role').eq('id', user.id).single(),
     supabase.from('trial_use_cases').select('*').eq('trial_account_id', id).order('position').order('created_at'),
+    supabase.from('trial_contacts').select('*').eq('trial_account_id', id).order('sort_order'),
   ])
-  if (trialError || loginError || notesError || optionsError || membersError || profileError || useCasesError) throw new Error('Could not load this trial account. Try again.')
+  if (trialError || loginError || notesError || optionsError || membersError || profileError || useCasesError || contactsError) throw new Error('Could not load this trial account. Try again.')
 
   if (!trial) notFound()
   // Retries any note HubSpot missed; visitors only read, so their views don't trigger sends.
@@ -53,6 +54,7 @@ export default async function TrialDetailPage({ params }: { params: Promise<{ id
         credentials={me?.role === 'visitor' ? null : readDemoCredentials(login?.credentials)}
         notes={notes}
         useCases={(uc ?? []) as TrialUseCase[]}
+        contacts={(contacts ?? []) as TrialContact[]}
         currentUserId={user.id}
         configOptions={configOptions}
         members={(members ?? []) as Profile[]}
