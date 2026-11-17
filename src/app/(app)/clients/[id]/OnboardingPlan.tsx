@@ -6,6 +6,7 @@ import DateInput from '@/components/ui/DateInput'
 import { periodOf, plannedOn } from '@/lib/implementations'
 import { todayIso } from '@/lib/utils'
 import { targetMarkers, useMarkers, type MarkerTarget } from '../MarkerBoxes'
+import { useHandoverDialog } from '../HandoverDialog'
 
 const DAY = 864e5
 const days = (a: string, b: string) => differenceInCalendarDays(parseISO(b), parseISO(a))
@@ -14,6 +15,7 @@ const days = (a: string, b: string) => differenceInCalendarDays(parseISO(b), par
 export default function OnboardingPlan({ target, canEdit, heading, extra, bare }: { target: MarkerTarget; canEdit: boolean; heading?: string; extra?: string; bare?: boolean }) {
   const client = target.plan
   const { map, set, error, pending } = useMarkers(target)
+  const handover = useHandoverDialog(target.name)
   const today = todayIso()
   const period = periodOf(client)
   const base = client.tentative_start ?? client.kickoff_date
@@ -57,7 +59,7 @@ export default function OnboardingPlan({ target, canEdit, heading, extra, bare }
                   <td className="pl-4 py-1.5">
                     <span className="flex items-center gap-2">
                       <button type="button" disabled={!canEdit || pending} aria-pressed={!!r.done} aria-label={`${r.label}: ${r.done ? 'done, click to untick' : 'click to tick'}`}
-                        onClick={() => { if (r.key === 'handed_over' && !r.done && !window.confirm(`Hand ${target.name} over to Customer Success?`)) return; set(r.key, !r.done) }}
+                        onClick={() => { if (r.key === 'handed_over' && !r.done) { handover.ask((csm, date) => set('handed_over', true, date, csm)); return } set(r.key, !r.done) }}
                         className={`milestone-box shrink-0 rounded-md border flex items-center justify-center text-[10px] font-bold ${r.done ? 'bg-green-700 border-green-700 text-white' : late ? 'milestone-late bg-red-50 border-red-300 text-red-600' : 'bg-white border-gray-300'}`}>
                         {r.done ? <Check className="w-3.5 h-3.5" strokeWidth={3} aria-hidden="true" /> : late ? '!' : null}
                       </button>
@@ -94,6 +96,7 @@ export default function OnboardingPlan({ target, canEdit, heading, extra, bare }
         <span className="flex items-center gap-1"><span className="w-px h-3 bg-blue-600" />Today</span>
         {client.tentative_start && client.kickoff_date && <span>Tentative start {format(parseISO(client.tentative_start), 'd MMM')} · actual {format(parseISO(client.kickoff_date), 'd MMM')} ({days(client.tentative_start, client.kickoff_date) >= 0 ? '+' : ''}{days(client.tentative_start, client.kickoff_date)}d)</span>}
       </div>
+      {handover.dialog}
     </div>
   )
 }

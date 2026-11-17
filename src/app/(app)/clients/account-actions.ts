@@ -162,7 +162,7 @@ export async function updateAccountAction(clientId: string, fields: AccountField
 }
 
 /** Ticks or unticks a marker; dated today unless a date is given. Ticking CSM hands the account over. */
-export async function setMarkerAction(clientId: string, marker: string, done: boolean, doneOn?: string | null, phaseId?: string | null): Promise<Result> {
+export async function setMarkerAction(clientId: string, marker: string, done: boolean, doneOn?: string | null, phaseId?: string | null, csmName?: string | null): Promise<Result> {
   try {
     const session = await requireMutation()
     await requireClientOwner(session, clientId)
@@ -191,6 +191,9 @@ export async function setMarkerAction(clientId: string, marker: string, done: bo
       if (updated.error) throw new Error('Could not tick the marker. Try again.')
       if (!updated.data?.length) requireSaved(await session.supabase.from('client_markers').insert({ client_id: clientId, phase_id: phase, marker: key, done_on: date }).select('id').single(), 'tick the marker')
       if (key === 'handed_over' && !phase) {
+        // Handing over names the Customer Success Manager who takes the account.
+        const csm = shortText(csmName, 'Customer Success Manager', 120)
+        if (csm) requireSaved(await session.supabase.from('clients').update({ csm_name: csm }).eq('id', clientId).select('id').single(), 'save the Customer Success Manager')
         const { data } = await session.supabase.from('clients').select('csm_name').eq('id', clientId).single()
         requireSaved(await session.supabase.from('clients').update({ is_handed_over: true, handover_date: date, handed_over_to_kam: data?.csm_name ?? null }).eq('id', clientId).select('id').single(), 'hand over the account')
       }
@@ -476,6 +479,43 @@ export async function deleteScopeRowAction(rowId: string, clientId: string): Pro
     await requireClientOwner(session, clientId)
     requireSaved(await session.supabase.from('client_scope_rows').delete().eq('id', rowId).eq('client_id', clientId).select('id').single(), 'remove the scope row')
     revalidatePath(`/clients/${clientId}`)
+    return {}
+  } catch (error) { return actionError(error) }
+}
+
+// ── Handover and the Go-Live Confirmation Report ──
+
+/** Account managers (Customer Success) to hand an account to, from the workspace list. */
+export async function listAccountManagersAction(): Promise<string[]> {
+  const { supabase } = await requireMutation()
+  const { data } = await supabase.from('config_options').select('label').eq('config_key', 'kam').order('sort_order')
+  return (data ?? []).map(r => r.label as string)
+}
+
+export interface GoLiveConfirmationFields { summary?: string | null; configured?: string | null; outstanding?: string | null; clientFeedback?: string | null; notes?: string | null }
+
+/** Saves what people write into an account's (or a phase's) Go-Live Confirmation Report. It stays editable. */
+export async function saveGoLiveConfirmationAction(clientId: string, phaseId: string | null, fields: GoLiveConfirmationFields): Promise<Result> {
+  try {
+    const session = await requireMutation()
+    await requireClientOwner(session, clientId)
+    const text = (v: string | null | undefined, label: string) => {
+      const t = v?.trim() || null
+      if (t && t.length > 5000) throw new Error(`${label} must be 5,000 characters or fewer.`)
+      return t
+    }
+    const payload = {
+      summary: text(fields.summary, 'Summary'), configured: text(fields.configured, 'What was configured'), outstanding: text(fields.outstanding, 'Outstanding work'),
+      client_feedback: text(fields.clientFeedback, 'Client feedback'), notes: text(fields.notes, 'Notes'),
+    }
+    const existing = phaseId
+      ? await session.supabase.from('client_go_live_confirmations').select('id').eq('client_id', clientId).eq('phase_id', phaseId).maybeSingle()
+      : await session.supabase.from('client_go_live_confirmations').select('id').eq('client_id', clientId).is('phase_id', null).maybeSingle()
+    if (existing.error) throw new Error('Could not load the report. Try again.')
+    if (existing.data) requireSaved(await session.supabase.from('client_go_live_confirmations').update(payload).eq('id', existing.data.id).select('id').single(), 'save the report')
+    else requireSaved(await session.supabase.from('client_go_live_confirmations').insert({ client_id: clientId, phase_id: phaseId, ...payload }).select('id').single(), 'save the report')
+    await logAction(session, clientId, 'updated the Go-Live Confirmation Report')
+    revalidatePath(`/clients/${clientId}/go-live-confirmation`)
     return {}
   } catch (error) { return actionError(error) }
 }

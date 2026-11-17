@@ -7,6 +7,17 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-11-17',
+    version: 'v1.26',
+    changes: [
+      "Every account has a Go-Live Confirmation Report, however it was created, and a phased account has one per phase too. Open it from the go-live card.",
+      "The report brings together the account details, key dates planned against actual (COF signed, first payment, start, go-live, onboarding complete, handover), each phase, the onboarding steps, agreed scope against delivered, client inputs, date changes, deviations, documents and contacts.",
+      "Numbers from a signed COF's scope sheet are already filled in as agreed. Write what was delivered against them in the report. The summary, what was configured, outstanding work, client feedback and internal notes can be edited any time.",
+      "A Client copy leaves out internal notes, internal deviations and who ticked what. Billing figures (MRR, ticket size, payment reference) are never in the report. Download either copy as a PDF.",
+      "Handing an account over now asks for the Customer Success Manager (picked from the account manager list) and the date. The name shows on the account and in the report.",
+    ],
+  },
+  {
+    date: '2026-11-17',
     version: 'v1.25',
     changes: [
       "Phased accounts are paid for phase by phase. Each phase has its own Paid tick, and a phase shows Payment due from a week before it starts. Phases that start later stay Scheduled.",

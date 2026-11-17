@@ -1,5 +1,6 @@
 'use client'
 
+import { useHandoverDialog } from '../HandoverDialog'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
@@ -87,10 +88,14 @@ function AccountHandover({ client, phases, phaseMarkers, canEdit }: { client: Cl
   const [error, setError] = useState<string | null>(null)
   const handed = markerMap(client.markers).handed_over
   const open = phases.filter(p => !markerMap(phaseMarkers[p.id]).onboarded).length
-  function toggle() {
-    if (!handed && !window.confirm(`Hand ${client.name} over to Customer Success today?`)) return
+  const handover = useHandoverDialog(client.name, client.csm_name)
+  function save(done: boolean, date: string | null, csm: string | null) {
     setError(null)
-    start(async () => { const r = await setMarkerAction(client.id, 'handed_over', !handed, null, null); if (r.error) setError(r.error); else router.refresh() })
+    start(async () => { const r = await setMarkerAction(client.id, 'handed_over', done, date, null, csm); if (r.error) setError(r.error); else router.refresh() })
+  }
+  function toggle() {
+    if (handed) save(false, null, null)
+    else handover.ask((csm, date) => save(true, date, csm))
   }
   if (handed || client.is_handed_over) return (
     <span className="text-[11px] font-medium text-green-700">Handed over{handed ? ` ${short(handed.done_on)}` : ''}
@@ -103,6 +108,7 @@ function AccountHandover({ client, phases, phaseMarkers, canEdit }: { client: Cl
       {open > 0 && <span className="text-gray-500">{open} of {phases.length} phases still onboarding</span>}
       {canEdit && <button type="button" onClick={toggle} disabled={pending || open > 0} className="px-2 py-0.5 rounded-md border border-gray-200 font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40">Hand over to CSM</button>}
       {error && <span role="alert" className="text-red-600">{error}</span>}
+      {handover.dialog}
     </span>
   )
 }

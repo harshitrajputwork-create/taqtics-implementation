@@ -25,7 +25,7 @@ export function reportPageSlices(height: number, pageHeight: number, blocks: Rep
   return pages
 }
 
-export default function ReportDownloadButton({ clientName, report }: { clientName: string; report: 'client-update' | 'go-live-report' }) {
+export default function ReportDownloadButton({ clientName, report }: { clientName: string; report: 'client-update' | 'go-live-report' | 'go-live-confirmation' }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -48,6 +48,8 @@ export default function ReportDownloadButton({ clientName, report }: { clientNam
         logging: false,
         onclone(document) {
           const reportElement = document.getElementById('report-content')!
+          // Edit buttons and hints are for the screen only, as when printing.
+          reportElement.querySelectorAll('.no-print').forEach(element => element.remove())
           // Use a consistent paper layout even when the report is exported on a phone.
           reportElement.style.width = '794px'
           reportElement.style.maxWidth = 'none'

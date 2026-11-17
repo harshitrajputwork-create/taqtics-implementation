@@ -1,8 +1,9 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ExternalLink, Pencil, Trash2 } from 'lucide-react'
+import { ExternalLink, FileText, Pencil, Trash2 } from 'lucide-react'
 import Select from '@/components/ui/Select'
 import DateInput from '@/components/ui/DateInput'
 import { DOCUMENT_TYPES, STAGE_LABEL, accountStage, formatShort, markerMap, type AccountTodo } from '@/lib/implementations'
@@ -68,6 +69,7 @@ function PhaseGoLive({ clientId, phase, log, canEdit }: { clientId: string; phas
       )}
       {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
       {message && <p role="status" className="text-xs text-gray-600">{message}</p>}
+      <Link href={`/clients/${clientId}/go-live-confirmation?phase=${phase.id}`} className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline"><FileText className="w-3 h-3" aria-hidden="true" />{phase.name} report</Link>
       <ChangeLog log={log} />
     </div>
   )
@@ -120,7 +122,8 @@ export function GoLiveCard({ clientId, goLive, changes, canEdit, children, phase
         )}
         {error && <p role="alert" className="text-xs text-red-600 mt-1">{error}</p>}
         {message && <p role="status" className="text-xs text-green-700 mt-1">{message}</p>}
-        {children && <div className="mt-2">{children}</div>}
+        <Link href={`/clients/${clientId}/go-live-confirmation`} className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-md border border-amber-300 bg-white text-amber-900 hover:bg-amber-50"><FileText className="w-3.5 h-3.5" aria-hidden="true" />Go-Live Confirmation Report</Link>
+        {children && <div className="mt-1.5">{children}</div>}
         {!phases.length && log.length > 0 && (
           <details className="mt-2 text-xs">
             <summary className="cursor-pointer text-gray-600">Change log · {log.length} {log.length === 1 ? 'entry' : 'entries'}</summary>
