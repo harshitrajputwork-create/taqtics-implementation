@@ -14,7 +14,7 @@ import { countryList } from '@/lib/countries'
 import { subdomainOf } from '@/lib/utils'
 import { formatUsd } from '@/lib/trials'
 import {
-  MARKERS, STAGE_COLOR, STAGE_LABEL, accountStage, accountStatus, type AccountStage, phaseAsPlan, attentionRank, daysLeft, formatShort, isActive, lateMarkers, markerMap, onboardingDay, periodOf, startOf,
+  MARKERS, STAGE_COLOR, STAGE_LABEL, accountStage, accountStatus, paidMarker, type AccountStage, phaseAsPlan, attentionRank, daysLeft, formatShort, isActive, lateMarkers, markerMap, onboardingDay, periodOf, startOf,
 } from '@/lib/implementations'
 import MarkerBoxes, { MarkerHeadings, PhaseMarkerStack, accountTarget } from '../clients/MarkerBoxes'
 import PhaseRows from '../clients/PhaseRows'
@@ -53,7 +53,7 @@ const FILTERS: Record<string, ColumnFilter<AccountRow>> = {
   country: { label: 'Country', values: c => countryList(c.country).length ? countryList(c.country) : ['Not set'] },
   stores: { label: 'Stores', values: c => [c.stores_subscribed != null ? String(c.stores_subscribed) : 'Not set'] },
   ticket: { label: 'Ticket size', values: c => [c.ticket_size ?? 'Not set'], order: ['Small', 'Medium', 'Large', 'Enterprise', 'Not set'] },
-  paid: { label: 'Paid on', values: c => [month(markerMap(planOf(c).markers ?? c.markers).paid?.done_on, 'Not yet')] },
+  paid: { label: 'Paid on', values: c => [month(paidMarker(c)?.done_on, 'Not yet')] },
   period: { label: 'Onboarding period', values: c => [`${periodOf(planOf(c))} days`] },
   start: { label: 'Start', values: c => [month(startOf(planOf(c)))] },
   progress: { label: 'Progress', values: c => [PROGRESS[accountStage(c)]], order: ['Not started', 'Not scheduled', 'Scheduled', 'In progress', 'Done', 'On hold', 'Cancelled'] },
@@ -86,7 +86,7 @@ const SORTS: Record<string, (c: AccountRow) => SortValue> = {
   country: c => c.country,
   stores: c => c.stores_subscribed,
   ticket: c => rank(TICKET_ORDER, c.ticket_size),
-  paid: c => markerMap(planOf(c).markers ?? c.markers).paid?.done_on,
+  paid: c => paidMarker(c)?.done_on,
   period: c => periodOf(planOf(c)),
   start: c => startOf(planOf(c)),
   progress: c => { const plan = planOf(c); const day = onboardingDay(plan); return RUNNING.includes(accountStage(c)) && day !== null ? day / periodOf(plan) : null },
@@ -238,7 +238,7 @@ export default function ImplementationsTable({ clients, latestNotes, configOptio
                   const day = onboardingDay(plan)
                   const left = daysLeft(plan)
                   const period = periodOf(plan)
-                  const paid = markerMap(plan.markers ?? c.markers).paid
+                  const paid = paidMarker(c)
                   const laterDue = status.duePhases.filter(p => p.id !== status.phase?.id)
                   const sub = subdomainOf(c.account_url)
                   const note = latestNotes[c.id] ?? null

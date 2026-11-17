@@ -103,4 +103,25 @@ test('the migration moves the account Paid to Phase 1 without clobbering its own
   for (const stmt of sql.split(';').filter(s => /handed_over/.test(s))) assert.ok(/phase_id IS NOT NULL/.test(stmt), 'only phase-level handovers are touched')
 })
 
+test('the first phase takes over the account Paid tick (paid at creation, or before phases existed)', () => {
+  const body = fnBody('addPhaseAction')
+  assert.ok(/if \(!last\?\.length\)/.test(body), 'only when adding the first phase')
+  assert.ok(body.includes(".eq('marker', 'paid').is('phase_id', null)"), 'reads the account-level Paid')
+  assert.ok(/insert\(\{ client_id: clientId, phase_id: id, marker: 'paid', done_on: paid\.done_on \}\)/.test(body), 'gives it to the new phase with its date')
+})
+test('the phase lock refuses the tick when its own lookup fails', () => {
+  const body = fnBody('setMarkerAction')
+  assert.ok(body.includes("const { data: phases, error: phasesError } = await session.supabase.from('client_phases')"))
+  assert.ok(body.includes("if (phasesError || onboardedError) throw new Error('Could not check the phases. Try again.')") || body.includes("if (phasesError) throw new Error('Could not check the phases. Try again.')"))
+  assert.ok(body.includes('onboardedError'))
+})
+test('a finished phased account still shows when it was paid', () => {
+  const { paidMarker } = loadTs('src/lib/implementations.ts')
+  const phases = [phase('p1', 1, { actual_start: '2026-10-01' }), phase('p2', 2, { actual_start: '2026-10-20' })]
+  const pm = { p1: [mark('paid', 'p1', '2026-09-30'), mark('onboarded', 'p1')], p2: [mark('paid', 'p2', '2026-10-18'), mark('onboarded', 'p2')] }
+  assert.equal(paidMarker(account({ phases, phaseMarkers: pm }), today).done_on, '2026-09-30')
+  assert.equal(paidMarker(account({ phases, phaseMarkers: { p1: [mark('paid', 'p1', '2026-09-30')] } }), today).done_on, '2026-09-30')
+  assert.equal(paidMarker(account({ markers: [mark('paid', null, '2026-08-01')] }), today).done_on, '2026-08-01')
+})
+
 console.log(`\n${passed} phase billing checks passed.`)

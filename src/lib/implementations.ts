@@ -135,6 +135,15 @@ export function accountStatus(client: StageInput, today = new Date()): AccountSt
   return { stage: phaseStage(current, pm[current.id] ?? [], today), phase: current, plan: phaseAsPlan(current, pm[current.id] ?? []), duePhases }
 }
 
+/** When the account was paid: its current phase's payment, or once every phase is done (no current phase), the first phase's. */
+export function paidMarker(client: StageInput, today = new Date()): ClientMarker | undefined {
+  const status = accountStatus(client, today)
+  const own = markerMap(status.plan.markers ?? client.markers).paid
+  if (own || status.phase || !client.phases?.length) return own
+  const first = [...client.phases].sort((a, b) => a.position - b.position)[0]
+  return markerMap(client.phaseMarkers?.[first.id]).paid
+}
+
 export function accountStage(client: StageInput, today = new Date()): AccountStage {
   return accountStatus(client, today).stage
 }

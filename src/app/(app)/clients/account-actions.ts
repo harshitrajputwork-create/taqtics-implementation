@@ -176,10 +176,12 @@ export async function setMarkerAction(clientId: string, marker: string, done: bo
       // Phases are paid for one by one and end at Onboarding complete; the account is handed over once, after every phase.
       if (key === 'handed_over' && phase) throw new Error('Phases end at Onboarding complete; hand the account over once every phase is done.')
       if (!phase && (key === 'paid' || key === 'handed_over')) {
-        const { data: phases } = await session.supabase.from('client_phases').select('id').eq('client_id', clientId)
+        const { data: phases, error: phasesError } = await session.supabase.from('client_phases').select('id').eq('client_id', clientId)
+        if (phasesError) throw new Error('Could not check the phases. Try again.')
         if (phases?.length) {
           if (key === 'paid') throw new Error('Tick Paid on the phase the payment is for.')
-          const { data: onboarded } = await session.supabase.from('client_markers').select('phase_id').eq('client_id', clientId).eq('marker', 'onboarded').not('phase_id', 'is', null)
+          const { data: onboarded, error: onboardedError } = await session.supabase.from('client_markers').select('phase_id').eq('client_id', clientId).eq('marker', 'onboarded').not('phase_id', 'is', null)
+          if (onboardedError) throw new Error('Could not check the phases. Try again.')
           const open = phases.filter(p => !onboarded?.some(m => m.phase_id === p.id)).length
           if (open) throw new Error(`${open} of ${phases.length} phases are still onboarding.`)
         }
@@ -306,6 +308,14 @@ export async function addPhaseAction(clientId: string): Promise<Result & { id?: 
     const { id } = requireSaved<{ id: string }>(await session.supabase.from('client_phases').insert({ client_id: clientId, position: next, name: `Phase ${next}` }).select('id').single(), 'add the phase')
     // An account with phases is phased.
     await session.supabase.from('clients').update({ rollout: 'phased' }).eq('id', clientId)
+    if (!last?.length) {
+      // Phases are paid for one by one: a payment already ticked on the account belongs to the first phase.
+      const { data: paid } = await session.supabase.from('client_markers').select('done_on').eq('client_id', clientId).eq('marker', 'paid').is('phase_id', null).maybeSingle()
+      if (paid) {
+        requireSaved(await session.supabase.from('client_markers').insert({ client_id: clientId, phase_id: id, marker: 'paid', done_on: paid.done_on }).select('id').single(), 'move the payment to the first phase')
+        await session.supabase.from('client_markers').delete().eq('client_id', clientId).eq('marker', 'paid').is('phase_id', null)
+      }
+    }
     await logAction(session, clientId, 'added a phase', `Phase ${next}`)
     await touch(session, clientId)
     return { id }

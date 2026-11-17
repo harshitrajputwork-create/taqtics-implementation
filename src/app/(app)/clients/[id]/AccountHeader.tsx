@@ -11,7 +11,7 @@ import { countryClock } from '@/lib/timezones'
 import { ClientUpdateIcon } from '@/components/icons'
 import { setAccountFlagAction } from '@/app/(app)/flag-actions'
 import { TicketSizeBadge } from './ClientMetaEditor'
-import { STAGE_COLOR, STAGE_LABEL, accountStatus, phaseAsPlan, daysLeft, formatShort, markerMap, onboardingDay, periodOf, startOf } from '@/lib/implementations'
+import { STAGE_COLOR, STAGE_LABEL, accountStatus, paidMarker, phaseAsPlan, daysLeft, formatShort, markerMap, onboardingDay, periodOf, startOf } from '@/lib/implementations'
 import { formatUsd } from '@/lib/trials'
 import { formatDate, subdomainOf } from '@/lib/utils'
 import MarkerBoxes, { MarkerHeadings, PhaseMarkerStack, accountTarget } from '../MarkerBoxes'
@@ -69,7 +69,7 @@ export default function AccountHeader({ client, phases, phaseMarkers, goLive, li
   const day = onboardingDay(plan)
   const left = daysLeft(plan)
   const period = periodOf(plan)
-  const paid = markerMap(plan.markers ?? client.markers).paid
+  const paid = paidMarker({ ...client, phases, phaseMarkers })
   const running = ['in_progress', 'ending_soon', 'overdue'].includes(stage)
   const start = startOf(plan)
   const laterDue = status.duePhases.filter(p => p.id !== status.phase?.id)
