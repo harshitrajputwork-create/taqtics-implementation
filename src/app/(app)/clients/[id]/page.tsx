@@ -23,6 +23,7 @@ import PlanSection from './PlanSection'
 import PhasesCard from './PhasesCard'
 import AgreedScope from './AgreedScope'
 import AccountActivity from './AccountActivity'
+import type { SentEmailRow } from '@/components/email/SentEmails'
 import { AccountStatusCard, DocumentsCard, GoLiveCard, JourneyCard, TodoCard } from './AccountSideCards'
 import { accountTodos, withPhases } from '@/lib/implementations'
 import type { ClientDocument, ClientDateChange, ClientScopeRow } from '@/lib/types'
@@ -108,6 +109,7 @@ export default async function ClientDetailPage({
     { data: changes, error: changesError },
     { data: latestCount },
     { data: scopeRowsData, error: scopeRowsError },
+    { data: sentRows, error: sentError },
   ] = await Promise.all([
     supabase.from('plan_steps').select('*').eq('client_id', id).order('step_order'),
     supabase.from('deviation_log').select('*, author:profiles!author_id(id, full_name, email)').eq('client_id', id).order('created_at', { ascending: false }),
@@ -132,9 +134,11 @@ export default async function ClientDetailPage({
     supabase.from('client_date_changes').select('*').eq('client_id', id).order('changed_at', { ascending: false }),
     supabase.from('store_counts').select('functional').eq('client_id', id).order('snapshot_date', { ascending: false }).limit(1).maybeSingle(),
     supabase.from('client_scope_rows').select('*').eq('client_id', id).order('position').order('created_at'),
+    // shortcut: the newest 50 with their bodies; page or load bodies on open if an account sends far more.
+    p?.role === 'visitor' ? Promise.resolve({ data: null, error: null }) : supabase.from('sent_emails').select('*, sender:profiles!sender_id(full_name, email)').eq('client_id', id).order('created_at', { ascending: false }).limit(50),
   ])
 
-  if ([planStepsError, deviationLogError, rolloutError, ucGlobalError, ucIndustryError, cucError, actLogError, memError, optsError, spocsError, notesRowsError, docsError, changesError, scopeRowsError].some(Boolean)) {
+  if ([planStepsError, deviationLogError, rolloutError, ucGlobalError, ucIndustryError, cucError, actLogError, memError, optsError, spocsError, notesRowsError, docsError, changesError, scopeRowsError, sentError].some(Boolean)) {
     throw new Error('Could not load the client details. Try again.')
   }
   // Existing clients remain readable during rollout of the optional scope
@@ -238,7 +242,7 @@ export default async function ClientDetailPage({
           <div className="space-y-4 min-w-0">
             <PlanSection client={typedClient} phases={phases} phaseMarkers={phaseMarkers} canEdit={canEdit} />
             <AccountActivity
-              clientId={id} clientName={typedClient.name} showHubspot={profile?.role !== 'visitor'} hubspotLinked={profile?.role !== 'visitor' && !!typedClient.hubspot_deal_id} notes={clientNotes} dateChanges={dateChanges} members={members} currentUserId={currentUserId} canEdit={canEdit} canWrite={canWrite} flagged={!!typedClient.flagged}
+              clientId={id} clientName={typedClient.name} showHubspot={profile?.role !== 'visitor'} emails={sentRows ? sentRows as SentEmailRow[] : undefined} hubspotLinked={profile?.role !== 'visitor' && !!typedClient.hubspot_deal_id} notes={clientNotes} dateChanges={dateChanges} members={members} currentUserId={currentUserId} canEdit={canEdit} canWrite={canWrite} flagged={!!typedClient.flagged}
               inputs={workflow(['setup'])} inputsCount={signedScope ? `${dependencies.filter(d => d.received_on).length}/${dependencies.length}` : undefined}
               deviations={<DeviationLogSection entries={typedLog} clientId={id} canEdit={canEdit} members={members} />} deviationsCount={typedLog.length}
               activity={<ActivityLog entries={activityLog} />}

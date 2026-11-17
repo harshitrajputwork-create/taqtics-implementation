@@ -330,3 +330,5 @@ svg.lucide { stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; fle
 /* A fill-in token. Any token still in the editor has no value yet, so it shows in amber. */
 .fill-in { display:inline-block; padding:0 6px; border-radius:6px; font-size:.92em; line-height:1.5; background:rgb(var(--b-amber-100)); color:rgb(var(--t-amber-800)); border:1px solid rgb(var(--b-amber-300)); white-space:nowrap; }
 .fill-in.ProseMirror-selectednode { outline:2px solid var(--focus); }
+/* In the compose preview a token with a value reads as plain text, dotted so the sender sees it is filled per contact. */
+.fill-in.is-filled { padding:0; border:0; border-bottom:1px dotted currentColor; border-radius:0; background:none; color:inherit; font-size:inherit; white-space:normal; }

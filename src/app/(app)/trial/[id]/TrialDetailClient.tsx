@@ -20,6 +20,7 @@ import TrialHeader from './TrialHeader'
 import TrialMilestonesCard from './TrialMilestonesCard'
 import TrialUseCases from './TrialUseCases'
 import TrialNotes from './TrialNotes'
+import type { SentEmailRow } from '@/components/email/SentEmails'
 import ClientSpocs from '../../clients/[id]/ClientSpocs'
 
 const STATUSES = TRIAL_STATUSES
@@ -60,11 +61,12 @@ function SentimentPicker({ value, onChange, labelledBy, disabled }: { value: Tri
 }
 
 export default function TrialDetailClient({
-  trial, credentials: initialCredentials, notes, useCases, contacts, currentUserId, configOptions, members, isAdmin, isVisitor,
+  trial, credentials: initialCredentials, notes, useCases, contacts, emails, currentUserId, configOptions, members, isAdmin, isVisitor,
 }: {
   trial: TrialAccount
   useCases: TrialUseCase[]
   contacts: TrialContact[]
+  emails: SentEmailRow[] | undefined
   credentials: DemoCredential[] | null
   notes: ClientNoteEntry[]
   currentUserId: string
@@ -551,7 +553,7 @@ export default function TrialDetailClient({
       {/* Right column — working content */}
       <div className="space-y-6">
       <TrialUseCases trialId={trial.id} requirement={trial.use_case_notes} useCases={useCases} modules={moduleOptions} canEdit={!isVisitor} />
-      <TrialNotes trialId={trial.id} trialName={trial.name} showHubspot={!isVisitor} hubspotLinked={!isVisitor && !!trial.hubspot_deal_id} notes={notes} members={members} currentUserId={currentUserId} canEdit={!isVisitor} flagged={!!trial.flagged} milestones={trial.milestones} />
+      <TrialNotes trialId={trial.id} trialName={trial.name} showHubspot={!isVisitor} hubspotLinked={!isVisitor && !!trial.hubspot_deal_id} emails={emails} notes={notes} members={members} currentUserId={currentUserId} canEdit={!isVisitor} flagged={!!trial.flagged} milestones={trial.milestones} />
       </div>
     </div>
   )

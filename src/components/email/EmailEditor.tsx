@@ -12,25 +12,30 @@ import {
   Minus, Quote, RemoveFormatting, Strikethrough, Underline as UnderlineIcon,
 } from 'lucide-react'
 import Select from '@/components/ui/Select'
-import { FILL_INS } from '@/lib/email-fillins'
+import { FILL_INS, type FillKey, type FillValues } from '@/lib/email-fillins'
 import { imageFits } from '@/lib/email-images'
 
 const IMAGE_MAX = 2 * 1024 * 1024
 const HIGHLIGHT = '#fde68a'
 const labelOf = (key: string) => FILL_INS.find(f => f.key === key)?.label ?? key
 
-/** A fill-in token. fillHtml (src/lib/email-fillins.ts) replaces `<span data-fill="key">` with the value at compose time. */
-const FillIn = Node.create({
+/** A fill-in token. fillHtml (src/lib/email-fillins.ts) replaces `<span data-fill="key">` with the value at send time.
+ *  With `values` (the compose preview) a token shows its value; one with no value stays amber. */
+const FillIn = Node.create<{ values?: FillValues }>({
   name: 'fillIn',
   group: 'inline',
   inline: true,
   atom: true,
+  addOptions() { return { values: undefined } },
   addAttributes() {
     return { key: { default: null, parseHTML: el => el.getAttribute('data-fill') } }
   },
   parseHTML() { return [{ tag: 'span[data-fill]' }] },
-  renderHTML({ node }) { return ['span', { 'data-fill': node.attrs.key, class: 'fill-in' }, labelOf(node.attrs.key)] },
-  renderText({ node }) { return `{${labelOf(node.attrs.key)}}` },
+  renderHTML({ node }) {
+    const value = this.options.values?.[node.attrs.key as FillKey]
+    return ['span', { 'data-fill': node.attrs.key, class: value ? 'fill-in is-filled' : 'fill-in' }, value ?? labelOf(node.attrs.key)]
+  },
+  renderText({ node }) { return this.options.values?.[node.attrs.key as FillKey] ?? `{${labelOf(node.attrs.key)}}` },
 })
 
 const BLOCKS = [
@@ -53,8 +58,8 @@ function Tool({ label, active, onClick, children }: { label: string; active?: bo
 
 const Sep = () => <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-gray-200" />
 
-/** `value` is the starting HTML only; to load different content, remount with a new `key`. */
-export default function EmailEditor({ value, onChange }: { value: string; onChange: (html: string) => void }) {
+/** `value` and `values` are read once; to load different content or preview values, remount with a new `key`. */
+export default function EmailEditor({ value, onChange, values }: { value: string; onChange: (html: string) => void; values?: FillValues }) {
   const [error, setError] = useState('')
   const [linking, setLinking] = useState<string | null>(null)
   const imageInput = useRef<HTMLInputElement>(null)
@@ -67,7 +72,7 @@ export default function EmailEditor({ value, onChange }: { value: string; onChan
       Highlight.configure({ multicolor: true }),
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
       Image.configure({ allowBase64: true }),
-      FillIn,
+      FillIn.configure({ values }),
     ],
     content: value,
     editorProps: { attributes: { class: 'email-body', 'aria-label': 'Email body', 'aria-multiline': 'true', role: 'textbox' } },

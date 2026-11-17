@@ -8,7 +8,7 @@ const BASE = 'https://api.hubapi.com'
 // HUBSPOT_DEFINED association type ids (from-object -> to-object).
 // Checked against https://developers.hubspot.com/docs/api-reference/crm-associations-v4/guide
 // (deal->company 341, deal->primary company 5, contact->company 279, note->contact 202 are not all used here).
-const ASSOC = { noteToDeal: 214, noteToCompany: 190, dealToPrimaryCompany: 5, dealToContact: 3 } as const
+const ASSOC = { noteToDeal: 214, noteToCompany: 190, dealToPrimaryCompany: 5, dealToContact: 3, emailToDeal: 210, emailToCompany: 186, emailToContact: 198 } as const
 const assoc = (id: string, associationTypeId: number) => ({ to: { id }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId }] })
 
 export class HubspotError extends Error {
@@ -207,14 +207,17 @@ const createObject = async (path: string, body: unknown) => (await post<{ id: st
 export const createCompany = (name: string, country: string | null) =>
   createObject('companies', { properties: { name, ...(country ? { country } : {}) } })
 
+export async function findContactIdByEmail(email: string): Promise<string | null> {
+  const r = await post<Page>('/crm/v3/objects/contacts/search', {
+    filterGroups: [{ filters: [{ propertyName: 'email', operator: 'EQ', value: email }] }],
+    limit: 1,
+  })
+  return r.results[0]?.id ?? null
+}
+
 export async function findOrCreateContact(p: { name: string; email: string | null; phone: string | null }): Promise<string> {
-  if (p.email) {
-    const r = await post<Page>('/crm/v3/objects/contacts/search', {
-      filterGroups: [{ filters: [{ propertyName: 'email', operator: 'EQ', value: p.email }] }],
-      limit: 1,
-    })
-    if (r.results[0]) return r.results[0].id
-  }
+  const found = p.email ? await findContactIdByEmail(p.email) : null
+  if (found) return found
   const [first, ...rest] = p.name.trim().split(/\s+/)
   return createObject('contacts', {
     properties: { firstname: first, ...(rest.length ? { lastname: rest.join(' ') } : {}), ...(p.email ? { email: p.email } : {}), ...(p.phone ? { phone: p.phone } : {}) },
@@ -241,6 +244,22 @@ export function createNote(p: { dealId: string; companyIds: string[]; body: stri
   return createObject('notes', {
     properties: { hs_note_body: p.body, hs_timestamp: p.at },
     associations: [assoc(p.dealId, ASSOC.noteToDeal), ...p.companyIds.map(c => assoc(c, ASSOC.noteToCompany))],
+  })
+}
+
+/** An email sent from the app, logged as outgoing on the deal, its companies and the HubSpot contact with that address. */
+export function createEmail(p: { dealId: string; companyIds: string[]; contactId: string | null; subject: string; html: string; text: string; fromEmail: string; toEmail: string; at: string }): Promise<string> {
+  return createObject('emails', {
+    properties: {
+      hs_timestamp: p.at, hs_email_direction: 'EMAIL', hs_email_status: 'SENT',
+      hs_email_subject: p.subject, hs_email_html: p.html, hs_email_text: p.text,
+      hs_email_headers: JSON.stringify({ from: { email: p.fromEmail }, to: [{ email: p.toEmail }] }),
+    },
+    associations: [
+      assoc(p.dealId, ASSOC.emailToDeal),
+      ...p.companyIds.map(c => assoc(c, ASSOC.emailToCompany)),
+      ...(p.contactId ? [assoc(p.contactId, ASSOC.emailToContact)] : []),
+    ],
   })
 }
 

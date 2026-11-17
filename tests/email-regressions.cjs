@@ -213,4 +213,105 @@ test('the contacts card says "Contacts" on trials and keeps "Client contacts" on
   assert.equal((src.match(/Client contacts/g) || []).length, 1, 'the only "Client contacts" text is the client branch')
 })
 
+const sendSrc = () => fs.readFileSync('src/app/(app)/email-actions.ts', 'utf8')
+const sendBody = () => sendSrc().split('export async function sendEmailAction')[1].split('\nexport async function')[0]
+test('sendEmailAction loads recipients from the account, and refuses strangers and oversized files before touching Gmail', () => {
+  const src = sendSrc(), body = sendBody(), at = s => body.indexOf(s)
+  assert.match(src, /from\('client_spocs'\)\.select\([^)]*\)\.eq\('client_id', accountId\)/)
+  assert.match(src, /from\('trial_contacts'\)\.select\([^)]*\)\.eq\('trial_account_id', accountId\)/)
+  assert.match(body, /contactsOf\(supabase, input\.kind, input\.accountId\)\.in\('id', ids\)/)
+  const token = at('accessToken(')
+  assert.ok(token > 0)
+  assert.ok(at('NOT_ON_ACCOUNT') > 0 && at('NOT_ON_ACCOUNT') < token, 'the stranger refusal comes first')
+  assert.match(src, /const NOT_ON_ACCOUNT = "That contact isn't on this account\."/)
+  assert.ok(at('> ATTACHMENTS_MAX') > 0 && at('> ATTACHMENTS_MAX') < token, 'the 25 MB check comes first')
+  assert.ok(at('.info(') > 0 && at('.info(') < at('> ATTACHMENTS_MAX'), 'upload sizes come from Storage')
+  assert.ok(at("status: 'sending'") > 0 && at("status: 'sending'") < at('sendRaw('), 'the record is written before the send')
+  assert.match(body, /instanceof GmailReconnect\) return \{ results: \[\], reconnect: true/)
+})
+
+test('createEmail logs an outgoing email on the deal (210), its companies (186) and the contact (198)', async () => {
+  const { createEmail } = loadTs('src/lib/hubspot.ts', { react: { cache: fn => fn }, 'server-only': {} })
+  process.env.HUBSPOT_ACCESS_TOKEN = 'test'; let sent
+  const realFetch = globalThis.fetch
+  globalThis.fetch = async (url, init) => { sent = { url, body: JSON.parse(init.body) }; return new Response(JSON.stringify({ id: '77' }), { status: 201 }) }
+  try {
+    const id = await createEmail({ dealId: 'd1', companyIds: ['c1', 'c2'], contactId: 'p1', subject: 'Hi', html: '<p>Hi</p>', text: 'Hi', fromEmail: 'r@taqtics.co', toEmail: 'a@x.com', at: '2026-11-17T10:00:00.000Z' })
+    assert.equal(id, '77'); assert.match(sent.url, /\/crm\/v3\/objects\/emails$/)
+    assert.equal(sent.body.properties.hs_email_direction, 'EMAIL'); assert.equal(sent.body.properties.hs_email_status, 'SENT')
+    assert.deepEqual(sent.body.associations.map(a => [a.to.id, a.types[0].associationTypeId]), [['d1', 210], ['c1', 186], ['c2', 186], ['p1', 198]])
+    await createEmail({ dealId: 'd1', companyIds: [], contactId: null, subject: 'Hi', html: '', text: '', fromEmail: 'r@taqtics.co', toEmail: 'a@x.com', at: '2026-11-17T10:00:00.000Z' })
+    assert.deepEqual(sent.body.associations.map(a => a.types[0].associationTypeId), [210])
+  } finally { globalThis.fetch = realFetch; delete process.env.HUBSPOT_ACCESS_TOKEN }
+})
+
+class FakeReconnect extends Error {}
+function sendHarness(results, { storedSize = 1, reconnect = false } = {}) {
+  const calls = [], writes = []
+  const storage = { info: async p => { calls.push(['info', p]); return { data: { size: storedSize, contentType: 'application/pdf' }, error: null } }, download: async () => ({ data: new Blob(['x']), error: null }), remove: async ps => { calls.push(['remove', ps]); return { error: null } } }
+  const db = fakeDb(results, writes)
+  const mutations = loadTs('src/lib/mutations.ts', { '@/lib/supabase/server': {} })
+  const actions = loadTs('src/app/(app)/email-actions.ts', {
+    'next/cache': { revalidatePath() {} },
+    '@/lib/supabase/server': { getSessionUser: async () => ({ user: { id: 'u1' } }) },
+    '@/lib/supabase/admin': { createAdminClient: () => ({ from: (...a) => db.from(...a), storage: { from: () => storage } }) },
+    '@/lib/mutations': { ...mutations, requireMutation: async () => ({ supabase: db, user: { id: 'u1' }, role: 'member' }), requireClientOwner: async () => {} },
+    '@/lib/gmail': { GmailReconnect: FakeReconnect, gmailConfigured: () => true, accessToken: async () => { calls.push(['token']); if (reconnect) throw new FakeReconnect('Reconnect Gmail to send email.'); return 't' }, sendRaw: async (t, raw) => { calls.push(['send', raw]); return { id: 'g1' } } },
+    '@/lib/secret-box': {},
+    '@/lib/hubspot': {},
+    '@/lib/email-html': { sanitizeEmailHtml: s => s, htmlToPlainText: s => s, extractInlineImages: html => ({ html, inline: [] }) },
+  })
+  return { actions, calls, writes }
+}
+const C = '44444444-4444-4444-8444-444444444444'
+const account = { clients: { data: { id: 'a1', name: 'Acme', sales_spoc: null, account_url: null, markers: [], phases: [] } }, profiles: { data: { full_name: 'Ritik', email: 'r@taqtics.co' } } }
+const sendInput = over => ({ kind: 'client', accountId: 'a1', contactIds: [C], templateId: null, subject: 'Hi', bodyHtml: '<p>Hi</p>', templateFileIds: [], uploads: [], ...over })
+test('a contact id from another account is refused and nothing is sent or recorded', async () => {
+  const { actions, calls, writes } = sendHarness({ ...account, 'client_spocs[]': { data: [], error: null } })
+  assert.deepEqual(await actions.sendEmailAction(sendInput()), { results: [], error: "That contact isn't on this account." })
+  assert.deepEqual(calls, []); assert.deepEqual(writes, [])
+})
+test('template files plus added files over 25 MB are refused using stored sizes, before any Gmail call', async () => {
+  const T6 = '55555555-5555-4555-8555-555555555555'
+  const { actions, calls, writes } = sendHarness({
+    ...account, 'client_spocs[]': { data: [{ id: C, name: 'Ana Rao', email: 'a@x.com' }], error: null },
+    email_templates: { data: { id: T6, name: 'Kick-off' } },
+    'email_template_files[]': { data: [{ id: F, name: 'plan.pdf', path: `templates/${T6}/${F}-plan.pdf`, size: 20 * 1024 * 1024, content_type: 'application/pdf' }], error: null },
+  }, { storedSize: 6 * 1024 * 1024 })
+  const upload = { path: `uploads/u1/${F}-deck.pdf`, name: 'deck.pdf', size: 1, contentType: 'application/pdf' }
+  assert.deepEqual(await actions.sendEmailAction(sendInput({ templateId: T6, templateFileIds: [F], uploads: [upload] })), { results: [], error: "Attachments are over Gmail's 25 MB limit." })
+  assert.deepEqual(calls, [['info', upload.path]]); assert.deepEqual(writes, [])
+})
+test("another user's upload path is refused before Storage or Gmail is touched", async () => {
+  const { actions, calls } = sendHarness({ ...account, 'client_spocs[]': { data: [{ id: C, name: 'Ana Rao', email: 'a@x.com' }], error: null } })
+  for (const path of [`uploads/u2/${F}-a.pdf`, `uploads/u1/../u2/${F}-a.pdf`, `templates/${T}/${F}-a.pdf`]) {
+    const r = await actions.sendEmailAction(sendInput({ uploads: [{ path, name: 'a.pdf', size: 1, contentType: 'application/pdf' }] }))
+    assert.deepEqual(r.results, []); assert.ok(r.error, path)
+  }
+  assert.deepEqual(calls, [])
+})
+test('a refused Gmail permission asks to reconnect and records nothing', async () => {
+  const { actions, calls, writes } = sendHarness({ ...account, 'client_spocs[]': { data: [{ id: C, name: 'Ana Rao', email: 'a@x.com' }], error: null } }, { reconnect: true })
+  const r = await actions.sendEmailAction(sendInput())
+  assert.equal(r.reconnect, true); assert.deepEqual(r.results, [])
+  assert.deepEqual(calls, [['token']]); assert.deepEqual(writes, [])
+})
+test('an unfilled fill-in is refused and nothing is sent', async () => {
+  const { actions, calls, writes } = sendHarness({ ...account, 'client_spocs[]': { data: [{ id: C, name: 'Ana Rao', email: 'a@x.com' }], error: null }, gmail_connections: { data: { google_email: 'r@taqtics.co' } } })
+  const r = await actions.sendEmailAction(sendInput({ bodyHtml: '<p>Live on <span data-fill="go_live_date">Go-live date</span></p>' }))
+  assert.deepEqual(r, { results: [], error: 'Fill in or remove the highlighted fields first.' })
+  assert.ok(!calls.some(c => c[0] === 'send')); assert.deepEqual(writes, [])
+})
+test('each ticked contact gets their own email: recorded as sending, sent, then marked sent', async () => {
+  const D = '66666666-6666-4666-8666-666666666666'
+  const { actions, calls, writes } = sendHarness({
+    ...account, 'client_spocs[]': { data: [{ id: C, name: 'Ana Rao', email: 'a@x.com' }, { id: D, name: 'Bo Li', email: 'b@x.com' }], error: null },
+    gmail_connections: { data: { google_email: 'r@taqtics.co' } }, sent_emails: { data: { id: 's1' } },
+  })
+  const r = await actions.sendEmailAction(sendInput({ contactIds: [C, D], bodyHtml: '<p>Hi <span data-fill="contact_first_name">x</span></p>' }))
+  assert.deepEqual(r, { results: [{ contactId: C, status: 'sent', hubspot: 'not_linked' }, { contactId: D, status: 'sent', hubspot: 'not_linked' }] })
+  assert.deepEqual(calls.filter(c => c[0] === 'send').map(c => c[1].match(/^To: .*$/m)[0]), ['To: "Ana Rao" <a@x.com>', 'To: "Bo Li" <b@x.com>'])
+  assert.deepEqual(writes.filter(w => w[0] === 'sent_emails').map(w => w[1]), ['insert', 'update', 'insert', 'update'])
+})
+
 Promise.all(pending).then(() => console.log(`\n${passed} email checks passed.`))

@@ -11,6 +11,7 @@ import { STAGE_COLOR, STAGE_LABEL, formatUsd, trialDays, trialDaysLeft, trialLen
 import { formatDate, subdomainOf } from '@/lib/utils'
 import MilestoneBoxes, { MilestoneHeadings } from '../MilestoneBoxes'
 import TrialDetailsForm from './TrialDetailsForm'
+import ComposeEmail from '@/components/email/ComposeEmail'
 import type { ConfigOption, Profile, TrialAccount } from '@/lib/types'
 
 function Stat({ label, children }: { label: string; children: React.ReactNode }) {
@@ -76,6 +77,7 @@ export default function TrialHeader({ trial, configOptions, members, isAdmin, is
             </a>
           )}
           <FirstLoginGuideButton accountUrl={trial.trial_url} className="px-3 py-1.5 text-xs" />
+          {!isVisitor && <ComposeEmail kind="trial" accountId={trial.id} />}
           {!isVisitor && (
             <button type="button" onClick={() => onEditingChange(!editing)} aria-expanded={editing} className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border ${editing ? 'border-purple-300 bg-purple-50 text-purple-700' : 'border-gray-200 text-gray-700 hover:bg-gray-50'}`}>
               <SquarePen className="w-3.5 h-3.5" aria-hidden="true" />Edit details

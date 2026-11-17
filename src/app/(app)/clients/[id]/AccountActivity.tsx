@@ -9,6 +9,7 @@ import DateInput from '@/components/ui/DateInput'
 import MentionTextarea from '@/components/MentionTextarea'
 import RichText from '@/components/RichText'
 import HubspotLogs from '@/components/HubspotLogs'
+import SentEmails, { type SentEmailRow } from '@/components/email/SentEmails'
 import { hubspotNoteLabel } from '@/lib/hubspot-format'
 import { CompleteIcon } from '@/components/icons'
 import { setAccountFlagAction } from '@/app/(app)/flag-actions'
@@ -19,7 +20,7 @@ import { formatDate, todayIso } from '@/lib/utils'
 import { addClientNoteAction, deleteClientNoteAction, toggleNoteDeadlineDoneAction } from './actions'
 import type { ClientDateChange, ClientNoteEntry, Profile } from '@/lib/types'
 
-type Tab = 'all' | 'sales' | 'impl' | 'inputs' | 'deviations' | 'changes' | 'private' | 'hubspot'
+type Tab = 'all' | 'sales' | 'impl' | 'inputs' | 'deviations' | 'changes' | 'private' | 'emails' | 'hubspot'
 type Team = 'sales' | 'impl'
 type Kind = 'note' | 'meeting' | 'call' | 'email'
 const KIND_LABEL: Record<string, string> = { note: 'Note', meeting: 'Meeting', call: 'Call', email: 'Email' }
@@ -60,11 +61,13 @@ function NoteCard({ note, currentUserId, flagged, canResolve, busy, hubspotLinke
 }
 
 /** Notes, client inputs, deviations, changes and private notes for one account, in tabs. */
-export default function AccountActivity({ clientId, clientName, showHubspot, hubspotLinked, notes: initial, dateChanges, members, currentUserId, canEdit, canWrite, flagged, inputs, inputsCount, deviations, deviationsCount, activity }: {
+export default function AccountActivity({ clientId, clientName, showHubspot, hubspotLinked, emails, notes: initial, dateChanges, members, currentUserId, canEdit, canWrite, flagged, inputs, inputsCount, deviations, deviationsCount, activity }: {
   clientId: string
   clientName: string
   showHubspot: boolean
   hubspotLinked: boolean
+  /** Sent emails; left out for visitors, who get no Emails tab. */
+  emails?: SentEmailRow[]
   notes: ClientNoteEntry[]
   dateChanges: ClientDateChange[]
   members: Profile[]
@@ -104,6 +107,7 @@ export default function AccountActivity({ clientId, clientName, showHubspot, hub
     { key: 'deviations', label: 'Deviations', count: deviationsCount },
     { key: 'changes', label: 'Change log', count: dateChanges.length },
     { key: 'private', label: 'Private notes', count: mine.length },
+    ...(emails ? [{ key: 'emails' as const, label: 'Emails', count: emails.length }] : []),
     ...(showHubspot ? [{ key: 'hubspot' as const, label: 'HubSpot logs', count: hubspotCount ?? '—' }] : []),
   ]
   const shown = tab === 'private' ? mine : tab === 'sales' || tab === 'impl' ? team_.filter(n => n.note_team === tab) : team_
@@ -194,6 +198,7 @@ export default function AccountActivity({ clientId, clientName, showHubspot, hub
             ))}
           </>
         )}
+        {tab === 'emails' && emails && <SentEmails emails={emails} />}
         {tab === 'hubspot' && showHubspot && <HubspotLogs kind="client" accountId={clientId} accountName={clientName} accent="blue" hubspotLinked={hubspotLinked} onCount={setHubspotCount} />}
         {tab === 'inputs' && (inputs ?? <p className="text-xs text-gray-400 text-center py-5">No client inputs yet.</p>)}
         {tab === 'deviations' && deviations}

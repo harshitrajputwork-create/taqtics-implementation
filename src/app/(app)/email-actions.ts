@@ -1,11 +1,19 @@
 'use server'
 
+import { randomUUID } from 'node:crypto'
+import { revalidatePath } from 'next/cache'
 import { getSessionUser } from '@/lib/supabase/server'
-import { requireMutation } from '@/lib/mutations'
+import { actionError, logAction, requireClientOwner, requireMutation, type MutationSession } from '@/lib/mutations'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { gmailConfigured } from '@/lib/gmail'
+import { GmailReconnect, accessToken, gmailConfigured, sendRaw } from '@/lib/gmail'
 import { open } from '@/lib/secret-box'
-import type { GmailStatus } from '@/lib/types'
+import { extractInlineImages, htmlToPlainText, sanitizeEmailHtml } from '@/lib/email-html'
+import { buildMime } from '@/lib/email-mime'
+import { fillHtml, fillInValues, fillSubject, hasFillIns, type FillSource } from '@/lib/email-fillins'
+import { accountStatus, startOf, withPhases } from '@/lib/implementations'
+import { createEmail, findContactIdByEmail, getDeal } from '@/lib/hubspot'
+import { requiredText } from '@/lib/validation'
+import type { Client, EmailTemplate, EmailTemplateFile, GmailStatus } from '@/lib/types'
 
 export async function gmailStatusAction(): Promise<GmailStatus> {
   const configured = gmailConfigured()
@@ -34,4 +42,243 @@ export async function disconnectGmailAction(): Promise<{ error?: string }> {
   } catch (e) {
     return { error: e instanceof Error ? e.message : 'Could not disconnect Gmail. Try again.' }
   }
+}
+
+const BUCKET = 'email-files'
+const ATTACHMENTS_MAX = 25 * 1024 * 1024
+const TOO_BIG = "Attachments are over Gmail's 25 MB limit."
+const NOT_ON_ACCOUNT = "That contact isn't on this account."
+const UNFILLED = 'Fill in or remove the highlighted fields first.'
+type Kind = 'client' | 'trial'
+type Supabase = MutationSession['supabase']
+type Person = { full_name: string | null; email: string } | null | undefined
+const nameOf = (p: Person) => p?.full_name || p?.email || null
+
+const contactsOf = (supabase: Supabase, kind: Kind, accountId: string) => kind === 'client'
+  ? supabase.from('client_spocs').select('id, name, email').eq('client_id', accountId)
+  : supabase.from('trial_contacts').select('id, name, email').eq('trial_account_id', accountId)
+
+/** Upload paths come from the browser, so each must be a file this user uploaded under a name we gave it. */
+const ownUpload = (userId: string, path: unknown) =>
+  typeof path === 'string' && path.startsWith(`uploads/${userId}/`) && /^[0-9a-f-]{36}-[\w.-]+$/i.test(path.slice(`uploads/${userId}/`.length))
+
+/** Members send from trials; on clients only the owner or an admin can. */
+async function requireSender(kind: Kind, accountId: string) {
+  const session = await requireMutation('member')
+  if (kind === 'client') await requireClientOwner(session, accountId)
+  else if (kind === 'trial') {
+    const { data } = await session.supabase.from('trial_accounts').select('id').eq('id', accountId).maybeSingle()
+    if (!data) throw new Error('This trial could not be found. Refresh and try again.')
+  } else throw new Error('Choose an account to send from.')
+  return session
+}
+
+/** Who may send, plus the account values fill-ins come from (spec table). The compose box and sending share these. */
+async function loadAccount(kind: Kind, accountId: string) {
+  const session = await requireSender(kind, accountId)
+  const { supabase, user } = session
+  const { data: me } = await supabase.from('profiles').select('full_name, email').eq('id', user.id).single()
+  const senderName = nameOf(me) ?? user.email ?? ''
+  if (kind === 'client') {
+    const [{ data: client }, { data: rollout }] = await Promise.all([
+      supabase.from('clients').select('*, owner:profiles!owner_id(full_name, email), markers:client_markers(client_id, phase_id, marker, done_on, done_by, done_by_name), phases:client_phases(*, owner:profiles!owner_id(full_name, email))').eq('id', accountId).maybeSingle(),
+      supabase.from('rollout_confirmations').select('confirmed_date').eq('client_id', accountId).maybeSingle(),
+    ])
+    if (!client) throw new Error('This client could not be found. Refresh and try again.')
+    // A phased account is measured on its current phase: its start, its go-live and its owner.
+    const status = accountStatus(withPhases(client as Client))
+    const base: Omit<FillSource, 'contactName' | 'senderName'> = {
+      kind, accountName: client.name, salesSpoc: client.sales_spoc,
+      implSpoc: nameOf(status.phase?.owner) ?? nameOf(client.owner),
+      start: startOf(status.plan),
+      goLive: status.phase ? status.phase.go_live_date : rollout?.confirmed_date ?? null,
+      platformUrl: client.account_url,
+    }
+    return { session, senderName, base, dealId: (client.hubspot_deal_id as string | null) ?? null }
+  }
+  const { data: trial } = await supabase.from('trial_accounts').select('name, sales_spoc, trial_start_date, trial_url, hubspot_deal_id, owner:profiles!owner_id(full_name, email)').eq('id', accountId).maybeSingle()
+  if (!trial) throw new Error('This trial could not be found. Refresh and try again.')
+  const base: Omit<FillSource, 'contactName' | 'senderName'> = {
+    kind, accountName: trial.name, salesSpoc: trial.sales_spoc, implSpoc: nameOf(trial.owner as unknown as Person),
+    start: trial.trial_start_date, goLive: null, platformUrl: trial.trial_url,
+  }
+  return { session, senderName, base, dealId: (trial.hubspot_deal_id as string | null) ?? null }
+}
+
+export async function composeContextAction(kind: Kind, accountId: string): Promise<{
+  base: Omit<FillSource, 'contactName' | 'senderName'>
+  senderName: string
+  contacts: { id: string; name: string; email: string | null }[]
+  templates: (EmailTemplate & { files: EmailTemplateFile[] })[]
+  gmail: GmailStatus
+} | { error: string }> {
+  try {
+    const { session, senderName, base } = await loadAccount(kind, accountId)
+    const [contacts, templates, gmail] = await Promise.all([
+      contactsOf(session.supabase, kind, accountId).order('sort_order'),
+      session.supabase.from('email_templates').select('*, files:email_template_files(*)').order('name'),
+      gmailStatusAction(),
+    ])
+    if (contacts.error || templates.error) throw new Error('Could not load the contacts and templates. Try again.')
+    return { base, senderName, contacts: contacts.data ?? [], templates: templates.data ?? [], gmail }
+  } catch (e) { return actionError(e) }
+}
+
+export async function composeUploadUrlAction(kind: Kind, accountId: string, name: string, size: number, contentType: string): Promise<{ path: string; token: string } | { error: string }> {
+  try {
+    const { user } = await requireSender(kind, accountId)
+    requiredText(name, 'File name', 255)
+    if (!Number.isInteger(size) || size <= 0) throw new Error('That file is empty.')
+    if (size > ATTACHMENTS_MAX) throw new Error(TOO_BIG)
+    if (typeof contentType !== 'string' || contentType.length > 255) throw new Error('That file type is not supported.')
+    const safe = name.trim().replace(/[^\w.-]+/g, '_').slice(-100)
+    const { data, error } = await createAdminClient().storage.from(BUCKET).createSignedUploadUrl(`uploads/${user.id}/${randomUUID()}-${safe}`)
+    if (error || !data) throw new Error('Could not start the upload. Try again.')
+    return { path: data.path, token: data.token }
+  } catch (e) { return actionError(e) }
+}
+
+type SendResult = { contactId: string; status: 'sent' | 'failed'; error?: string; hubspot: 'logged' | 'failed' | 'not_linked' }
+
+export async function sendEmailAction(input: {
+  kind: Kind
+  accountId: string
+  contactIds: string[]
+  templateId: string | null
+  subject: string
+  bodyHtml: string
+  templateFileIds: string[]
+  uploads: { path: string; name: string; size: number; contentType: string }[]
+}): Promise<{ results: SendResult[]; error?: string; reconnect?: boolean }> {
+  try {
+    // 1. A member allowed to send from this account.
+    const { session, senderName, base, dealId } = await loadAccount(input.kind, input.accountId)
+    const { supabase, user } = session
+
+    // 2. Recipients are read from the account by id; an address never comes from the browser.
+    const ids = [...new Set(Array.isArray(input.contactIds) ? input.contactIds : [])]
+    if (!ids.length) throw new Error('Tick at least one contact.')
+    const { data: contacts, error: contactsError } = await contactsOf(supabase, input.kind, input.accountId).in('id', ids)
+    if (contactsError || !contacts || contacts.length !== ids.length) throw new Error(NOT_ON_ACCOUNT)
+    const noEmail = contacts.find(c => !c.email?.trim())
+    if (noEmail) throw new Error(`${noEmail.name} has no email address.`)
+
+    // 3. Template files by id, from the chosen template only.
+    let template: { id: string; name: string } | null = null
+    if (input.templateId) {
+      const { data } = await supabase.from('email_templates').select('id, name').eq('id', input.templateId).maybeSingle()
+      if (!data) throw new Error('This template could not be found. Refresh and try again.')
+      template = data
+    }
+    const fileIds = [...new Set(Array.isArray(input.templateFileIds) ? input.templateFileIds : [])]
+    let files: { name: string; path: string; size: number; content_type: string }[] = []
+    if (fileIds.length) {
+      if (!template) throw new Error("That file isn't on this template. Refresh and try again.")
+      const prefix = `templates/${template.id}/`
+      const { data, error } = await supabase.from('email_template_files').select('id, name, path, size, content_type').eq('template_id', template.id).in('id', fileIds)
+      if (error || !data || data.length !== fileIds.length || data.some(f => !f.path.startsWith(prefix) || f.path.includes('..'))) throw new Error("That file isn't on this template. Refresh and try again.")
+      files = data
+    }
+
+    // 4. Added files: only this user's own uploads.
+    const uploads = Array.isArray(input.uploads) ? input.uploads : []
+    if (uploads.some(u => !ownUpload(user.id, u?.path))) throw new Error('That file could not be found. Add it again.')
+    const storage = createAdminClient().storage.from(BUCKET)
+    // The size the browser reports is not trusted; the stored object's size is.
+    const added = await Promise.all(uploads.map(async u => {
+      const { data, error } = await storage.info(u.path)
+      if (error || !data?.size) throw new Error('A file did not finish uploading. Add it again.')
+      return { name: requiredText(u.name, 'File name', 255), path: u.path, size: data.size, content_type: data.contentType || 'application/octet-stream' }
+    }))
+
+    // 5. Gmail's limit, counting template files and added files.
+    if ([...files, ...added].reduce((sum, f) => sum + f.size, 0) > ATTACHMENTS_MAX) throw new Error(TOO_BIG)
+
+    // 6.
+    const subject = requiredText(input.subject, 'Subject', 500)
+    const body = sanitizeEmailHtml(typeof input.bodyHtml === 'string' ? input.bodyHtml : '')
+
+    // 7. Nothing is recorded or sent when Google refuses the stored permission.
+    if (!gmailConfigured()) throw new Error("Gmail sending isn't set up yet.")
+    let token: string
+    try { token = await accessToken(user.id) } catch (e) {
+      if (e instanceof GmailReconnect) return { results: [], reconnect: true, error: e.message }
+      throw e
+    }
+    const db = createAdminClient()
+    const { data: connection } = await db.from('gmail_connections').select('google_email').eq('user_id', user.id).maybeSingle()
+    if (!connection) return { results: [], reconnect: true, error: new GmailReconnect().message }
+    const fromEmail: string = connection.google_email
+
+    // 8.
+    const attachments = await Promise.all([...files, ...added].map(async f => {
+      const { data, error } = await storage.download(f.path)
+      if (error || !data) throw new Error(`Could not read ${f.name}. Try again.`)
+      return { name: f.name, contentType: f.content_type, data: Buffer.from(await data.arrayBuffer()) }
+    }))
+
+    // 9. Every contact's copy is filled before the first one goes, so a refusal never leaves a partial send.
+    const messages = contacts.map(c => {
+      const values = fillInValues({ ...base, contactName: c.name, senderName })
+      const s = fillSubject(subject, values), b = fillHtml(body, values)
+      if (s.missing.length || b.missing.length || hasFillIns(b.html, s.subject)) throw new Error(UNFILLED)
+      return { contact: c as { id: string; name: string; email: string }, subject: s.subject, html: b.html }
+    })
+    const account = input.kind === 'client' ? { client_id: input.accountId } : { trial_id: input.accountId }
+    const results: SendResult[] = []
+    let companyIds: Promise<string[]> | null = null
+    for (const m of messages) {
+      const c = m.contact
+      const text = htmlToPlainText(m.html)
+      const inlined = extractInlineImages(m.html)
+      const raw = buildMime({ from: `${senderName} <${fromEmail}>`, to: `${c.name} <${c.email}>`, subject: m.subject, html: inlined.html, text, inline: inlined.inline, attachments })
+      const { data: row, error: rowError } = await db.from('sent_emails').insert({
+        ...account, sender_id: user.id, sender_email: fromEmail, to_name: c.name, to_email: c.email, subject: m.subject, body_html: m.html,
+        template_id: template?.id ?? null, template_name: template?.name ?? null, attachment_names: attachments.map(a => a.name), status: 'sending',
+      }).select('id').single()
+      // An email that could not be recorded is not sent.
+      if (rowError || !row) { results.push({ contactId: c.id, status: 'failed', error: 'Could not record the email, so it was not sent.', hubspot: 'not_linked' }); continue }
+      try {
+        const sent = await sendRaw(token, raw)
+        await db.from('sent_emails').update({ status: 'sent', gmail_message_id: sent.id, sent_at: new Date().toISOString(), hubspot_status: dealId ? null : 'not_linked' }).eq('id', row.id)
+      } catch (e) {
+        const reason = e instanceof Error ? e.message : 'Gmail send failed.'
+        await db.from('sent_emails').update({ status: 'failed', error: reason }).eq('id', row.id)
+        results.push({ contactId: c.id, status: 'failed', error: reason, hubspot: 'not_linked' })
+        continue
+      }
+      let hubspot: SendResult['hubspot'] = 'not_linked'
+      if (dealId) {
+        // A HubSpot failure never fails the send; the record shows "Not logged in HubSpot".
+        try {
+          companyIds ??= getDeal(dealId).then(d => d.companyIds)
+          const hubspotId = await createEmail({
+            dealId, companyIds: await companyIds, contactId: await findContactIdByEmail(c.email).catch(() => null),
+            // Inline images stay out of HubSpot: they would only bloat the activity.
+            subject: m.subject, html: m.html.replace(/<img\b[^>]*>/gi, ''), text, fromEmail, toEmail: c.email, at: new Date().toISOString(),
+          })
+          await db.from('sent_emails').update({ hubspot_status: 'logged', hubspot_email_id: hubspotId }).eq('id', row.id)
+          hubspot = 'logged'
+        } catch {
+          await db.from('sent_emails').update({ hubspot_status: 'failed' }).eq('id', row.id)
+          hubspot = 'failed'
+        }
+      }
+      results.push({ contactId: c.id, status: 'sent', hubspot })
+    }
+
+    // 10. Added files are kept while any email failed, so the sender can retry with them.
+    if (added.length && results.every(r => r.status === 'sent')) {
+      const { error } = await storage.remove(added.map(f => f.path))
+      if (error) console.error('Sent email uploads could not be removed:', error.message)
+    }
+    // 11.
+    if (input.kind === 'client') {
+      for (const m of messages.filter(m => results.some(r => r.contactId === m.contact.id && r.status === 'sent'))) {
+        await logAction(session, input.accountId, 'sent an email', `${m.subject} to ${m.contact.name}`)
+      }
+    }
+    revalidatePath(input.kind === 'client' ? `/clients/${input.accountId}` : `/trial/${input.accountId}`)
+    return { results }
+  } catch (e) { return { results: [], ...actionError(e) } }
 }

@@ -9,6 +9,7 @@ import DateInput from '@/components/ui/DateInput'
 import MentionTextarea from '@/components/MentionTextarea'
 import RichText from '@/components/RichText'
 import HubspotLogs from '@/components/HubspotLogs'
+import SentEmails, { type SentEmailRow } from '@/components/email/SentEmails'
 import { CompleteIcon, NotesIcon } from '@/components/icons'
 import { setAccountFlagAction } from '@/app/(app)/flag-actions'
 import { NOTE_KINDS, NOTE_TEAMS, TRIAL_MILESTONES } from '@/lib/trials'
@@ -70,11 +71,13 @@ function NoteRow({ note, currentUserId, flagged, canEdit, hubspotLinked, onDelet
 }
 
 /** Sales and implementation notes on the trial, newest first, grouped by day. */
-export default function TrialNotes({ trialId, trialName, showHubspot, hubspotLinked, notes: initial, members, currentUserId, canEdit, flagged, milestones }: {
+export default function TrialNotes({ trialId, trialName, showHubspot, hubspotLinked, emails, notes: initial, members, currentUserId, canEdit, flagged, milestones }: {
   trialId: string
   trialName: string
   showHubspot: boolean
   hubspotLinked: boolean
+  /** Sent emails; left out for visitors, who get no Emails tab. */
+  emails?: SentEmailRow[]
   notes: ClientNoteEntry[]
   members: Profile[]
   currentUserId: string
@@ -87,7 +90,7 @@ export default function TrialNotes({ trialId, trialName, showHubspot, hubspotLin
   useEffect(() => { setNotes(initial) }, [initial])
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
-  const [tab, setTab] = useState<'all' | Team | 'hubspot'>('all')
+  const [tab, setTab] = useState<'all' | Team | 'emails' | 'hubspot'>('all')
   const [hubspotCount, setHubspotCount] = useState<number | null>(null)
   const [showActivity, setShowActivity] = useState(false)
   const [content, setContent] = useState('')
@@ -151,16 +154,16 @@ export default function TrialNotes({ trialId, trialName, showHubspot, hubspotLin
       <div className="flex items-center gap-3 flex-wrap px-4 py-3 border-b border-gray-100">
         <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2"><NotesIcon aria-hidden="true" className="w-4 h-4 text-gray-400" />Notes</h3>
         <div className="flex rounded-lg bg-gray-100 p-0.5" role="tablist" aria-label="Which notes">
-          {(([['all', 'All notes'], ['sales', 'Sales notes'], ['impl', 'IMPL notes']] as const) as readonly (readonly ['all' | Team | 'hubspot', string])[]).concat(showHubspot ? [['hubspot', 'HubSpot logs']] : []).map(([key, label]) => (
+          {(([['all', 'All notes'], ['sales', 'Sales notes'], ['impl', 'IMPL notes']] as const) as readonly (readonly ['all' | Team | 'emails' | 'hubspot', string])[]).concat(emails ? [['emails', 'Emails']] : [], showHubspot ? [['hubspot', 'HubSpot logs']] : []).map(([key, label]) => (
             <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
-              className={`px-2.5 py-1 text-xs rounded-md ${tab === key ? 'bg-white text-gray-900 font-semibold shadow-sm' : 'text-gray-600'}`}>{label} <span className="text-gray-400">{key === 'hubspot' ? hubspotCount ?? '—' : counts[key as 'all' | Team]}</span></button>
+              className={`px-2.5 py-1 text-xs rounded-md ${tab === key ? 'bg-white text-gray-900 font-semibold shadow-sm' : 'text-gray-600'}`}>{label} <span className="text-gray-400">{key === 'hubspot' ? hubspotCount ?? '—' : key === 'emails' ? emails?.length : counts[key as 'all' | Team]}</span></button>
           ))}
         </div>
         <span className="text-[11px] text-gray-400">latest first</span>
         <label className="ml-auto flex items-center gap-1.5 text-xs text-gray-600"><input type="checkbox" checked={showActivity} onChange={e => setShowActivity(e.target.checked)} className="accent-purple-600" />Milestone activity</label>
       </div>
 
-      {canEdit && tab !== 'hubspot' && (
+      {canEdit && tab !== 'hubspot' && tab !== 'emails' && (
         <fieldset disabled={pending} className="px-4 py-3 border-b border-gray-100 space-y-2 min-w-0">
           <MentionTextarea value={content} onChange={setContent} members={members} mentionedIds={mentionedIds} onMentionedIdsChange={setMentionedIds}
             placeholder="Log a note, call, meeting or email… type @ to tag someone" rows={3}
@@ -183,8 +186,9 @@ export default function TrialNotes({ trialId, trialName, showHubspot, hubspotLin
 
       <div className="px-4 py-2 max-h-[36rem] overflow-y-auto">
         {tab === 'hubspot' && showHubspot && <HubspotLogs kind="trial" accountId={trialId} accountName={trialName} accent="purple" hubspotLinked={hubspotLinked} onCount={setHubspotCount} />}
-        {tab !== 'hubspot' && groups.length === 0 && <p className="text-xs text-gray-400 text-center py-5">{tab === 'all' ? 'No notes logged yet.' : `No ${tab === 'sales' ? 'sales' : 'IMPL'} notes yet.`}</p>}
-        {tab !== 'hubspot' && groups.map(([day, entries]) => (
+        {tab === 'emails' && emails && <SentEmails emails={emails} />}
+        {tab !== 'hubspot' && tab !== 'emails' && groups.length === 0 && <p className="text-xs text-gray-400 text-center py-5">{tab === 'all' ? 'No notes logged yet.' : `No ${tab === 'sales' ? 'sales' : 'IMPL'} notes yet.`}</p>}
+        {tab !== 'hubspot' && tab !== 'emails' && groups.map(([day, entries]) => (
           <section key={day} className="pt-2">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 border-b border-gray-100 pb-1">{isToday(parseISO(day)) ? 'Today · ' : ''}{format(parseISO(day), 'EEE, d MMM yyyy')}</p>
             {entries.map(e => e.type === 'note'

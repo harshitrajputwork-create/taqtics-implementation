@@ -6,6 +6,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-11-18',
+    version: 'v1.27',
+    changes: [
+      "Send email from any implementation or trial page you can edit: pick a template or start blank, tick the contacts, add or remove files, and send from your own Gmail. Each contact gets their own copy with their name filled in. Every email shows in the account's new Emails tab and is logged on the linked HubSpot deal.",
+    ],
+  },
+  {
     date: '2026-11-17',
     version: 'v1.26',
     changes: [

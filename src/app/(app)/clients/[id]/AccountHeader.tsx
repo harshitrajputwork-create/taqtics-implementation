@@ -18,6 +18,7 @@ import MarkerBoxes, { MarkerHeadings, PhaseMarkerStack, accountTarget } from '..
 import PhaseForm from './PhaseForm'
 import { addPhaseAction } from '../account-actions'
 import AccountDetailsForm from './AccountDetailsForm'
+import ComposeEmail from '@/components/email/ComposeEmail'
 import type { Client, ClientDocument, ClientMarker, ClientPhase, ConfigOption, Profile } from '@/lib/types'
 
 /** One column of the summary strip; each holds one or two facts so the strip stays two lines tall. */
@@ -106,6 +107,8 @@ export default function AccountHeader({ client, phases, phaseMarkers, goLive, li
           {client.account_url && <a href={client.account_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50">{subdomainOf(client.account_url) ?? 'Account'}<ExternalLink className="w-3 h-3" aria-hidden="true" /></a>}
           <RefreshButton />
           <FirstLoginGuideButton accountUrl={client.account_url} className="px-2.5 py-1.5 text-xs" />
+          {/* The owner or an admin, the same people the server lets send. */}
+          {canEdit && <ComposeEmail kind="client" accountId={client.id} />}
           <Link href={`/clients/${client.id}/client-update`} className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700"><ClientUpdateIcon className="w-3.5 h-3.5" />Client update</Link>
           {canEdit && <button type="button" onClick={() => setEditing(!editing)} aria-expanded={editing} className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border ${editing ? 'border-blue-300 bg-blue-50 text-blue-700' : 'border-gray-200 text-gray-700 hover:bg-gray-50'}`}><SquarePen className="w-3.5 h-3.5" aria-hidden="true" />Edit details</button>}
         </div>
