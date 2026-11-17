@@ -6,6 +6,7 @@ import { Check } from 'lucide-react'
 import { MARKERS, PHASE_MARKERS, markerMap, plannedOn } from '@/lib/implementations'
 import { formatDate, todayIso } from '@/lib/utils'
 import { setMarkerAction } from './account-actions'
+import { useHandoverDialog } from './HandoverDialog'
 import type { Client, ClientMarker, ClientMarkerKey } from '@/lib/types'
 
 export type PlanFields = Pick<Client, 'kickoff_date' | 'tentative_start' | 'onboarding_period_days'>
@@ -27,13 +28,13 @@ export function useMarkers(target: MarkerTarget) {
   const [pending, start] = useTransition()
   useEffect(() => { setItems(target.markers ?? []) }, [target.markers])
 
-  function set(key: ClientMarkerKey, done: boolean, doneOn?: string) {
+  function set(key: ClientMarkerKey, done: boolean, doneOn?: string, csmName?: string) {
     const previous = items
     const date = doneOn ?? todayIso()
     setItems(prev => done ? [...prev.filter(m => m.marker !== key), { client_id: target.clientId, phase_id: target.phaseId ?? null, marker: key, done_on: date, done_by: null, done_by_name: 'You' }] : prev.filter(m => m.marker !== key))
     setError(null)
     start(async () => {
-      const result = await setMarkerAction(target.clientId, key, done, date, target.phaseId ?? null)
+      const result = await setMarkerAction(target.clientId, key, done, date, target.phaseId ?? null, csmName ?? null)
       if (result.error) { setItems(previous); setError(result.error); return }
       router.refresh()
     })
@@ -48,6 +49,7 @@ export function targetMarkers(target: MarkerTarget) {
 
 /** The nine boxes: green when done, red when late against the plan, empty when pending. */
 export default function MarkerBoxes({ target, canEdit }: { target: MarkerTarget; canEdit: boolean }) {
+  const handover = useHandoverDialog(target.name)
   const { map, set, error } = useMarkers(target)
   const today = todayIso()
   return (
@@ -61,7 +63,7 @@ export default function MarkerBoxes({ target, canEdit }: { target: MarkerTarget;
           <button key={m.key} type="button" disabled={!canEdit} aria-pressed={!!done} aria-label={title} title={title}
             onClick={e => {
               e.stopPropagation()
-              if (m.key === 'handed_over' && !done && !window.confirm(`Hand ${target.name} over to Customer Success today?`)) return
+              if (m.key === 'handed_over' && !done) { handover.ask((csm, date) => set('handed_over', true, date, csm)); return }
               set(m.key, !done)
             }}
             className={`milestone-box shrink-0 rounded-md border flex items-center justify-center text-[10px] font-bold transition-colors disabled:cursor-default ${done ? 'bg-green-700 border-green-700 text-white' : late ? 'milestone-late bg-red-50 border-red-300 text-red-600' : 'bg-white border-gray-300 hover:border-green-600'}`}>
@@ -72,6 +74,7 @@ export default function MarkerBoxes({ target, canEdit }: { target: MarkerTarget;
       {/* keeps a phase's boxes under the same headings; its CSM column belongs to the account */}
       {target.phaseId && <span className="w-[22px] shrink-0" aria-hidden="true" />}
       {error && <span role="alert" title={error} className="ml-1 text-[11px] font-semibold text-red-600">Not saved</span>}
+      {handover.dialog}
     </div>
   )
 }

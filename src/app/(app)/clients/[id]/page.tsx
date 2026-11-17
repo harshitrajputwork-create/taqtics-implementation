@@ -252,7 +252,7 @@ export default async function ClientDetailPage({
 
           <div className="space-y-3">
             <GoLiveCard clientId={id} goLive={goLive} changes={dateChanges} canEdit={canEdit} phases={phases}>
-              {workflow(['report'], true) ?? (goLiveReport ? <Link href={`/clients/${id}/go-live-report`} className="text-xs font-medium text-blue-700 hover:underline">Go-Live Report</Link> : null)}
+              {goLiveReport ? <Link href={`/clients/${id}/go-live-report`} className="block text-[11px] text-gray-600 hover:underline">Earlier COF Go-Live Report</Link> : null}
             </GoLiveCard>
             <TodoCard todos={todos} owner={owner?.full_name ?? owner?.email ?? 'Unassigned'} />
             <JourneyCard client={typedClient} />
