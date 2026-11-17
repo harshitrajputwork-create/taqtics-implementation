@@ -5,10 +5,10 @@ import ReportDownloadButton from '../../ReportDownloadButton'
 import { ReportNarrative, ReportScope } from './ReportEditors'
 import BrandDocument from '@/components/brand/BrandDocument'
 import { DocSection, DocTable, KpiCard, StatusBadge } from '@/components/brand/DocParts'
-import { DOCUMENT_TYPES, MARKERS, PHASE_MARKERS, STAGE_LABEL, accountStage, markerMap, periodOf, phaseAsPlan, phaseStage, type withPhases } from '@/lib/implementations'
+import { MARKERS, PHASE_MARKERS, STAGE_LABEL, accountStage, markerMap, periodOf, phaseAsPlan, phaseStage, type withPhases } from '@/lib/implementations'
 import { formatDate } from '@/lib/utils'
 import type { ClientDependency } from '@/lib/cof-workflow'
-import type { Client, ClientDateChange, ClientDocument, ClientMarker, ClientPhase, ClientScopeRow, ClientSpoc, DeviationLogEntry, Profile } from '@/lib/types'
+import type { Client, ClientDateChange, ClientDocument, ClientMarker, ClientPhase, ClientScopeRow, DeviationLogEntry, Profile } from '@/lib/types'
 
 export interface Confirmation {
   phase_id: string | null
@@ -26,7 +26,6 @@ export interface ReportData {
   dateChanges: ClientDateChange[]
   scopeRows: ClientScopeRow[]
   deviations: DeviationLogEntry[]
-  spocs: ClientSpoc[]
   inputs: ClientDependency[]
   saved: Confirmation | null
   goLive: string | null
@@ -36,8 +35,10 @@ export interface ReportData {
 
 const earliest = (dates: (string | null | undefined)[]) => dates.filter((d): d is string => !!d).sort()[0] ?? null
 const latest = (dates: (string | null | undefined)[]) => dates.filter((d): d is string => !!d).sort().at(-1) ?? null
-const docLabel = (t: string) => DOCUMENT_TYPES.find(d => d.value === t)?.label ?? t
 const FIELD_LABEL: Record<ClientDateChange['field'], string> = { go_live: 'Go-live', start: 'Start', tentative_start: 'Tentative start', onboarding_period: 'Onboarding period' }
+
+/** The report leaves out the internal Adoption levels good step. */
+const shownStep = (m: { key: string }) => m.key !== 'adopted'
 
 const NotYet = () => <span className="tq-faint">Not yet</span>
 
@@ -56,10 +57,10 @@ export default function GoLiveConfirmationView({ id, client, phase, clientCopy, 
   const inScope = <T extends { phase_id?: string | null }>(items: T[]) => (phase ? items.filter(i => i.phase_id === phase.id) : items)
 
   const documents = inScope(data.documents)
-  const dateChanges = inScope(data.dateChanges)
+  // Only real changes: a date that was already set and then moved, not the first time it was set.
+  const dateChanges = inScope(data.dateChanges).filter(c => c.old_value && c.old_value !== c.new_value)
   const scopeRows = inScope(data.scopeRows)
   const deviationLog = data.deviations.filter(d => !clientCopy || d.client_visible)
-  const clientSpocs = data.spocs
   const inputs = data.inputs
   const saved = data.saved
   const phaseMarkersOf = (p: ClientPhase): ClientMarker[] => client.phaseMarkers[p.id] ?? []
@@ -103,7 +104,7 @@ export default function GoLiveConfirmationView({ id, client, phase, clientCopy, 
     ...(!phase ? [{ label: 'Handed over to Customer Success', actual: handedOver?.done_on ?? client.handover_date, note: csm ? `CSM: ${csm}` : undefined }] : []),
   ]
 
-  const journey = (phase ? PHASE_MARKERS : MARKERS).map(m => ({ ...m, done: own[m.key] }))
+  const journey = (phase ? PHASE_MARKERS : MARKERS).filter(shownStep).map(m => ({ ...m, done: own[m.key] }))
   const narrative = {
     summary: saved?.summary ?? '', configured: saved?.configured ?? '', outstanding: saved?.outstanding ?? '',
     clientFeedback: saved?.client_feedback ?? '', notes: saved?.notes ?? '',
@@ -218,7 +219,7 @@ export default function GoLiveConfirmationView({ id, client, phase, clientCopy, 
       <DocSection number={next()} eyebrow="Journey" title="Onboarding Journey">
         {wholePhased ? (
           <DocTable minWidth={480} head={<><th>Step</th>{phases.map(p => <th key={p.id}>{p.name}</th>)}</>}>
-            {PHASE_MARKERS.map(m => (
+            {PHASE_MARKERS.filter(shownStep).map(m => (
               <tr key={m.key}>
                 <td className="tq-strong">{m.label}</td>
                 {phases.map(p => {
@@ -292,28 +293,6 @@ export default function GoLiveConfirmationView({ id, client, phase, clientCopy, 
         </DocSection>
       )}
 
-      {(documents.length > 0 || clientSpocs.length > 0) && (
-        <DocSection number={next()} eyebrow="Records" title="Documents and Contacts">
-          <div className="grid sm:grid-cols-2 gap-6">
-            {documents.length > 0 && (
-              <div data-pdf-block>
-                <h3 className="tq-h3 mb-2">Documents</h3>
-                <ul className="space-y-2">{documents.map(d => (
-                  <li key={d.id}><span className="tq-strong">{docLabel(d.doc_type)}</span><span className="tq-sub tq-faint" style={{ display: 'block', fontSize: 12 }}>{d.reference} · {formatDate(d.signed_on)}{!phase && d.phase_id ? ` · ${phases.find(p => p.id === d.phase_id)?.name ?? ''}` : ''}</span></li>
-                ))}</ul>
-              </div>
-            )}
-            {clientSpocs.length > 0 && (
-              <div data-pdf-block>
-                <h3 className="tq-h3 mb-2">Client contacts</h3>
-                <ul className="space-y-2">{clientSpocs.map(s => (
-                  <li key={s.id}><span className="tq-strong">{s.name}</span><span className="tq-faint" style={{ display: 'block', fontSize: 12 }}>{[s.department, s.email].filter(Boolean).join(' · ')}</span></li>
-                ))}</ul>
-              </div>
-            )}
-          </div>
-        </DocSection>
-      )}
     </BrandDocument>
   )
 }

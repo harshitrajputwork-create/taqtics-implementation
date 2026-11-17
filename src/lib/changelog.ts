@@ -7,6 +7,14 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-11-18',
+    version: 'v1.29',
+    changes: [
+      "Go-Live Confirmation Report: Date Changes now lists only real changes (a date that moved), not the first time a date was set. The section is left out when nothing moved.",
+      "The report no longer has the Documents and Contacts section or the Adoption levels good step.",
+    ],
+  },
+  {
+    date: '2026-11-18',
     version: 'v1.28',
     changes: [
       "Send email from any implementation or trial page you can edit: pick a template or start blank, tick the contacts, add or remove files, and send from your own Gmail. Each contact gets their own copy with their name filled in. Every email shows in the account's new Emails tab and is logged on the linked HubSpot deal.",
