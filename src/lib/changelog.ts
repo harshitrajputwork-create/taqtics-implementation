@@ -7,9 +7,19 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-11-18',
-    version: 'v1.27',
+    version: 'v1.28',
     changes: [
       "Send email from any implementation or trial page you can edit: pick a template or start blank, tick the contacts, add or remove files, and send from your own Gmail. Each contact gets their own copy with their name filled in. Every email shows in the account's new Emails tab and is logged on the linked HubSpot deal.",
+    ],
+  },
+  {
+    date: '2026-11-17',
+    version: 'v1.27',
+    changes: [
+      "Client-facing documents now follow the Taqtics Brand Guidelines 2026: the Go-Live Confirmation Report, the Client update and the COF Go-Live Report.",
+      "Each has the Taqtics logo, the blue-to-magenta strip, Poppins, navy headings with numbered sections, navy table headers and status badges (green done, amber at risk, red late).",
+      "In the Go-Live Confirmation Report, Key Dates and Onboarding Journey show only the date each step happened, without planned dates or days late.",
+      "Downloaded PDFs use the brand's A4 margins, with the strip on every page and a footer showing taqtics.co, the document and \"Page x of y\". Files are named like taqtics_go-live-confirmation_client-name_20261117.pdf.",
     ],
   },
   {
