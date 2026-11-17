@@ -3,7 +3,9 @@
 import { revalidatePath } from 'next/cache'
 import { requireMutation, requireClientOwner, requireEligibleOwner, requireSaved, actionError, logAction, type MutationSession } from '@/lib/mutations'
 import { requiredText, dateOnly, httpUrl } from '@/lib/validation'
-import { ticketForMrr } from '@/lib/trials'
+import { formatUsd, ticketForMrr } from '@/lib/trials'
+import { sendEmail, FINANCE_EMAIL, APP_URL } from '@/lib/email'
+import { goLiveMessage } from '@/lib/go-live-email'
 import { DOCUMENT_TYPES, MARKERS, SCOPE_ROW_TYPES, STANDARD_SCOPE_ROWS } from '@/lib/implementations'
 import { formatDate } from '@/lib/utils'
 import { setRolloutDateAction } from './[id]/actions'
@@ -171,6 +173,17 @@ export async function setMarkerAction(clientId: string, marker: string, done: bo
     // Markers of one phase, or of the account itself when there is no phase.
     const scoped = <T extends { eq: (c: string, v: string) => T; is: (c: string, v: null) => T }>(q: T) => phase ? q.eq('phase_id', phase) : q.is('phase_id', null)
     if (done) {
+      // Phases are paid for one by one and end at Onboarding complete; the account is handed over once, after every phase.
+      if (key === 'handed_over' && phase) throw new Error('Phases end at Onboarding complete; hand the account over once every phase is done.')
+      if (!phase && (key === 'paid' || key === 'handed_over')) {
+        const { data: phases } = await session.supabase.from('client_phases').select('id').eq('client_id', clientId)
+        if (phases?.length) {
+          if (key === 'paid') throw new Error('Tick Paid on the phase the payment is for.')
+          const { data: onboarded } = await session.supabase.from('client_markers').select('phase_id').eq('client_id', clientId).eq('marker', 'onboarded').not('phase_id', 'is', null)
+          const open = phases.filter(p => !onboarded?.some(m => m.phase_id === p.id)).length
+          if (open) throw new Error(`${open} of ${phases.length} phases are still onboarding.`)
+        }
+      }
       const date = dateOnly(doneOn, 'Marker date') ?? new Date().toISOString().slice(0, 10)
       const updated = await scoped(session.supabase.from('client_markers').update({ done_on: date }).eq('client_id', clientId).eq('marker', key)).select('id')
       if (updated.error) throw new Error('Could not tick the marker. Try again.')
@@ -335,8 +348,43 @@ export async function removePhaseAction(phaseId: string, clientId: string): Prom
   } catch (error) { return actionError(error) }
 }
 
-/** Sets or changes a phase's go-live date; a change needs a reason and goes into the change log. */
-export async function setPhaseGoLiveAction(phaseId: string, clientId: string, date: string | null, reason?: string | null): Promise<Result> {
+type Person = { full_name: string | null; email: string } | null
+
+/** Tells finance that subscription billing for one phase starts on its go-live date. Returns whether the email went out. */
+async function emailPhaseGoLive(session: MutationSession, clientId: string, phaseId: string, date: string, previousDate: string | null, reason: string | null): Promise<boolean> {
+  const [{ data: phase }, { data: client }, { data: paos }, { data: me }] = await Promise.all([
+    session.supabase.from('client_phases').select('name, mrr_usd, additional_stores, modules, scope_label, owner:profiles!owner_id(full_name, email)').eq('id', phaseId).eq('client_id', clientId).single(),
+    session.supabase.from('clients').select('name, billing_type, country, sales_spoc, owner:profiles!owner_id(full_name, email)').eq('id', clientId).single(),
+    session.supabase.from('client_documents').select('reference, signed_on').eq('client_id', clientId).eq('phase_id', phaseId).eq('doc_type', 'pao').order('signed_on', { ascending: false }).limit(1),
+    session.supabase.from('profiles').select('full_name, email').eq('id', session.user.id).single(),
+  ])
+  if (!phase || !client) return false
+  const owner = (phase.owner ?? client.owner) as unknown as Person
+  const pao = paos?.[0]
+  const rows: [string, string][] = [
+    ['Client', client.name],
+    ['Phase', phase.name],
+    ['Go-live date', formatDate(date) + (previousDate ? ` (changed from ${formatDate(previousDate)})` : '')],
+    ['MRR in this phase', formatUsd(phase.mrr_usd) ?? '—'],
+    ['Stores in this phase', phase.additional_stores != null ? String(phase.additional_stores) : '—'],
+    ['Modules', (phase.modules ?? []).join(', ') || '—'],
+    ['Scope', phase.scope_label || '—'],
+    ['PAO', pao ? `${pao.reference}, signed ${formatDate(pao.signed_on)}` : 'PAO not linked'],
+    ['Billing type', client.billing_type || '—'],
+    ['Country', client.country || '—'],
+    ['Sales SPOC', client.sales_spoc || '—'],
+    ['Implementation owner', owner?.full_name || owner?.email || '—'],
+    ['Reason', reason || '—'],
+    ['Set by', me?.full_name || me?.email || '—'],
+  ]
+  const subject = `${previousDate ? 'Go-live date changed' : 'Go-live'}: ${client.name} · ${phase.name} on ${formatDate(date)}`
+  const link = `${APP_URL}/clients/${clientId}`
+  const intro = `Subscription billing for ${phase.name} of ${client.name} starts on ${formatDate(date)}.`
+  return sendEmail({ to: FINANCE_EMAIL, subject, ...goLiveMessage({ intro, rows, link, linkLabel: `Open ${client.name} in Taqtics Implementation` }) })
+}
+
+/** Sets or changes a phase's go-live date; a change needs a reason and goes into the change log. Finance is emailed: billing for the phase starts then. */
+export async function setPhaseGoLiveAction(phaseId: string, clientId: string, date: string | null, reason?: string | null): Promise<Result & { emailed?: boolean | null }> {
   try {
     const session = await requireMutation()
     await requireClientOwner(session, clientId)
@@ -350,7 +398,10 @@ export async function setPhaseGoLiveAction(phaseId: string, clientId: string, da
     requireSaved(await session.supabase.from('client_date_changes').insert({ client_id: clientId, phase_id: phaseId, field: 'go_live', old_value: current.go_live_date, new_value: next, reason: why || 'Go-live date confirmed' }).select('id').single(), 'log the go-live change')
     await logAction(session, clientId, `set the go-live date of ${current.name}`, next ? formatDate(next) : 'cleared')
     await touch(session, clientId)
-    return {}
+    // A failed email never undoes the saved date; the caller says whether finance heard.
+    let emailed: boolean | null = null
+    if (next) emailed = await emailPhaseGoLive(session, clientId, phaseId, next, current.go_live_date, why || null)
+    return { emailed }
   } catch (error) { return actionError(error) }
 }
 

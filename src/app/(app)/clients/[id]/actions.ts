@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { goLiveMessage } from '@/lib/go-live-email'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { pushPendingNotes, deleteHubspotNoteCopy } from '@/lib/hubspot-sync'
@@ -11,7 +12,7 @@ import { todayIso, formatDate } from '@/lib/utils'
 import { locationCount, scopeLocationCount, ticketSizeFor } from '@/lib/ticket-size'
 import { SIGNED_COF_BUCKET } from '@/lib/signed-cof'
 import { OPERATIONS_GROUPS } from '@/lib/store-counts'
-import { sendEmail, esc, FINANCE_EMAIL, APP_URL } from '@/lib/email'
+import { sendEmail, FINANCE_EMAIL, APP_URL } from '@/lib/email'
 import { contactFields, type ContactInput } from '@/lib/contacts'
 import type { ClientStatus, StepStatus, DeviationCause } from '@/lib/types'
 
@@ -123,14 +124,8 @@ async function emailGoLive(session: MutationSession, clientId: string, date: str
   ]
   const subject = `${previousDate ? 'Go-live date changed' : 'Go-live'}: ${client.name} on ${formatDate(date)}`
   const link = `${APP_URL}/clients/${clientId}`
-  return sendEmail({
-    to: FINANCE_EMAIL,
-    subject,
-    text: [`${client.name} ${previousDate ? 'has a new go-live date' : 'has gone live'}. Billing can start from the go-live date.`, '', ...rows.map(([k, v]) => `${k}: ${v}`), '', link].join('\n'),
-    html: `<p>${esc(client.name)} ${previousDate ? 'has a new go-live date' : 'has gone live'}. Billing can start from the go-live date.</p>`
-      + `<table cellpadding="6" style="border-collapse:collapse;font-family:sans-serif;font-size:14px">${rows.map(([k, v]) => `<tr><td style="color:#555;border-bottom:1px solid #eee">${esc(k)}</td><td style="border-bottom:1px solid #eee"><b>${esc(v)}</b></td></tr>`).join('')}</table>`
-      + `<p><a href="${esc(link)}">Open ${esc(client.name)} in Taqtics Implementation</a></p>`,
-  })
+  const intro = `${client.name} ${previousDate ? 'has a new go-live date' : 'has gone live'}. Billing can start from the go-live date.`
+  return sendEmail({ to: FINANCE_EMAIL, subject, ...goLiveMessage({ intro, rows, link, linkLabel: `Open ${client.name} in Taqtics Implementation` }) })
 }
 
 export async function markHandedOverAction(clientId: string, kamName: string, handoverDate: string) {

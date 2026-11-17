@@ -72,4 +72,28 @@ test('collect-payment to-do for every due phase', () => {
   assert.ok(!none.some(t => t.text.startsWith('Collect payment')))
 })
 
+const fs = require('node:fs')
+const actions = fs.readFileSync('src/app/(app)/clients/account-actions.ts', 'utf8')
+const fnBody = name => { const i = actions.indexOf(`export async function ${name}(`); return actions.slice(i, actions.indexOf('\nexport ', i + 10)) }
+test('the go-live message escapes values and states when phase billing starts', () => {
+  const { goLiveMessage } = loadTs('src/lib/go-live-email.ts')
+  const m = goLiveMessage({ intro: 'Subscription billing for Phase 2 starts on 1 Dec 2026.', rows: [['Phase', '<script>x</script>']], link: 'https://example.test/c', linkLabel: 'Open Acme' })
+  assert.ok(m.text.includes('Subscription billing for Phase 2 starts on'))
+  assert.ok(!m.html.includes('<script>')); assert.ok(m.html.includes('&lt;script&gt;'))
+})
+test('markers follow the phase rules on save', () => {
+  const body = fnBody('setMarkerAction')
+  assert.ok(body.includes('Phases end at Onboarding complete; hand the account over once every phase is done.'))
+  assert.ok(body.includes('Tick Paid on the phase the payment is for.'))
+  assert.ok(body.includes('phases are still onboarding.'))
+  assert.ok(body.indexOf('if (done) {') < body.indexOf('still onboarding'), 'only ticking is checked; unticking stays allowed')
+})
+test('a phase go-live emails finance only when the date is set or changed', () => {
+  const body = fnBody('setPhaseGoLiveAction')
+  const early = body.indexOf('if (current.go_live_date === next) return')
+  assert.ok(early > 0 && body.indexOf('emailPhaseGoLive(') > early)
+  assert.ok(body.includes('if (next) emailed = await emailPhaseGoLive('))
+})
+
+
 console.log(`\n${passed} phase billing checks passed.`)
