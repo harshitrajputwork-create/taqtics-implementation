@@ -6,6 +6,7 @@ const sanitize = require('sanitize-html')
 const { sanitizeEmailHtml, extractInlineImages, htmlToPlainText } = loadTs('src/lib/email-html.ts', { 'sanitize-html': { default: sanitize } })
 const { buildMime } = loadTs('src/lib/email-mime.ts')
 const { seal, open } = loadTs('src/lib/secret-box.ts')
+const { replyParent, replySubject, replyHeaders, replyAllRecipients, parseAddressList } = loadTs('src/lib/gmail-threads.ts')
 let passed = 0
 const pending = []
 const pass = name => { console.log(`PASS ${name}`); passed++ }
@@ -235,23 +236,24 @@ test('sendEmailAction loads recipients from the account, and refuses strangers a
   assert.match(body, /instanceof GmailReconnect\) return \{ results: \[\], reconnect: true/)
 })
 
-test('createEmail logs an outgoing email on the deal (210), its companies (186) and the contact (198)', async () => {
+test('createEmail logs an outgoing email on the deal (210), its companies (186) and each contact (198)', async () => {
   const { createEmail } = loadTs('src/lib/hubspot.ts', { react: { cache: fn => fn }, 'server-only': {} })
   process.env.HUBSPOT_ACCESS_TOKEN = 'test'; let sent
   const realFetch = globalThis.fetch
   globalThis.fetch = async (url, init) => { sent = { url, body: JSON.parse(init.body) }; return new Response(JSON.stringify({ id: '77' }), { status: 201 }) }
   try {
-    const id = await createEmail({ dealId: 'd1', companyIds: ['c1', 'c2'], contactId: 'p1', subject: 'Hi', html: '<p>Hi</p>', text: 'Hi', fromEmail: 'r@taqtics.co', toEmail: 'a@x.com', at: '2026-11-17T10:00:00.000Z' })
+    const id = await createEmail({ dealId: 'd1', companyIds: ['c1', 'c2'], contactIds: ['p1', 'p2'], subject: 'Hi', html: '<p>Hi</p>', text: 'Hi', fromEmail: 'r@taqtics.co', toEmail: 'a@x.com, b@x.com', at: '2026-11-17T10:00:00.000Z' })
     assert.equal(id, '77'); assert.match(sent.url, /\/crm\/v3\/objects\/emails$/)
     assert.equal(sent.body.properties.hs_email_direction, 'EMAIL'); assert.equal(sent.body.properties.hs_email_status, 'SENT')
-    assert.deepEqual(sent.body.associations.map(a => [a.to.id, a.types[0].associationTypeId]), [['d1', 210], ['c1', 186], ['c2', 186], ['p1', 198]])
-    await createEmail({ dealId: 'd1', companyIds: [], contactId: null, subject: 'Hi', html: '', text: '', fromEmail: 'r@taqtics.co', toEmail: 'a@x.com', at: '2026-11-17T10:00:00.000Z' })
+    assert.deepEqual(JSON.parse(sent.body.properties.hs_email_headers).to, [{ email: 'a@x.com' }, { email: 'b@x.com' }])
+    assert.deepEqual(sent.body.associations.map(a => [a.to.id, a.types[0].associationTypeId]), [['d1', 210], ['c1', 186], ['c2', 186], ['p1', 198], ['p2', 198]])
+    await createEmail({ dealId: 'd1', companyIds: [], contactIds: [], subject: 'Hi', html: '', text: '', fromEmail: 'r@taqtics.co', toEmail: 'a@x.com', at: '2026-11-17T10:00:00.000Z' })
     assert.deepEqual(sent.body.associations.map(a => a.types[0].associationTypeId), [210])
   } finally { globalThis.fetch = realFetch; delete process.env.HUBSPOT_ACCESS_TOKEN }
 })
 
 class FakeReconnect extends Error {}
-function sendHarness(results, { storedSize = 1, reconnect = false } = {}) {
+function sendHarness(results, { storedSize = 1, reconnect = false, gmail = {} } = {}) {
   const calls = [], writes = [], payloads = []
   const storage = { info: async p => { calls.push(['info', p]); return { data: { size: storedSize, contentType: 'application/pdf' }, error: null } }, download: async () => ({ data: new Blob(['x']), error: null }), remove: async ps => { calls.push(['remove', ps]); return { error: null } } }
   const db = fakeDb(results, writes, payloads)
@@ -261,7 +263,7 @@ function sendHarness(results, { storedSize = 1, reconnect = false } = {}) {
     '@/lib/supabase/server': { getSessionUser: async () => ({ user: { id: 'u1' } }) },
     '@/lib/supabase/admin': { createAdminClient: () => ({ from: (...a) => db.from(...a), storage: { from: () => storage } }) },
     '@/lib/mutations': { ...mutations, requireMutation: async () => ({ supabase: db, user: { id: 'u1' }, role: 'member' }), requireClientOwner: async () => {} },
-    '@/lib/gmail': { GmailReconnect: FakeReconnect, gmailConfigured: () => true, accessToken: async () => { calls.push(['token']); if (reconnect) throw new FakeReconnect('Reconnect Gmail to send email.'); return 't' }, sendRaw: async (t, raw) => { calls.push(['send', raw]); return { id: 'g1' } } },
+    '@/lib/gmail': { GmailReconnect: FakeReconnect, gmailConfigured: () => true, accessToken: async () => { calls.push(['token']); if (reconnect) throw new FakeReconnect('Reconnect Gmail to send email.'); return 't' }, sendRaw: async (t, raw, threadId) => { calls.push(['send', raw, threadId]); return { id: 'g1' } }, ...gmail },
     '@/lib/secret-box': {},
     '@/lib/hubspot': {},
     '@/lib/email-html': { sanitizeEmailHtml: s => s, htmlToPlainText: s => s, extractInlineImages: html => ({ html, inline: [] }) },
@@ -388,10 +390,10 @@ test('a Google consent without gmail.send is refused and the callback stores not
   try {
     globalThis.fetch = async () => new Response(JSON.stringify({ refresh_token: 'rt', id_token: idToken, scope: 'openid email' }), { status: 200 })
     await assert.rejects(exchangeCode('c'), GmailNoSendScope)
-    globalThis.fetch = async () => new Response(JSON.stringify({ refresh_token: 'rt', id_token: idToken, scope: 'openid email https://www.googleapis.com/auth/gmail.send' }), { status: 200 })
-    assert.deepEqual({ ...(await exchangeCode('c')) }, { refreshToken: 'rt', email: 'r@taqtics.co' })
+    globalThis.fetch = async () => new Response(JSON.stringify({ refresh_token: 'rt', id_token: idToken, scope: 'openid email https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.readonly' }), { status: 200 })
+    assert.deepEqual({ ...(await exchangeCode('c')) }, { refreshToken: 'rt', email: 'r@taqtics.co', scopes: 'openid email https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.readonly' })
   } finally { globalThis.fetch = realFetch }
-  assert.match(fs.readFileSync('src/app/api/gmail/callback/route.ts', 'utf8'), /catch \(e\) \{ return done\(e instanceof GmailNoSendScope \? 'no_send_scope' : 'failed'\) \}/)
+  assert.match(fs.readFileSync('src/app/api/gmail/callback/route.ts', 'utf8'), /catch \(e\) \{ return done\(e instanceof GmailNoSendScope \? 'no_send_scope' : e instanceof GmailNoReadScope \? 'no_read_scope' : 'failed'\) \}/)
 })
 test('links need an explicit http, https or mailto scheme; relative and protocol-relative hrefs are dropped', () => {
   const out = sanitizeEmailHtml('<a href="//evil.example">a</a><a href="/settings">b</a><a href="settings">c</a><a href="mailto:a@x.com">d</a><a href="https://t.co">e</a>')
@@ -407,6 +409,210 @@ test('a token sealed under an old GMAIL_TOKEN_KEY asks to reconnect instead of t
   globalThis.fetch = async () => { throw new Error('Google must not be called') }
   try { await assert.rejects(accessToken('u1'), GmailReconnect) }
   finally { globalThis.fetch = realFetch; if (realKey === undefined) delete process.env.GMAIL_TOKEN_KEY; else process.env.GMAIL_TOKEN_KEY = realKey }
+})
+
+test('reply subject adds Re: once', () => {
+  assert.equal(replySubject('Kick-off'), 'Re: Kick-off'); assert.equal(replySubject('RE: Kick-off'), 'RE: Kick-off'); assert.equal(replySubject('re:Kick-off'), 're:Kick-off')
+})
+test('the reply follows the latest non-draft message and keeps the references chain', () => {
+  const m = (id, date, extra = {}) => ({ id, labelIds: [], from: 'a@client.com', to: ['me@taqtics.co'], cc: [], subject: 'Kick-off', messageId: `<${id}@x>`, references: '', date, snippet: '', ...extra })
+  const p = replyParent([m('1', '2026-11-01T10:00:00Z'), m('2', '2026-11-02T10:00:00Z', { references: '<1@x>' }), m('3', '2026-11-03T10:00:00Z', { labelIds: ['DRAFT'] })])
+  assert.equal(p.id, '2'); assert.deepEqual(replyHeaders(p), { inReplyTo: '<2@x>', references: '<1@x> <2@x>' })
+})
+test('a trashed or spam message never becomes the reply parent', () => {
+  const m = (id, date, labelIds = []) => ({ id, labelIds, from: 'a@client.com', to: ['me@taqtics.co'], cc: [], subject: 'Kick-off', messageId: `<${id}@x>`, references: '', date, snippet: '' })
+  assert.equal(replyParent([m('1', '2026-11-01T10:00:00Z'), m('2', '2026-11-02T10:00:00Z', ['TRASH']), m('3', '2026-11-03T10:00:00Z', ['SPAM'])]).id, '1')
+})
+test('a very long References header is folded, in order, with no line over 998 characters', () => {
+  const ids = Array.from({ length: 40 }, (_, i) => `<${String(i).padStart(2, '0')}-${'a'.repeat(20)}@mail.example.test>`)
+  const head = buildMime({ from: 'r@t.co', to: 'a@x.com', subject: 's', html: '', text: '', inline: [], attachments: [], references: ids.join(' ') }).split('\r\n\r\n')[0]
+  assert.ok(head.split('\r\n').every(l => l.length <= 998))
+  const refs = head.match(/^References: [\s\S]*?(?=\r\n\S)/m)[0].replace(/\r\n /g, ' ').slice('References: '.length)
+  assert.equal(refs, ids.join(' '))
+  assert.ok(head.split('\r\n').every(l => l.length <= 76 + 1), 'folded near 76 characters')
+})
+test('the Templates page asks send-only connections to reconnect, and the compose box fixes the Reply all preview and Send', () => {
+  const strip = fs.readFileSync('src/app/(app)/templates/TemplatesClient.tsx', 'utf8').replace(/\r\n/g, '\n')
+  assert.ok(strip.includes('Reconnect Gmail to reply in threads'))
+  assert.match(strip, /gmail\.connected \? <>[\s\S]*\{!gmail\.canReadThreads && <>/)
+  assert.ok(strip.includes('/api/gmail/connect?return=/templates'))
+  const src = fs.readFileSync('src/components/email/ComposeEmail.tsx', 'utf8').replace(/\r\n/g, '\n')
+  assert.match(src, /if \(replyAll && !failed\.length\) setPicked\(null\)/)
+  assert.match(src, /contact_first_name: labelOf\('contact_first_name'\)/)
+  assert.ok(!src.includes('first contact on its To line'))
+  assert.ok(src.includes('first account contact the reply goes to'))
+})
+test('reply all follows Gmail and never includes the sender', () => {
+  const fromClient = { from: 'a@client.com', to: ['ritik.sharma@taqtics.co', 'b@client.com'], cc: ['c@client.com', 'A@client.com'] }
+  assert.deepEqual(replyAllRecipients(fromClient, 'Ritik.Sharma@Taqtics.co'), { to: ['a@client.com', 'b@client.com'], cc: ['c@client.com'] })
+  const fromMe = { from: 'ritik.sharma@taqtics.co', to: ['a@client.com'], cc: ['ritik.sharma@taqtics.co'] }
+  assert.deepEqual(replyAllRecipients(fromMe, 'ritik.sharma@taqtics.co'), { to: ['a@client.com'], cc: [] })
+})
+test('address lists parse quoted names with commas', () => {
+  assert.deepEqual(parseAddressList('"Rao, Ananya" <a@x.com>, b@y.com').map(a => a.email), ['a@x.com', 'b@y.com'])
+})
+test('MIME carries Cc and reply headers only when set, without line breaks', () => {
+  const raw = buildMime({ from: 'r@t.co', to: 'a@x.com', cc: 'b@x.com, Zoë <z@x.com>', subject: 'Re: Hi', html: '<p>x</p>', text: 'x', inline: [], attachments: [], inReplyTo: '<1@x>\r\nBcc: e@vil', references: '<0@x> <1@x>' })
+  const head = raw.split('\r\n\r\n')[0]
+  assert.ok(/^Cc: b@x\.com, =\?UTF-8\?B\?/m.test(head)); assert.ok(/^In-Reply-To: <1@x> Bcc: e@vil$/m.test(head)); assert.ok(!/^Bcc:/m.test(head))
+  assert.ok(!/^Cc:/m.test(buildMime({ from: 'r@t.co', to: 'a@x.com', subject: 's', html: '', text: '', inline: [], attachments: [] }).split('\r\n\r\n')[0]))
+})
+
+const SEND = 'https://www.googleapis.com/auth/gmail.send', READ = 'https://www.googleapis.com/auth/gmail.readonly'
+test('Connect Gmail asks for read access, and a connection with no stored scopes cannot read', () => {
+  const { grantsRead, readScopeGranted, authUrl } = loadTs('src/lib/gmail.ts', stubs)
+  assert.deepEqual(new URL(authUrl('s', 'user@example.test')).searchParams.get('scope').split(' '), ['openid', 'email', SEND, READ])
+  assert.equal(grantsRead(`openid email ${SEND} ${READ}`), true)
+  for (const s of [`openid email ${SEND}`, READ + 'x', '', undefined, null]) assert.equal(grantsRead(s), false, String(s))
+  assert.equal(readScopeGranted(null), false); assert.equal(readScopeGranted(`${SEND} ${READ}`), true)
+})
+test('a Google consent without gmail.readonly is refused with its own notice, and the callback stores the granted scopes', async () => {
+  const { exchangeCode, GmailNoReadScope, gmailNotice } = loadTs('src/lib/gmail.ts', stubs)
+  const idToken = 'x.' + Buffer.from(JSON.stringify({ email: 'me@example.test' })).toString('base64url') + '.y'
+  const realFetch = globalThis.fetch
+  try {
+    globalThis.fetch = async () => new Response(JSON.stringify({ refresh_token: 'rt', id_token: idToken, scope: `openid email ${SEND}` }), { status: 200 })
+    await assert.rejects(exchangeCode('c'), GmailNoReadScope)
+  } finally { globalThis.fetch = realFetch }
+  assert.deepEqual(gmailNotice('error', 'no_read_scope', 'me@example.test'), { ok: false, text: 'Allow Gmail to read your mail so you can reply in threads.' })
+  assert.match(fs.readFileSync('src/app/api/gmail/callback/route.ts', 'utf8'), /\.upsert\(\{[^}]*scopes: google\.scopes/)
+})
+test('threads are read as metadata: dates from internalDate, bare addresses, Message-Id in any case; a 401 asks to reconnect', async () => {
+  const { listThreads, getThread, GmailReconnect } = loadTs('src/lib/gmail.ts', stubs)
+  const msg = (id, at, headers) => ({ id, labelIds: ['INBOX'], snippet: 'It&#39;s &quot;live&quot; &amp; ok', internalDate: String(Date.parse(at)), payload: { headers: Object.entries(headers).map(([name, value]) => ({ name, value })) } })
+  const thread = { id: 't1', messages: [
+    msg('m1', '2026-11-01T09:00:00Z', { From: '"Doe, Ana" <A@X.com>', To: 'me@example.test', Subject: 'Kick-off', 'Message-Id': '<1@x>', Date: 'not a date' }),
+    msg('m2', '2026-11-02T09:00:00Z', { From: 'me@example.test', To: 'a@x.com, b@y.com', Cc: 'Cy <c@z.com>', Subject: 'Re: Kick-off', 'Message-ID': '<2@x>', References: '<1@x>' }),
+  ] }
+  const urls = [], realFetch = globalThis.fetch
+  globalThis.fetch = async (url, init) => {
+    urls.push(String(url)); assert.equal(init.headers.Authorization, 'Bearer tok')
+    return new Response(JSON.stringify(String(url).includes('/threads?') ? { threads: [{ id: 't1' }] } : thread), { status: 200 })
+  }
+  try {
+    const [first, second] = await getThread('tok', 't1')
+    assert.deepEqual({ ...first }, { id: 'm1', labelIds: ['INBOX'], from: 'a@x.com', to: ['me@example.test'], cc: [], subject: 'Kick-off', messageId: '<1@x>', references: '', date: '2026-11-01T09:00:00.000Z', snippet: 'It\'s "live" & ok' })
+    assert.deepEqual([second.cc, second.messageId, second.references], [['c@z.com'], '<2@x>', '<1@x>'])
+    const get = new URL(urls[0])
+    assert.equal(get.searchParams.get('format'), 'metadata')
+    assert.deepEqual(get.searchParams.getAll('metadataHeaders'), ['From', 'To', 'Cc', 'Subject', 'Message-ID', 'References', 'Date'])
+    assert.deepEqual((await listThreads('tok', 'from:a@x.com', 5)).map(t => ({ ...t })), [{ id: 't1', subject: 'Kick-off', people: ['a@x.com', 'me@example.test', 'b@y.com', 'c@z.com'], lastDate: '2026-11-02T09:00:00.000Z', snippet: 'It\'s "live" & ok' }])
+    const list = new URL(urls.find(u => u.includes('/threads?')))
+    assert.deepEqual([list.searchParams.get('q'), list.searchParams.get('maxResults')], ['from:a@x.com', '5'])
+    for (const status of [401, 403]) {
+      globalThis.fetch = async () => new Response('{}', { status })
+      await assert.rejects(getThread('tok', 't1'), GmailReconnect, String(status))
+    }
+  } finally { globalThis.fetch = realFetch }
+})
+test("thread search needs stored read access; the default list searches every contact's email over the last year", async () => {
+  const { readScopeGranted } = loadTs('src/lib/gmail.ts', stubs)
+  const queries = []
+  const gmail = { readScopeGranted, listThreads: async (t, q) => { queries.push(q); return [] } }
+  const contacts = { 'client_spocs[]': { data: [{ id: C, name: 'Ana', email: 'a@x.com' }, { id: 'c2', name: 'Bo', email: ' B@y.com ' }, { id: 'c3', name: 'No', email: null }], error: null } }
+  const connected = scopes => ({ ...account, ...contacts, gmail_connections: { data: { google_email: 'me@example.test', scopes } } })
+  for (const scopes of [`openid email ${SEND}`, null]) {
+    const { actions, calls } = sendHarness(connected(scopes), { gmail })
+    assert.deepEqual(await actions.searchThreadsAction('client', 'a1', null), { error: 'Reconnect Gmail to reply in threads.', reconnect: true }, String(scopes))
+    assert.deepEqual(calls, []); assert.deepEqual(queries, [])
+    assert.equal((await actions.gmailStatusAction()).canReadThreads, false)
+  }
+  const { actions } = sendHarness(connected(`openid email ${SEND} ${READ}`), { gmail })
+  assert.deepEqual(await actions.gmailStatusAction(), { configured: true, connected: true, email: 'me@example.test', canReadThreads: true })
+  assert.deepEqual(await actions.searchThreadsAction('client', 'a1', null), { threads: [] })
+  for (const part of ['from:a@x.com', 'to:a@x.com', 'from:b@y.com', 'to:b@y.com', 'newer_than:1y']) assert.ok(queries[0].includes(part), queries[0])
+  await actions.searchThreadsAction('client', 'a1', ' subject:kick-off ')
+  assert.equal(queries[1], 'subject:kick-off')
+  const expired = sendHarness(connected(`${SEND} ${READ}`), { gmail: { readScopeGranted, listThreads: async () => { throw new FakeReconnect() } } })
+  assert.deepEqual(await expired.actions.searchThreadsAction('client', 'a1', 'x'), { error: 'Reconnect Gmail to reply in threads.', reconnect: true })
+})
+test('the thread-replies migration adds scopes, cc_emails and gmail_thread_id', () => {
+  const sql = fs.readFileSync('supabase/migrations/20261118140000_gmail_thread_replies.sql', 'utf8')
+  assert.match(sql, /ALTER TABLE public\.gmail_connections ADD COLUMN scopes text;/)
+  assert.match(sql, /ADD COLUMN cc_emails text\[\] NOT NULL DEFAULT '\{\}'/)
+  assert.match(sql, /ADD COLUMN gmail_thread_id text/)
+})
+
+test('a thread reply goes to Gmail as a multipart upload carrying the thread id; a new email is unchanged', async () => {
+  const { sendRaw } = loadTs('src/lib/gmail.ts', stubs)
+  const sent = [], realFetch = globalThis.fetch
+  globalThis.fetch = async (url, init) => { sent.push({ url: String(url), type: init.headers['Content-Type'], body: init.body }); return new Response(JSON.stringify({ id: 'g1' }), { status: 200 }) }
+  try {
+    assert.deepEqual({ ...(await sendRaw('tok', 'RAW', 'T1')) }, { id: 'g1' })
+    await sendRaw('tok', 'RAW')
+  } finally { globalThis.fetch = realFetch }
+  const [reply, plain] = sent
+  assert.equal(reply.url, 'https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=multipart')
+  const b = reply.type.match(/^multipart\/related; boundary=(\S+)$/)[1]
+  assert.equal(reply.body, `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{"threadId":"T1"}\r\n--${b}\r\nContent-Type: message/rfc822\r\n\r\nRAW\r\n--${b}--`)
+  assert.deepEqual(plain, { url: 'https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media', type: 'message/rfc822', body: 'RAW' })
+})
+
+const { readScopeGranted: canRead } = loadTs('src/lib/gmail.ts', stubs)
+const D = '66666666-6666-4666-8666-666666666666'
+const parentMsg = over => ({ id: 'm1', labelIds: ['INBOX'], from: 'a@x.com', to: ['r@taqtics.co', 'b@x.com'], cc: ['c@client.com'], subject: 'Kick-off', messageId: '<1@x>', references: '<0@x>', date: '2026-11-02T09:00:00.000Z', snippet: '', ...over })
+const onThread = (messages, calls) => ({ readScopeGranted: canRead, getThread: async (t, id) => { calls.push(['thread', id]); return messages } })
+const readable = (contacts, scopes = `openid email ${SEND} ${READ}`) => ({
+  ...account, 'client_spocs[]': { data: contacts, error: null }, gmail_connections: { data: { google_email: 'r@taqtics.co', scopes } }, sent_emails: { data: { id: 's1' } },
+})
+const ana = { id: C, name: 'Ana Rao', email: 'a@x.com' }, bo = { id: D, name: 'Bo Li', email: 'B@x.com' }
+const subjectLine = s => `Subject: =?UTF-8?B?${Buffer.from(s).toString('base64')}?=`
+function threadHarness(results, messages, gmail = {}) {
+  const shared = []
+  const h = sendHarness(results, { gmail: { ...onThread(messages, shared), ...gmail } })
+  h.threadCalls = shared
+  return h
+}
+test('Reply all sends one email into the thread to everyone on it, and records one row with Cc and the thread id', async () => {
+  const { actions, calls, writes, payloads, threadCalls } = threadHarness(readable([ana, bo, { id: 'c3', name: 'No email', email: null }]), [parentMsg()])
+  const r = await actions.sendEmailAction(sendInput({ contactIds: [], subject: 'Template subject', bodyHtml: '<p>Hi <span data-fill="contact_first_name">x</span></p>', thread: { id: 'T1', mode: 'reply_all' } }))
+  assert.deepEqual(r, { results: [{ contactId: C, status: 'sent', hubspot: 'not_linked' }] })
+  assert.deepEqual(threadCalls, [['thread', 'T1']])
+  const sends = calls.filter(c => c[0] === 'send')
+  assert.equal(sends.length, 1); assert.equal(sends[0][2], 'T1')
+  const head = sends[0][1].split('\r\n\r\n')[0]
+  for (const h of ['To: a@x.com, b@x.com', 'Cc: c@client.com', 'In-Reply-To: <1@x>', 'References: <0@x> <1@x>', subjectLine('Re: Kick-off')]) assert.ok(head.split('\r\n').includes(h), h)
+  assert.deepEqual(writes.filter(w => w[0] === 'sent_emails').map(w => w[1]), ['insert', 'update'])
+  const row = payloads.find(p => p[0] === 'sent_emails' && p[1] === 'insert')[2]
+  assert.deepEqual([row.to_name, row.to_email, row.cc_emails, row.gmail_thread_id, row.subject, row.body_html], [null, 'a@x.com, b@x.com', ['c@client.com'], 'T1', 'Re: Kick-off', '<p>Hi Ana</p>'])
+})
+test('Reply all refuses a thread with none of the account contacts on it, or no one to reply to, before sending or recording', async () => {
+  for (const [msg, error] of [
+    [parentMsg({ from: 'z@other.com', to: ['r@taqtics.co'], cc: [] }), "This thread has none of this account's contacts on it."],
+    [parentMsg({ from: 'r@taqtics.co', to: ['R@Taqtics.co'], cc: ['a@x.com'] }), 'This thread has no one to reply to.'],
+  ]) {
+    const { actions, calls, writes } = threadHarness(readable([ana]), [msg])
+    assert.deepEqual(await actions.sendEmailAction(sendInput({ contactIds: [], thread: { id: 'T1', mode: 'reply_all' } })), { results: [], error })
+    assert.ok(!calls.some(c => c[0] === 'send')); assert.deepEqual(writes, [])
+  }
+})
+test("a thread id Gmail answers 404 for is refused as not in your Gmail, and nothing is sent", async () => {
+  const { getThread } = loadTs('src/lib/gmail.ts', stubs)
+  const { actions, calls, writes } = sendHarness(readable([ana]), { gmail: { readScopeGranted: canRead, getThread } })
+  const realFetch = globalThis.fetch
+  globalThis.fetch = async () => new Response('{}', { status: 404 })
+  try {
+    assert.deepEqual(await actions.sendEmailAction(sendInput({ thread: { id: 'not-mine', mode: 'ticked' } })), { results: [], error: "That thread isn't in your Gmail." })
+  } finally { globalThis.fetch = realFetch }
+  assert.ok(!calls.some(c => c[0] === 'send')); assert.deepEqual(writes, [])
+})
+test('a send-only connection asks to reconnect in thread mode before any Gmail call', async () => {
+  for (const scopes of [`openid email ${SEND}`, null]) {
+    const { actions, calls, writes, threadCalls } = threadHarness(readable([ana], scopes), [parentMsg()])
+    const r = await actions.sendEmailAction(sendInput({ thread: { id: 'T1', mode: 'reply_all' } }))
+    assert.equal(r.reconnect, true, String(scopes)); assert.deepEqual(r.results, [])
+    assert.deepEqual(calls, []); assert.deepEqual(threadCalls, []); assert.deepEqual(writes, [])
+  }
+})
+test('Only ticked contacts sends one reply per contact, each in the same thread after the same message', async () => {
+  const { actions, calls, payloads } = threadHarness(readable([ana, bo]), [parentMsg(), parentMsg({ id: 'm2', labelIds: ['DRAFT'], messageId: '<draft@x>', date: '2026-11-03T09:00:00.000Z' })])
+  const r = await actions.sendEmailAction(sendInput({ contactIds: [C, D], thread: { id: 'T1', mode: 'ticked' } }))
+  assert.deepEqual(r.results.map(x => x.status), ['sent', 'sent'])
+  const sends = calls.filter(c => c[0] === 'send')
+  assert.deepEqual(sends.map(s => s[2]), ['T1', 'T1'])
+  assert.deepEqual(sends.map(s => s[1].match(/^To: .*$/m)[0]), ['To: "Ana Rao" <a@x.com>', 'To: "Bo Li" <B@x.com>'])
+  for (const s of sends) { assert.match(s[1], /^In-Reply-To: <1@x>$/m); assert.ok(!/^Cc:/m.test(s[1].split('\r\n\r\n')[0])); assert.ok(s[1].includes(subjectLine('Re: Kick-off'))) }
+  assert.deepEqual(payloads.filter(p => p[0] === 'sent_emails' && p[1] === 'insert').map(p => [p[2].to_email, p[2].gmail_thread_id, p[2].cc_emails]), [['a@x.com', 'T1', []], ['B@x.com', 'T1', []]])
 })
 
 Promise.all(pending).then(() => console.log(`\n${passed} email checks passed.`))

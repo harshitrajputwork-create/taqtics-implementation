@@ -136,7 +136,7 @@ export default async function ClientDetailPage({
     supabase.from('store_counts').select('functional').eq('client_id', id).order('snapshot_date', { ascending: false }).limit(1).maybeSingle(),
     supabase.from('client_scope_rows').select('*').eq('client_id', id).order('position').order('created_at'),
     // shortcut: the newest 50; add paging if an account sends far more. Bodies load when a row is opened.
-    p?.role === 'visitor' ? Promise.resolve({ data: null, error: null }) : supabase.from('sent_emails').select('id, subject, to_name, to_email, sender_email, attachment_names, status, error, hubspot_status, created_at, sent_at, sender:profiles!sender_id(full_name, email)').eq('client_id', id).order('created_at', { ascending: false }).limit(50),
+    p?.role === 'visitor' ? Promise.resolve({ data: null, error: null }) : supabase.from('sent_emails').select('id, subject, to_name, to_email, cc_emails, gmail_thread_id, sender_email, attachment_names, status, error, hubspot_status, created_at, sent_at, sender:profiles!sender_id(full_name, email)').eq('client_id', id).order('created_at', { ascending: false }).limit(50),
   ])
 
   if ([planStepsError, deviationLogError, rolloutError, ucGlobalError, ucIndustryError, cucError, actLogError, memError, optsError, spocsError, notesRowsError, docsError, changesError, scopeRowsError,

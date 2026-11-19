@@ -1,15 +1,27 @@
 import { randomBytes } from 'node:crypto'
+import { parseAddressList } from './gmail-threads'
 
 type Part = { contentType: string; data: Buffer }
 export type MimeMessage = {
-  from: string; to: string; subject: string; html: string; text: string
+  from: string; to: string; cc?: string; subject: string; html: string; text: string
+  inReplyTo?: string; references?: string
   inline: (Part & { cid: string })[]
   attachments: (Part & { name: string })[]
 }
 
 const CRLF = '\r\n'
 const line = (s: string) => s.replace(/[\r\n]+/g, ' ') // header-injection guard
-const b64 = (data: Buffer) => (data.toString('base64').match(/.{1,76}/g) ?? []).join(CRLF)
+// Folds a space-separated ID list onto continuation lines near 76 characters (RFC 5322 caps a line at 998).
+const fold = (name: string, ids: string) => {
+  const lines = [name + ':']
+  for (const id of line(ids).split(' ').filter(Boolean)) {
+    const last = lines[lines.length - 1]
+    if (last.length + 1 + id.length > 76 && last !== name + ':') lines.push(' ' + id)
+    else lines[lines.length - 1] = last + ' ' + id
+  }
+  return lines.join(CRLF)
+}
+const b64 =(data: Buffer) => (data.toString('base64').match(/.{1,76}/g) ?? []).join(CRLF)
 const boundary = () => `=_${randomBytes(12).toString('hex')}`
 
 // RFC 2047: split on code points so each word stays under 75 bytes and never cuts a character.
@@ -23,7 +35,7 @@ function encodeWords(s: string): string {
   words.push(cur)
   return words.map(w => `=?UTF-8?B?${Buffer.from(w).toString('base64')}?=`).join(CRLF + ' ')
 }
-// "Name <addr>": quote an ASCII name, encode a non-ASCII one; a bare address passes through. shortcut: one address per header, no comma lists.
+// "Name <addr>": quote an ASCII name, encode a non-ASCII one; a bare address passes through. One address; a Cc list is split first (see buildMime).
 function address(a: string): string {
   const m = line(a).match(/^\s*(.*?)\s*<([^<>]+)>\s*$/)
   if (!m) return line(a).trim()
@@ -50,5 +62,10 @@ export function buildMime(m: MimeMessage): string {
     related,
     ...m.attachments.map(a => part([`Content-Type: ${line(a.contentType)}; name="${filename(a.name)}"`, 'Content-Transfer-Encoding: base64', `Content-Disposition: attachment; filename="${filename(a.name)}"`], b64(a.data))),
   ])
-  return [`From: ${address(m.from)}`, `To: ${address(m.to)}`, `Subject: ${encodeWords(m.subject)}`, 'MIME-Version: 1.0', mixed].join(CRLF)
+  const cc = m.cc ? parseAddressList(line(m.cc)).map(a => address(a.name ? `${a.name} <${a.email}>` : a.email)).join(', ') : ''
+  return [
+    `From: ${address(m.from)}`, `To: ${address(m.to)}`, ...(cc ? [`Cc: ${cc}`] : []),
+    ...(m.inReplyTo ? [`In-Reply-To: ${line(m.inReplyTo)}`] : []), ...(m.references ? [fold('References', m.references)] : []),
+    `Subject: ${encodeWords(m.subject)}`, 'MIME-Version: 1.0', mixed,
+  ].join(CRLF)
 }
