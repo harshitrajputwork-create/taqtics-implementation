@@ -448,6 +448,13 @@ async function main() {
       await assert.rejects(db.query("INSERT INTO public.trial_milestones(trial_account_id,milestone) VALUES ($1,'used')",[trial]), e => e.code === '23505')
       await db.query("UPDATE public.trial_milestones SET done_on='2026-11-11' WHERE trial_account_id=$1",[trial])
       await assert.rejects(db.query("UPDATE public.trial_milestones SET done_by=$1 WHERE trial_account_id=$2",[ids.admin,trial]),/permission denied/)
+      // The app must not tick with a PostgREST upsert: it also sets the key columns on conflict, which
+      // members may not update, so every tick (even a first one) is refused. It updates the date, then inserts.
+      await assert.rejects(db.query("INSERT INTO public.trial_milestones(trial_account_id,milestone,done_on) VALUES ($1,'trained','2026-11-12') ON CONFLICT (trial_account_id,milestone) DO UPDATE SET trial_account_id=EXCLUDED.trial_account_id, milestone=EXCLUDED.milestone, done_on=EXCLUDED.done_on",[trial]),/permission denied/)
+      assert.equal((await db.query("UPDATE public.trial_milestones SET done_on='2026-11-12' WHERE trial_account_id=$1 AND milestone='trained' RETURNING milestone",[trial])).rowCount,0)
+      await db.query("INSERT INTO public.trial_milestones(trial_account_id,milestone,done_on) VALUES ($1,'trained','2026-11-12')",[trial])
+      assert.equal((await db.query("UPDATE public.trial_milestones SET done_on='2026-11-13' WHERE trial_account_id=$1 AND milestone='trained' RETURNING milestone",[trial])).rowCount,1)
+      await db.query("DELETE FROM public.trial_milestones WHERE trial_account_id=$1 AND milestone='trained'",[trial])
       const useCase=await scalar("INSERT INTO public.trial_use_cases(trial_account_id,title,module,form_id,assigned_to) VALUES ($1,'Daily store opening checklist','Tasks & Checklists','IPLFORM001','Store managers') RETURNING id",[trial])
       await db.query("UPDATE public.trial_use_cases SET status='in_use' WHERE id=$1",[useCase])
       await assert.rejects(db.query("UPDATE public.trial_use_cases SET status='launched' WHERE id=$1",[useCase]), e => e.code === '23514')

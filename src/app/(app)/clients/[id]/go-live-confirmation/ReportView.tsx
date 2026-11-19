@@ -122,7 +122,8 @@ export default function GoLiveConfirmationView({ id, client, phase, clientCopy, 
     ['Country', client.country],
     ['Account URL', client.account_url],
     [phase ? 'Stores in this phase' : 'Stores subscribed', stores ?? null],
-    ...(!phase ? [['Stores live', data.liveStores ? `${data.liveStores.functional} on ${formatDate(data.liveStores.snapshot_date)}` : null] as [string, React.ReactNode]] : []),
+    // Live stores come from the account's Store count tab; the row only shows once a count is recorded.
+    ...(!phase && data.liveStores ? [['Stores live', `${data.liveStores.functional} on ${formatDate(data.liveStores.snapshot_date)}`] as [string, React.ReactNode]] : []),
     ['Modules', modules.length ? modules.join(', ') : null],
     ...(phase ? [['Phase adds', phase.scope_label ?? phase.adds.replace('_', ' + ')] as [string, React.ReactNode], ['PAO', pao ? `${pao.reference} · ${formatDate(pao.signed_on)}` : null] as [string, React.ReactNode]] : []),
   ]
@@ -173,7 +174,7 @@ export default function GoLiveConfirmationView({ id, client, phase, clientCopy, 
         <div className="tq-kpis">
           <KpiCard label="Go-live" value={goLive ? formatDate(goLive) : 'To be confirmed'} note={wholePhased ? `${phases.filter(p => p.go_live_date).length} of ${phases.length} phases confirmed` : undefined} />
           <KpiCard label="Onboarding completed" value={onboarded ? formatDate(onboarded) : 'In progress'} />
-          <KpiCard label={phase ? 'Stores in this phase' : 'Stores'} value={phase ? stores ?? '—' : data.liveStores ? `${data.liveStores.functional} live` : stores ?? '—'} note={!phase && stores ? `${stores} subscribed` : undefined} />
+          <KpiCard label={phase ? 'Stores in this phase' : data.liveStores ? 'Stores live' : 'Stores subscribed'} value={phase || !data.liveStores ? stores ?? '—' : data.liveStores.functional} note={!phase && data.liveStores && stores ? `of ${stores} subscribed` : undefined} />
           <KpiCard label="Scope delivered" value={agreedTotal ? `${Math.round((deliveredTotal / agreedTotal) * 100)}%` : '—'} note={agreedTotal ? `${deliveredTotal.toLocaleString('en-IN')} of ${agreedTotal.toLocaleString('en-IN')} agreed` : 'No numbers agreed yet'} />
         </div>
       </DocSection>
