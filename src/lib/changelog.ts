@@ -6,6 +6,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-11-19',
+    version: 'v1.30',
+    changes: [
+      "Go-Live Confirmation Report: Date Changes now lists only real changes (a date that moved), not the first time a date was set. The section is left out when nothing moved.",
+      "The report no longer has the Documents and Contacts section or the Adoption levels good step.",
+      "Fixed: ticking a trial milestone (Conf, Train, Use, Cl.Call, End) showed \"Not saved\" and unticked itself. Ticks and their dates now save.",
+      "The sidebar's Clients list shows only accounts still being onboarded. Handed-over accounts stay in search and on the Implementations page.",
+      "Go-Live Confirmation Report: Stores live removed; the report shows stores subscribed.",
+    ],
+  },
+  {
     date: '2026-11-18',
     version: 'v1.29',
     changes: [

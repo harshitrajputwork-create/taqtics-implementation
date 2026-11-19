@@ -43,7 +43,9 @@ const recentCount = CHANGELOG.filter((e) => {
   return (Date.now() - d.getTime()) < 7 * 24 * 60 * 60 * 1000
 }).length
 
-export default function Sidebar({ user, clients, rail: initialRail }: SidebarProps) {
+export default function Sidebar({ user, clients: allClients, rail: initialRail }: SidebarProps) {
+  // The Clients list shows accounts still being onboarded; handed-over accounts stay findable in search.
+  const clients = allClients.filter(c => c.status !== 'handed_over')
   const pathname = usePathname()
   const router   = useRouter()
   const supabase = createClient()

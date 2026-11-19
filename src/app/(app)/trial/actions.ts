@@ -187,7 +187,7 @@ export async function updateTrialAccountAction(
   }
   if (Object.keys(payload).length) requireSaved(await supabase.from('trial_accounts').update(payload).eq('id', id).select('id').single(), 'save the trial account')
   if (fields.status === 'Completed') {
-    requireSaved(await supabase.from('trial_milestones').upsert({ trial_account_id: id, milestone: 'ended', done_on: payload.trial_end_date as string }).select('milestone').single(), 'tick the End milestone')
+    await tickMilestone(supabase, id, 'ended', payload.trial_end_date as string, 'tick the End milestone')
   } else if (fields.status === 'Active') {
     const { error } = await supabase.from('trial_milestones').delete().eq('trial_account_id', id).eq('milestone', 'ended')
     if (error) throw new Error('Could not untick the End milestone. Try again.')
@@ -289,6 +289,18 @@ export async function toggleTrialNoteDeadlineDoneAction(noteId: string, trialAcc
 
 // ── Milestones: five boxes ticked in any order, from the list or the trial page ──
 
+type Supabase = Awaited<ReturnType<typeof requireMutation>>['supabase']
+
+/**
+ * Ticks a milestone, or moves the date of one already ticked. Not an upsert: on conflict that would also
+ * set the key columns, which members may only insert, so the database would refuse every tick.
+ */
+async function tickMilestone(supabase: Supabase, trialAccountId: string, milestone: TrialMilestoneKey, doneOn: string, what: string) {
+  const { data, error } = await supabase.from('trial_milestones').update({ done_on: doneOn }).eq('trial_account_id', trialAccountId).eq('milestone', milestone).select('milestone')
+  if (error) throw new Error(`Could not ${what}. Try again.`)
+  if (!data?.length) requireSaved(await supabase.from('trial_milestones').insert({ trial_account_id: trialAccountId, milestone, done_on: doneOn }).select('milestone').single(), what)
+}
+
 function milestoneKey(value: unknown): TrialMilestoneKey {
   if (!TRIAL_MILESTONES.some(m => m.key === value)) throw new Error('Unknown milestone.')
   return value as TrialMilestoneKey
@@ -305,7 +317,7 @@ export async function setTrialMilestoneAction(trialAccountId: string, milestone:
     const trial = requireSaved<{ status: TrialStatus; trial_start_date: string | null }>(await supabase.from('trial_accounts').select('status, trial_start_date').eq('id', trialAccountId).single(), 'load the trial')
     if (done) {
       const date = dateOnly(doneOn, 'Milestone date') ?? new Date().toISOString().slice(0, 10)
-      requireSaved(await supabase.from('trial_milestones').upsert({ trial_account_id: trialAccountId, milestone: key, done_on: date }).select('milestone').single(), 'tick the milestone')
+      await tickMilestone(supabase, trialAccountId, key, date, 'tick the milestone')
       if (key === 'ended' && (trial.status === 'Active' || trial.status === 'Stalled')) {
         const end = trial.trial_start_date && date < trial.trial_start_date ? trial.trial_start_date : date
         requireSaved(await supabase.from('trial_accounts').update({ status: 'Completed', trial_end_date: end }).eq('id', trialAccountId).select('id').single(), 'mark the trial completed')
