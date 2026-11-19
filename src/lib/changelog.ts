@@ -13,7 +13,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "The report no longer has the Documents and Contacts section or the Adoption levels good step.",
       "Fixed: ticking a trial milestone (Conf, Train, Use, Cl.Call, End) showed \"Not saved\" and unticked itself. Ticks and their dates now save.",
       "The sidebar's Clients list shows only accounts still being onboarded. Handed-over accounts stay in search and on the Implementations page.",
-      "Go-Live Confirmation Report: Stores live shows only once the account has a store count; until then the report shows stores subscribed.",
+      "Go-Live Confirmation Report: Stores live removed; the report shows stores subscribed.",
     ],
   },
   {

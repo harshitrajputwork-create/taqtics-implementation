@@ -36,7 +36,7 @@ export default async function GoLiveConfirmationPage({ params, searchParams }: {
   if (phaseParam && !phase) notFound()
   const phaseId = phase?.id ?? null
 
-  const [docs, changes, scope, deviations, rollout, confirmation, dependencies, latestCount, oldReport] = await Promise.all([
+  const [docs, changes, scope, deviations, rollout, confirmation, dependencies, oldReport] = await Promise.all([
     supabase.from('client_documents').select('*').eq('client_id', id).order('signed_on'),
     supabase.from('client_date_changes').select('*').eq('client_id', id).order('changed_at'),
     supabase.from('client_scope_rows').select('*').eq('client_id', id).order('position').order('created_at'),
@@ -46,7 +46,6 @@ export default async function GoLiveConfirmationPage({ params, searchParams }: {
       ? supabase.from('client_go_live_confirmations').select('*').eq('client_id', id).eq('phase_id', phaseId).maybeSingle()
       : supabase.from('client_go_live_confirmations').select('*').eq('client_id', id).is('phase_id', null).maybeSingle(),
     supabase.from('client_dependencies').select('*').eq('client_id', id).order('dependency_key'),
-    supabase.from('store_counts').select('functional, snapshot_date').eq('client_id', id).order('snapshot_date', { ascending: false }).limit(1).maybeSingle(),
     supabase.from('go_live_reports').select('id').eq('client_id', id).maybeSingle(),
   ])
   if ([docs.error, changes.error, scope.error, deviations.error, rollout.error].some(Boolean)) throw new Error('Could not load the report. Try again.')
@@ -63,7 +62,6 @@ export default async function GoLiveConfirmationPage({ params, searchParams }: {
       inputs: dependencies.error ? [] : (dependencies.data ?? []) as ClientDependency[],
       saved: confirmation.data as Confirmation | null,
       goLive: (rollout.data?.confirmed_date as string | undefined) ?? null,
-      liveStores: latestCount.data as { functional: number; snapshot_date: string } | null,
       hasOldReport: !!oldReport.data,
     }} />
   )
