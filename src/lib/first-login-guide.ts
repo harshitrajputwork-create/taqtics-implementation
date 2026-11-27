@@ -1,10 +1,10 @@
 // Client first-login guide (the PDF shared with a client's users), built in the browser.
-// public/first-login/first-login-guide.pdf is the support team's PowerPoint guide rendered once
-// with the workspace box and password lines left blank; this writes them in at the same places.
+// public/first-login/first-login-guide.pdf is scripts/first-login/guide.html printed with every
+// account-specific value left blank; this draws the workspace and temporary password into the
+// places listed in first-login-layout.ts (both made by scripts/first-login/build.py).
+import type { PDFDocument as PDFDocumentType, PDFFont } from 'pdf-lib'
 import { defaultDemoPassword } from '@/lib/utils'
-
-const GREY = [0x6c / 255, 0x71 / 255, 0x80 / 255] as const
-const PAGE_HEIGHT = 540
+import { GUIDE_SLOTS, type GuideSlot } from '@/lib/first-login-layout'
 
 /** The workspace (subdomain) users type in the app, from a https://{workspace}.taqtics.co URL. */
 export function guideWorkspace(url: string | null | undefined): string | null {
@@ -15,32 +15,57 @@ export function guideWorkspace(url: string | null | undefined): string | null {
   } catch { return null }
 }
 
+type GuideFonts = Record<GuideSlot['font'], PDFFont>
+
+/** Rounded rectangle as an SVG path, drawn from its top-left corner. */
+function roundedRect(width: number, height: number, radius: number): string {
+  const r = Math.min(radius, height / 2, width / 2)
+  return `M ${r} 0 H ${width - r} Q ${width} 0 ${width} ${r} V ${height - r} Q ${width} ${height} ${width - r} ${height} H ${r} Q 0 ${height} 0 ${height - r} V ${r} Q 0 0 ${r} 0 Z`
+}
+
+/** Writes the workspace and password into a loaded template and returns what it drew. Kept apart from loading so it can be tested. */
+export async function fillFirstLoginGuide(doc: PDFDocumentType, fonts: GuideFonts, workspace: string, password: string) {
+  const { rgb } = await import('pdf-lib')
+  const pages = doc.getPages()
+  const drawn: { slot: GuideSlot; text: string; size: number; width: number }[] = []
+  for (const slot of GUIDE_SLOTS) {
+    const page = pages[slot.page]
+    const font = fonts[slot.font]
+    // ws-url: the workspace in the slot's weight, then ".taqtics.co" in regular, as in the app's field.
+    const runs: { text: string; font: PDFFont }[] =
+      slot.kind === 'url' ? [{ text: `${workspace}.taqtics.co`, font }]
+      : slot.kind === 'ws' ? [{ text: workspace, font }]
+      : slot.kind === 'pw' ? [{ text: password, font }]
+      : [{ text: workspace, font }, { text: '.taqtics.co', font: fonts.regular }]
+    const widthAt = (size: number) => runs.reduce((sum, run) => sum + run.font.widthOfTextAtSize(run.text, size), 0)
+    // Largest size up to the template's at which the value fits its space.
+    const size = Math.min(slot.size, slot.size * slot.maxWidth / widthAt(slot.size))
+    const width = widthAt(size)
+    if (slot.box) {
+      const b = slot.box
+      page.drawSvgPath(roundedRect(width + b.padLeft + b.padRight, b.height, b.radius), { x: slot.x - b.padLeft, y: b.top, color: rgb(...b.color) })
+    }
+    let x = slot.x
+    for (const run of runs) {
+      page.drawText(run.text, { x, y: slot.y, size, font: run.font, color: rgb(...slot.color) })
+      x += run.font.widthOfTextAtSize(run.text, size)
+    }
+    drawn.push({ slot, text: runs.map(run => run.text).join(''), size, width })
+  }
+  return drawn
+}
+
 /** Builds the guide for a workspace and returns the PDF bytes. */
 export async function buildFirstLoginGuide(workspace: string): Promise<Uint8Array> {
-  const [{ PDFDocument, rgb }, { default: fontkit }] = await Promise.all([import('pdf-lib'), import('@pdf-lib/fontkit')])
+  const [{ PDFDocument }, { default: fontkit }] = await Promise.all([import('pdf-lib'), import('@pdf-lib/fontkit')])
   const load = (file: string) => fetch(`/first-login/${file}`).then(r => { if (!r.ok) throw new Error('Could not load the guide template.'); return r.arrayBuffer() })
-  const [template, regularBytes, boldBytes] = await Promise.all([load('first-login-guide.pdf'), load('FiraSans-Regular.ttf'), load('FiraSans-Bold.ttf')])
+  const [template, regular, medium, semibold] = await Promise.all(
+    ['first-login-guide.pdf', 'Poppins-Regular.ttf', 'Poppins-Medium.ttf', 'Poppins-SemiBold.ttf'].map(load))
   const doc = await PDFDocument.load(template)
   doc.registerFontkit(fontkit)
-  // Full fonts: pdf-lib's subsetting drops glyphs from these TrueType files.
-  const [regular, bold] = await Promise.all([doc.embedFont(regularBytes), doc.embedFont(boldBytes)])
-  const password = defaultDemoPassword(`https://${workspace}.taqtics.co`)
-  const pages = doc.getPages()
-  const grey = rgb(...GREY)
-  // Largest size up to `size` at which the text fits in `maxWidth`.
-  const fit = (font: typeof bold, text: string, size: number, maxWidth: number) => Math.min(size, size * maxWidth / font.widthOfTextAtSize(text, size))
-
-  // Page 2, step 1: the workspace in the box (315–470 pt wide), positions measured from the generator's output.
-  const wsSize = fit(bold, workspace, 13.56, 143)
-  pages[1].drawText(workspace, { x: 321.77, y: PAGE_HEIGHT - 204.72, size: wsSize, font: bold, color: grey })
-
-  // Page 3, step 3: the password sentence, and the password callout centred in its box.
-  const sentence = `Use ${password} as your temporary password.`
-  pages[2].drawText(sentence, { x: 112.32, y: PAGE_HEIGHT - 363.29, size: fit(regular, sentence, 13.56, 400), font: regular, color: grey })
-  const callout = `Temporary Password: ${password}`
-  const calloutSize = fit(bold, callout, 18, 390)
-  pages[2].drawText(callout, { x: 719.25 - bold.widthOfTextAtSize(callout, calloutSize) / 2, y: PAGE_HEIGHT - 459.14, size: calloutSize, font: bold, color: rgb(0, 0, 0) })
-
+  // Full fonts: pdf-lib's subsetting can drop glyphs from TrueType files.
+  const [r, m, s] = await Promise.all([doc.embedFont(regular), doc.embedFont(medium), doc.embedFont(semibold)])
+  await fillFirstLoginGuide(doc, { regular: r, medium: m, semibold: s }, workspace, defaultDemoPassword(`https://${workspace}.taqtics.co`))
   doc.setTitle(`First login guide (${workspace})`)
   return doc.save()
 }

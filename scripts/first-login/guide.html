@@ -1,0 +1,308 @@
+<!doctype html>
+<!--
+  Source of public/first-login/first-login-guide.pdf, the client's first login guide.
+  Each data-slot is drawn per account by src/lib/first-login-guide.ts: url = {workspace}.taqtics.co,
+  ws = {workspace}, pw = the temporary password, ws-url = {workspace} (semibold) + ".taqtics.co".
+  After editing, run: python scripts/first-login/build.py
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>First login guide</title>
+<style>
+  @font-face { font-family: 'Poppins'; font-weight: 400; src: url('../../public/first-login/Poppins-Regular.ttf'); }
+  @font-face { font-family: 'Poppins'; font-weight: 500; src: url('../../public/first-login/Poppins-Medium.ttf'); }
+  @font-face { font-family: 'Poppins'; font-weight: 600; src: url('../../public/first-login/Poppins-SemiBold.ttf'); }
+  @font-face { font-family: 'Poppins'; font-weight: 700; src: url('../../public/first-login/Poppins-SemiBold.ttf'); }
+  @page { size: 1280px 720px; margin: 0; }
+  :root { --navy:#0A344D; --blue:#0056A5; --magenta:#A74091; --pale:#EEF5FC; --mist:#F3F7FC; --ink:#0B1220; --slate:#475467; --grey:#667085; --line:#E4E7EC; --g1:linear-gradient(90deg,#0056A5 0%,#A74091 100%); }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #fff; }
+  body { font-family: 'Poppins', sans-serif; color: var(--ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .page { width: 1280px; height: 720px; position: relative; overflow: hidden; page-break-after: always; break-after: page; background: #fff; }
+  .page:last-child { page-break-after: auto; break-after: auto; }
+  .strip { position: absolute; top: 0; left: 0; right: 0; height: 8px; background: var(--g1); }
+  .inner { position: absolute; top: 8px; left: 0; right: 0; bottom: 44px; padding: 40px 64px 0; }
+  .foot { position: absolute; left: 64px; right: 64px; bottom: 18px; display: flex; justify-content: space-between; font-size: 12px; color: var(--grey); border-top: 1px solid var(--line); padding-top: 10px; }
+  .eyebrow { font-size: 13px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--blue); }
+  h1 { font-size: 52px; line-height: 60px; font-weight: 600; color: var(--navy); letter-spacing: -.01em; }
+  h2 { font-size: 32px; line-height: 40px; font-weight: 600; color: var(--navy); margin-top: 6px; }
+  .lead { font-size: 18px; line-height: 28px; color: var(--slate); }
+  .logo { width: 150px; }
+
+  /* Cover */
+  .cover { display: grid; grid-template-columns: 1fr 470px; gap: 56px; height: 540px; align-items: center; }
+  .cover h1 { margin-top: 14px; }
+  .cover .lead { margin-top: 14px; max-width: 520px; }
+  .ways { display: flex; gap: 12px; margin-top: 28px; }
+  .pick { margin-top: 26px; font-size: 13px; font-weight: 600; color: var(--grey); }
+  .ways { margin-top: 10px !important; }
+  .way { display: flex; align-items: center; gap: 14px; padding: 14px 22px 14px 18px; border-radius: 14px; background: #fff; border: 1.5px solid #CCDDED; box-shadow: 0 6px 16px rgba(10,52,77,.08); color: var(--navy); text-decoration: none; }
+  .way svg { width: 30px; height: 30px; stroke: var(--blue); flex: none; }
+  .way b { display: block; font-size: 17px; line-height: 24px; font-weight: 600; }
+  .way small { display: block; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--blue); }
+  .lead b { color: var(--navy); font-weight: 600; }
+  .card { border-radius: 16px; background: var(--navy); color: #fff; padding: 30px 32px; }
+  .card .eyebrow { color: #9CC4EA; }
+  .card dl { margin-top: 18px; }
+  .card dt { font-size: 13px; color: rgba(255,255,255,.7); }
+  .card dd { font-size: 20px; line-height: 28px; font-weight: 600; margin-bottom: 16px; overflow-wrap: anywhere; }
+  .card dd:last-child { margin-bottom: 0; }
+  .card .note { margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.18); font-size: 13px; line-height: 20px; color: rgba(255,255,255,.8); }
+
+  /* Steps */
+  .head { display: flex; justify-content: space-between; align-items: flex-start; }
+  .tag { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: var(--pale); color: var(--blue); font-size: 13px; font-weight: 600; }
+  .tag svg { width: 16px; height: 16px; stroke: var(--blue); }
+  .steps { list-style: none; counter-reset: s; }
+  .steps li { counter-increment: s; position: relative; padding-left: 52px; margin-bottom: 22px; }
+  .steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 36px; height: 36px; border-radius: 50%; background: var(--g1); color: #fff; font-weight: 600; font-size: 16px; display: flex; align-items: center; justify-content: center; }
+  .steps b { display: block; font-size: 18px; line-height: 26px; font-weight: 600; color: var(--navy); }
+  .steps span { display: block; font-size: 15px; line-height: 23px; color: var(--slate); margin-top: 2px; }
+  .chip { display: inline-block; font-weight: 600; color: var(--navy); background: var(--pale); border-radius: 6px; padding: 0 8px; }
+  .shot { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; box-shadow: 0 10px 28px rgba(10,52,77,.10); background: #fff; }
+  .shot img { display: block; width: 100%; }
+  .cap { font-size: 12px; font-weight: 500; color: var(--grey); margin-top: 10px; text-align: center; }
+
+  .web { display: grid; grid-template-columns: 430px 1fr; gap: 44px; margin-top: 30px; }
+  .web-shots { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
+  .browser { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; box-shadow: 0 10px 28px rgba(10,52,77,.10); }
+  .bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #F2F4F7; border-bottom: 1px solid var(--line); }
+  .dots { display: flex; gap: 5px; } .dots i { width: 9px; height: 9px; border-radius: 50%; background: #D0D5DD; display: block; }
+  .url { flex: 1; background: #fff; border-radius: 999px; padding: 3px 12px; font-size: 12px; color: var(--ink); display: flex; align-items: center; gap: 6px; }
+  .url svg { width: 11px; height: 11px; stroke: var(--grey); }
+  .browser img { display: block; width: 100%; }
+
+  .home { display: grid; grid-template-columns: 330px 1fr; gap: 40px; margin-top: 28px; align-items: start; }
+
+  .app { display: grid; grid-template-columns: 400px 1fr; gap: 44px; margin-top: 30px; }
+  .phones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+  .phone { border: 6px solid #1D2939; border-radius: 26px; overflow: hidden; height: 470px; background: #fff; display: flex; flex-direction: column; }
+  .sbar { flex: none; height: 26px; display: flex; align-items: center; justify-content: space-between; padding: 0 14px 0 18px; background: transparent; font-size: 11px; font-weight: 600; color: #101828; }
+  .sbar svg { height: 10px; display: block; }
+  .sbar .ic { display: flex; align-items: center; gap: 5px; }
+  .phone img { display: block; width: 100%; height: auto; flex: none; }
+  .getapp { margin-top: 6px; padding: 16px 18px; border-radius: 14px; background: var(--mist); }
+  .getapp p { font-size: 14px; line-height: 20px; color: var(--slate); }
+  .stores { display: flex; gap: 10px; margin-top: 10px; }
+  .store { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 10px; background: #101828; color: #fff; text-decoration: none; }
+  .store svg { width: 18px; height: 18px; fill: #fff; flex: none; }
+  .store span { display: block; font-size: 9px; line-height: 11px; opacity: .8; }
+  .store b { display: block; font-size: 14px; line-height: 17px; font-weight: 600; }
+
+  /* FAQ */
+  .faq { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 28px; margin-top: 26px; }
+  .q { background: var(--mist); border-radius: 14px; padding: 18px 22px; }
+  .q b { display: block; font-size: 16px; line-height: 24px; font-weight: 600; color: var(--navy); }
+  .q p { font-size: 14px; line-height: 22px; color: var(--slate); margin-top: 6px; }
+  .ready { margin-top: 22px; border-radius: 14px; background: var(--g1); color: #fff; padding: 18px 26px; display: flex; justify-content: space-between; align-items: center; }
+  .ready strong { font-size: 22px; font-weight: 600; }
+  .ready span { font-size: 14px; opacity: .9; }
+
+  /* App page: step above its phone, value joined to its field */
+  .app3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 36px; margin-top: 22px; position: relative; }
+  .col { position: relative; }
+  .col .steps li { margin-bottom: 0; min-height: 112px; }
+  .steps .val { display: block; margin-top: 8px; }
+  .steps .val .chip { display: inline-block; font-size: 15px; padding: 2px 10px; color: var(--navy); }
+  .col .phone { width: 196px; height: 384px; margin: 12px 0 0 72px; }
+  .scr { position: relative; flex: none; }
+  .scr img { display: block; width: 100%; height: auto; }
+  .fill { position: absolute; display: flex; align-items: center; border-radius: 7px; font-size: 10px; font-weight: 500; color: #101828; padding-left: 8px; box-shadow: 0 0 0 1.5px var(--blue); white-space: nowrap; overflow: hidden; }
+  .fill.ph { color: #667085; font-weight: 400; box-shadow: none; }
+  .fill em { font-style: normal; font-weight: 600; }
+  .links { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+  .appbar { display: flex; align-items: center; gap: 14px; }
+  .appbar p { font-size: 13px; line-height: 18px; color: var(--slate); text-align: right; }
+  .appbar .stores { margin-top: 0; }
+  .appbar .store { padding: 6px 12px; }
+  /* Blank template: slots keep their place but are drawn by src/lib/first-login-guide.ts. */
+  body.blank .slot { visibility: hidden; }
+  .pill { display: inline-block; background: #fff; color: var(--navy); border-radius: 8px; padding: 4px 12px; }
+</style>
+</head>
+<body>
+
+<!-- 1. Cover -->
+<section class="page">
+  <div class="strip"></div>
+  <div class="inner">
+    <img class="logo" src="../../public/brand/taqtics-logo-color.png" alt="Taqtics">
+    <div class="cover">
+      <div>
+        <div class="eyebrow">First login guide</div>
+        <h1>Log in to Taqtics</h1>
+        <p class="lead">Log in for the first time and set your own password. Do it on your <b>laptop</b> or the <b>mobile app</b>, whichever is easier for you.</p>
+        <div class="pick">Choose where to start</div>
+        <div class="ways">
+          <a class="way" href="#web"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg><span><b>On a laptop</b><small>Go to page 2 →</small></span></a>
+          <a class="way" href="#app"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg><span><b>On the mobile app</b><small>Go to page 4 →</small></span></a>
+        </div>
+        <p class="lead" style="margin-top:20px;font-size:15px">Set your password once. It then works on both.</p>
+      </div>
+      <div class="card">
+        <div class="eyebrow">Your login details</div>
+        <dl>
+          <dt>Web address</dt><dd><span class="slot" data-slot="url" data-max="400">{{SLOT}}</span></dd>
+          <dt>Company name (mobile app)</dt><dd><span class="slot" data-slot="ws" data-max="400">{{SLOT}}</span></dd>
+          <dt>Login ID</dt><dd>Your email ID shared by Taqtics</dd>
+          <dt>Temporary password</dt><dd><span class="slot pill" data-slot="pw" data-max="380">{{SLOT}}</span></dd>
+        </dl>
+        <p class="note">The temporary password works only once. You'll set your own password right after.</p>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>taqtics.co · First login guide</span><span>Page 1 of 5</span></div>
+</section>
+
+<!-- 2. Web: sign in and set password -->
+<section class="page" id="web">
+  <div class="strip"></div>
+  <div class="inner">
+    <div class="head">
+      <div>
+        <span class="tag"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg>On a laptop</span>
+        <h2>Log in on the web</h2>
+      </div>
+      <img class="logo" style="width:120px" src="../../public/brand/taqtics-logo-color.png" alt="Taqtics">
+    </div>
+    <div class="web">
+      <ol class="steps">
+        <li><b>Open your Taqtics page</b><span>In Chrome, Edge or Safari, go to your Taqtics page.</span><span class="val"><span class="slot chip" data-slot="url" data-max="400">{{SLOT}}</span></span></li>
+        <li><b>Sign in</b><span>Enter your email ID and the temporary password, then click <b style="display:inline;font-size:15px">Sign in</b>.</span><span class="val"><span class="slot chip" data-slot="pw" data-max="400">{{SLOT}}</span></span></li>
+        <li><b>Create your new password</b><span>At least 8 characters, with 1 capital letter, 1 number and 1 symbol (like @). Type it twice, then click <b style="display:inline;font-size:15px">Create password</b>.</span></li>
+      </ol>
+      <div class="web-shots">
+        <div>
+          <div class="browser">
+            <div class="bar"><div class="dots"><i></i><i></i><i></i></div><div class="url"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.5"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span class="slot" data-slot="url" data-max="230">{{SLOT}}</span></div></div>
+            <img src="img/web-login.jpg" alt="Sign in screen">
+          </div>
+          <div class="cap">Step 2 · Sign in</div>
+        </div>
+        <div>
+          <div class="browser">
+            <div class="bar"><div class="dots"><i></i><i></i><i></i></div><div class="url"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.5"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span class="slot" data-slot="url" data-max="230">{{SLOT}}</span></div></div>
+            <img src="img/web-create.jpg" alt="Create a new password screen">
+          </div>
+          <div class="cap">Step 3 · Create your new password</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>taqtics.co · First login guide</span><span>Page 2 of 5</span></div>
+</section>
+
+<!-- 3. Web: home -->
+<section class="page">
+  <div class="strip"></div>
+  <div class="inner">
+    <div class="head">
+      <div>
+        <span class="tag"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg>On a laptop</span>
+        <h2>Your home page</h2>
+      </div>
+      <img class="logo" style="width:120px" src="../../public/brand/taqtics-logo-color.png" alt="Taqtics">
+    </div>
+    <div class="home">
+      <ol class="steps" style="counter-reset:s 3">
+        <li><b>You're in</b><span>Your home page opens with your tasks, action points, learning and tickets.</span></li>
+        <li><b>Next time</b><span>Sign in at your Taqtics page with your email ID and <b style="display:inline;font-size:15px">new password</b>.</span><span class="val"><span class="slot chip" data-slot="url" data-max="270">{{SLOT}}</span></span></li>
+      </ol>
+      <div>
+        <div class="browser">
+          <div class="bar"><div class="dots"><i></i><i></i><i></i></div><div class="url"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.5"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span class="slot" data-slot="url" data-max="600">{{SLOT}}</span></div></div>
+          <img src="img/web-home.jpg" alt="Home page">
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>taqtics.co · First login guide</span><span>Page 3 of 5</span></div>
+</section>
+
+<!-- 4. Mobile app -->
+<section class="page" id="app">
+  <div class="strip"></div>
+  <div class="inner">
+    <div class="head">
+      <div>
+        <span class="tag"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg>On the mobile app</span>
+        <h2>Log in on the app</h2>
+      </div>
+      <div class="appbar">
+        <p>Don't have the app yet?<br>Download <b style="color:var(--navy)">Taqtics</b> first.</p>
+        <div class="stores">
+          <a class="store" href="https://apps.apple.com/in/app/taqtics/id1576860689"><svg viewBox="0 0 24 24"><path d="M16.37 12.6c-.02-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.78-3.32-1.8-1.41-.14-2.76.83-3.48.83-.72 0-1.82-.81-3-.79-1.54.02-2.96.9-3.76 2.27-1.6 2.78-.41 6.9 1.15 9.16.76 1.1 1.67 2.34 2.86 2.3 1.15-.05 1.58-.74 2.97-.74 1.38 0 1.77.74 2.98.72 1.23-.02 2.01-1.12 2.76-2.23.87-1.28 1.23-2.52 1.25-2.58-.03-.01-2.4-.92-2.42-3.65zM14.1 5.86c.63-.77 1.06-1.83.94-2.9-.91.04-2.02.61-2.67 1.37-.58.67-1.1 1.76-.96 2.8 1.02.08 2.06-.51 2.69-1.27z"/></svg><div><span>Download on the</span><b>App Store</b></div></a>
+            <a class="store" href="https://play.google.com/store/apps/details?id=com.taqtics"><svg viewBox="0 0 24 24"><path d="M4 2.6v18.8c0 .5.5.8.9.6l16.3-9.4c.4-.2.4-.8 0-1L4.9 2c-.4-.2-.9.1-.9.6z"/></svg><div><span>Get it on</span><b>Google Play</b></div></a>
+        </div>
+      </div>
+    </div>
+    <div class="app3">
+      <div class="col">
+        <ol class="steps"><li><b>Enter your company name</b><span>Type your company name, then tap <b style="display:inline;font-size:15px">Continue</b>.</span><span class="val"><span class="slot chip" data-slot="ws" data-max="270" data-from="1">{{SLOT}}</span></span></li></ol>
+        <div class="phone"><div class="sbar"><span>9:41</span><span class="ic"><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" fill="#101828"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="#101828"/><rect x="10" y="3" width="3" height="9" rx="1" fill="#101828"/><rect x="15" y="0" width="3" height="12" rx="1" fill="#101828"/></svg><svg viewBox="0 0 16 12"><path d="M8 11.5 10.4 8.8a3.4 3.4 0 0 0-4.8 0zM3.6 6.7a6.2 6.2 0 0 1 8.8 0l1.4-1.5a8.3 8.3 0 0 0-11.6 0zM.8 3.8a10.2 10.2 0 0 1 14.4 0L16 2.9A11.4 11.4 0 0 0 0 2.9z" fill="#101828"/></svg><svg viewBox="0 0 26 12"><rect x="0.5" y="0.5" width="22" height="11" rx="3" fill="none" stroke="#101828" opacity=".45"/><rect x="2" y="2" width="15" height="8" rx="1.6" fill="#101828"/><rect x="23.6" y="4" width="1.6" height="4" rx=".8" fill="#101828" opacity=".45"/></svg></span></div><div class="scr"><img src="img/app-company.jpg" alt="Company name screen"><div class="fill" data-to="1" style="top:67.7%;height:9.399999999999991%;left:9.2%;width:83.5%;background:rgb(241,248,254)"><em><span class="slot" data-slot="ws-url" data-max="150">{{SLOT}}</span></em></div></div></div>
+      </div>
+      <div class="col">
+        <ol class="steps" style="counter-reset:s 1"><li><b>Log in</b><span>Enter your email ID and the temporary password, then tap <b style="display:inline;font-size:15px">Login</b>.</span><span class="val"><span class="slot chip" data-slot="pw" data-max="270" data-from="2">{{SLOT}}</span></span></li></ol>
+        <div class="phone"><div class="sbar"><span>9:41</span><span class="ic"><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" fill="#101828"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="#101828"/><rect x="10" y="3" width="3" height="9" rx="1" fill="#101828"/><rect x="15" y="0" width="3" height="12" rx="1" fill="#101828"/></svg><svg viewBox="0 0 16 12"><path d="M8 11.5 10.4 8.8a3.4 3.4 0 0 0-4.8 0zM3.6 6.7a6.2 6.2 0 0 1 8.8 0l1.4-1.5a8.3 8.3 0 0 0-11.6 0zM.8 3.8a10.2 10.2 0 0 1 14.4 0L16 2.9A11.4 11.4 0 0 0 0 2.9z" fill="#101828"/></svg><svg viewBox="0 0 26 12"><rect x="0.5" y="0.5" width="22" height="11" rx="3" fill="none" stroke="#101828" opacity=".45"/><rect x="2" y="2" width="15" height="8" rx="1.6" fill="#101828"/><rect x="23.6" y="4" width="1.6" height="4" rx=".8" fill="#101828" opacity=".45"/></svg></span></div><div class="scr"><img src="img/app-login.jpg" alt="Login screen"><div class="fill ph"  style="top:53.0%;height:7.299999999999997%;left:8.6%;width:81.0%;background:rgb(228,238,248)">Email ID shared by Taqtics</div><div class="fill" data-to="2" style="top:63.1%;height:7.199999999999996%;left:8.6%;width:71.4%;background:rgb(228,238,248)"><span class="slot" data-slot="pw" data-max="116">{{SLOT}}</span></div></div></div>
+      </div>
+      <div class="col">
+        <ol class="steps" style="counter-reset:s 2"><li><b>Create your new password</b><span>Same rules as the web. Type it twice, then tap <b style="display:inline;font-size:15px">Update Password</b>.</span></li></ol>
+        <div class="phone" style="background:#F2F2F2"><div class="sbar"><span>9:41</span><span class="ic"><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" fill="#101828"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="#101828"/><rect x="10" y="3" width="3" height="9" rx="1" fill="#101828"/><rect x="15" y="0" width="3" height="12" rx="1" fill="#101828"/></svg><svg viewBox="0 0 16 12"><path d="M8 11.5 10.4 8.8a3.4 3.4 0 0 0-4.8 0zM3.6 6.7a6.2 6.2 0 0 1 8.8 0l1.4-1.5a8.3 8.3 0 0 0-11.6 0zM.8 3.8a10.2 10.2 0 0 1 14.4 0L16 2.9A11.4 11.4 0 0 0 0 2.9z" fill="#101828"/></svg><svg viewBox="0 0 26 12"><rect x="0.5" y="0.5" width="22" height="11" rx="3" fill="none" stroke="#101828" opacity=".45"/><rect x="2" y="2" width="15" height="8" rx="1.6" fill="#101828"/><rect x="23.6" y="4" width="1.6" height="4" rx=".8" fill="#101828" opacity=".45"/></svg></span></div><div class="scr"><img src="img/app-change.jpg" alt="Change password screen"></div></div>
+      </div>
+      <svg class="links" data-links></svg>
+    </div>
+  </div>
+  <div class="foot"><span>taqtics.co · First login guide</span><span>Page 4 of 5</span></div>
+</section>
+
+<!-- 5. Good to know -->
+<section class="page">
+  <div class="strip"></div>
+  <div class="inner">
+    <div class="head">
+      <div>
+        <span class="tag">Good to know</span>
+        <h2>Common questions</h2>
+      </div>
+      <img class="logo" style="width:120px" src="../../public/brand/taqtics-logo-color.png" alt="Taqtics">
+    </div>
+    <div class="faq">
+      <div class="q"><b>Can I use the same login on my phone and laptop?</b><p>Yes. One login works on the web and the app, on as many devices as you like.</p></div>
+      <div class="q"><b>Do I use the temporary password again?</b><p>No. It works only once. After you set your new password, use the new one everywhere.</p></div>
+      <div class="q"><b>It says my password is wrong.</b><p>Someone may have already changed it: you on another device, or a colleague using the same login. Use the new password. Don't know it? Contact your Taqtics administrator for a new temporary password.</p></div>
+      <div class="q"><b>My team shares one login.</b><p>That's fine, but there's only one password. If anyone changes it, they must tell the others.</p></div>
+      <div class="q"><b>Can I see reports on the app?</b><p>Yes. For dashboards and reports, the web is easier to use on a bigger screen.</p></div>
+      <div class="q"><b>Forgot your password or need help?</b><p>Contact your Taqtics administrator.</p></div>
+    </div>
+    <div class="ready"><strong>You're ready to use Taqtics.</strong><span>Keep your password private. Share it only with your own team.</span></div>
+  </div>
+  <div class="foot"><span>taqtics.co · First login guide</span><span>Page 5 of 5</span></div>
+</section>
+
+<script>
+// Thin connector lines: from each value in the steps, down beside the phone, into its field.
+function drawLinks() {
+  document.querySelectorAll('[data-links]').forEach(svg => {
+    const box = svg.getBoundingClientRect()
+    svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`)
+    let out = ''
+    svg.parentElement.querySelectorAll('[data-from]').forEach(from => {
+      const to = svg.parentElement.querySelector(`[data-to="${from.dataset.from}"]`)
+      if (!to) return
+      const a = from.getBoundingClientRect(), b = to.getBoundingClientRect()
+      const x0 = a.left - box.left + 14, y0 = a.bottom - box.top + 1
+      const phone = to.closest('.phone').getBoundingClientRect()
+      const xv = phone.left - box.left - 14
+      const y1 = b.top - box.top + b.height / 2, x1 = b.left - box.left - 2
+      out += `<path d="M${x0} ${y0} V${y0 + 10} H${xv} V${y1} H${x1}" fill="none" stroke="#0056A5" stroke-width="1.2" stroke-linejoin="round"/>`
+      out += `<circle cx="${x0}" cy="${y0}" r="2.5" fill="#0056A5"/><circle cx="${x1}" cy="${y1}" r="2.5" fill="#0056A5"/>`
+    })
+    svg.innerHTML = out
+  })
+}
+document.fonts.ready.then(drawLinks)
+window.addEventListener('load', drawLinks)
+</script>
+</body>
+</html>
