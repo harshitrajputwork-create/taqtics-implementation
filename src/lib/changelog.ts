@@ -6,6 +6,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-11-27',
+    version: 'v1.31',
+    changes: [
+      "New First login guide, in the Taqtics brand style. It covers logging in on a laptop (web) as well as the mobile app, so a client's decision makers can follow it without installing the app. Page 1 lets the reader pick laptop or app and jumps to that page. Each account's web address, company name and temporary password are filled in throughout, and it ends with a short set of common questions, such as one login on many devices and sharing a changed password.",
+    ],
+  },
+  {
     date: '2026-11-19',
     version: 'v1.30',
     changes: [
