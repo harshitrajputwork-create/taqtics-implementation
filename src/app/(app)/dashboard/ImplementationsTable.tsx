@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { format, parseISO } from 'date-fns'
 import { ArrowDown, ArrowUp, ChevronRight, ExternalLink, Plus, Search, X } from 'lucide-react'
@@ -8,7 +8,9 @@ import MultiFilter from '@/components/MultiFilter'
 import { anySelected, compareSortValues, filterOptions, matchesColumns, nextSort, type ColumnFilter, type ColumnSelection, type ColumnSort, type SortValue } from '@/lib/column-filters'
 import ColumnPicker from '@/components/ColumnPicker'
 import AccountFlag, { FlagComment } from '@/components/AccountFlag'
-import NotePreview, { type NoteSummary } from '@/components/NotePreview'
+import NotePreview from '@/components/NotePreview'
+import { newestNote, type NoteSummary } from '@/lib/latest-note'
+import { latestHubspotNotesAction } from '../hubspot-actions'
 import { TicketSizeBadge } from '../clients/[id]/ClientMetaEditor'
 import { countryList } from '@/lib/countries'
 import { subdomainOf } from '@/lib/utils'
@@ -114,6 +116,13 @@ export default function ImplementationsTable({ clients, latestNotes, configOptio
   const router = useRouter()
   const addPanel = useRef<HTMLDivElement>(null)
   const [adding, setAdding] = useState(false)
+  // The hover shows the newer of the team note and the HubSpot note; HubSpot's arrive after the page.
+  const [hubspotNotes, setHubspotNotes] = useState<Record<string, NoteSummary>>({})
+  useEffect(() => {
+    let live = true
+    latestHubspotNotesAction('client').then(notes => { if (live) setHubspotNotes(notes) }, () => {})
+    return () => { live = false }
+  }, [])
   const [card, setCard] = useState<CardKey>('active')
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [search, setSearch] = useState('')
@@ -241,7 +250,7 @@ export default function ImplementationsTable({ clients, latestNotes, configOptio
                   const paid = paidMarker(c)
                   const laterDue = status.duePhases.filter(p => p.id !== status.phase?.id)
                   const sub = subdomainOf(c.account_url)
-                  const note = latestNotes[c.id] ?? null
+                  const note = newestNote(latestNotes[c.id], hubspotNotes[c.id])
                   const running = ['in_progress', 'ending_soon', 'overdue'].includes(stage)
                   const start = startOf(plan)
                   const phases = c.phases ?? []

@@ -126,6 +126,28 @@ export function closureDue(trial: TrialAccount, today = new Date()): boolean {
   return (stage === 'ending_soon' || stage === 'overdue') && !milestoneMap(trial.milestones).closure_call
 }
 
+/** Finished trials leave the list once nothing has changed on them for more than this many days (Settings shows them again). */
+export const QUIET_DAYS = 10
+export const QUIET_STATUSES: TrialStatus[] = ['Completed', 'Lost', 'Stalled']
+
+/** The newest of several timestamps or dates, as given; null when none is set. */
+export function newestTime(values: (string | null | undefined)[]): string | null {
+  let best: string | null = null
+  let bestMs = -Infinity
+  for (const v of values) {
+    const ms = v ? Date.parse(v) : NaN
+    if (!isNaN(ms) && ms > bestMs) { best = v as string; bestMs = ms }
+  }
+  return best
+}
+
+/** Completed, Lost or Stalled with no change for more than QUIET_DAYS days. */
+export function isQuietFinished(trial: Pick<TrialAccount, 'status'>, lastChange: string | null | undefined, now = new Date()): boolean {
+  if (!QUIET_STATUSES.includes(trial.status) || !lastChange) return false
+  const ms = Date.parse(lastChange)
+  return !isNaN(ms) && now.getTime() - ms > QUIET_DAYS * 86_400_000
+}
+
 /** Most urgent first: flagged, over time, ending soon, running, deciding, planned, then the rest. */
 export function attentionRank(trial: TrialAccount, today = new Date()): number {
   const order: Record<TrialStage, number> = { overdue: 1, ending_soon: 2, running: 3, completed: 4, planned: 5, not_scheduled: 6, stalled: 7, converted: 8, lost: 9 }

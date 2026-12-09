@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation'
 import ImplementationsTable, { type AccountRow } from './ImplementationsTable'
 import { latestStoreCounts } from '@/lib/store-counts'
 import { withPhases } from '@/lib/implementations'
-import type { NoteSummary } from '@/components/NotePreview'
+import type { NoteSummary } from '@/lib/latest-note'
 import type { Client, ConfigOption, Profile, StoreCount } from '@/lib/types'
 
 export const metadata = { title: 'Implementations' }

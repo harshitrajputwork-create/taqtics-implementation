@@ -6,8 +6,9 @@ import Link from 'next/link'
 import { Pencil } from 'lucide-react'
 import RichText from './RichText'
 import { formatDate } from '@/lib/utils'
+import type { NoteSummary } from '@/lib/latest-note'
 
-export interface NoteSummary { text: string; author?: string | null; at?: string | null }
+export type { NoteSummary }
 
 /**
  * A pencil in the list's Notes column. Hovering or focusing it shows the latest note (or the remark
@@ -77,7 +78,7 @@ export default function NotePreview({ href, heading, note, mentionClassName, chi
           style={{ position: 'fixed', top: box.top, left: box.left, width: Math.min(320, window.innerWidth - 24), zIndex: 100 }}
           className="rounded-xl border border-gray-200 bg-white p-3 shadow-lg"
         >
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">{heading}</p>
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">{heading}{note?.source === 'hubspot' && <span className="ml-1.5 rounded bg-orange-50 px-1.5 py-0.5 font-semibold normal-case tracking-normal text-orange-700">From HubSpot</span>}</p>
           {note ? (
             <>
               <RichText text={note.text} mentionClassName={mentionClassName} className="mt-1 max-h-40 overflow-hidden text-sm leading-relaxed text-gray-800" />

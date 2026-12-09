@@ -2,13 +2,13 @@
 
 import { countryList } from '@/lib/countries'
 import {
-  STAGE_COLOR, STAGE_LABEL, attentionRank, closureDue, formatUsd, isPlanning, isRunning, noUsageYet, sentimentOf,
+  QUIET_DAYS, STAGE_COLOR, STAGE_LABEL, attentionRank, closureDue, formatUsd, isPlanning, isQuietFinished, isRunning, noUsageYet, sentimentOf,
   TRIAL_MILESTONES, milestoneMap, trialDays, trialDaysLeft, trialLength, trialStage, type TrialStage,
 } from '@/lib/trials'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { differenceInCalendarDays, format, parseISO } from 'date-fns'
-import { ArrowDown, ArrowUp, Plus, ExternalLink, X, Search } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, Plus, ExternalLink, X, Search, Settings2 } from 'lucide-react'
 import { TrialIcon } from '@/components/icons'
 import { subdomainOf } from '@/lib/utils'
 import { TICKET_SIZE_COLOR, TRIAL_TICKET_BANDS } from '@/lib/ticket-size'
@@ -16,7 +16,10 @@ import MultiFilter from '@/components/MultiFilter'
 import { anySelected, compareSortValues, filterOptions, matchesColumns, nextSort, type ColumnFilter, type ColumnSelection, type ColumnSort, type SortValue } from '@/lib/column-filters'
 import ColumnPicker from '@/components/ColumnPicker'
 import AccountFlag, { FlagComment } from '@/components/AccountFlag'
-import NotePreview, { type NoteSummary } from '@/components/NotePreview'
+import NotePreview from '@/components/NotePreview'
+import { newestNote, type NoteSummary } from '@/lib/latest-note'
+import AnchoredPopover from '@/components/AnchoredPopover'
+import { latestHubspotNotesAction } from '../hubspot-actions'
 import MilestoneBoxes, { MilestoneHeadings } from './MilestoneBoxes'
 import AddTrialPanel from './AddTrialPanel'
 import type { TrialAccount, ConfigOption, Profile } from '@/lib/types'
@@ -25,6 +28,8 @@ interface Props {
   initialTrials: TrialAccount[]
   /** The newest team note on each trial, by trial id. */
   latestNotes?: Record<string, NoteSummary>
+  /** When each trial last changed, by trial id; null when unknown (then no trial is hidden as quiet). */
+  lastChanged?: Record<string, string> | null
   configOptions: ConfigOption[]
   members: Profile[]
   isVisitor: boolean
@@ -103,11 +108,42 @@ const SORTS: Record<string, (t: TrialAccount) => SortValue> = {
   subdomain: t => subdomainOf(t.trial_url),
 }
 
-/** The note behind the name: the sales remark on a Completed trial, the lost remark on a Lost one, otherwise the newest team note. */
-function noteFor(t: TrialAccount, latest: Record<string, NoteSummary>): { heading: string; note: NoteSummary | null } {
+/** The note behind the name: the sales remark on a Completed trial, the lost remark on a Lost one, otherwise the newest note here or in HubSpot. */
+function noteFor(t: TrialAccount, latest: Record<string, NoteSummary>, hubspot: Record<string, NoteSummary>): { heading: string; note: NoteSummary | null } {
   if (t.status === 'Completed' && t.sales_remark) return { heading: 'Sales remark', note: { text: t.sales_remark } }
   if (t.status === 'Lost' && t.lost_reason) return { heading: 'Lost remark', note: { text: t.lost_reason } }
-  return { heading: 'Latest note', note: latest[t.id] ?? null }
+  return { heading: 'Latest note', note: newestNote(latest[t.id], hubspot[t.id]) }
+}
+
+const SHOW_QUIET_KEY = 'trials:show-quiet'
+
+/** The list's Settings menu: shows the finished trials that are hidden for being quiet. */
+function ListSettings({ quietCount, showQuiet, onChange }: { quietCount: number; showQuiet: boolean; onChange: (show: boolean) => void }) {
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const panelId = useId()
+  const hiding = !showQuiet && quietCount > 0
+  return (
+    <div className="relative">
+      <button ref={trigger} type="button" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => setOpen(o => !o)}
+        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm border transition-colors ${showQuiet ? 'bg-purple-50 border-purple-300 text-purple-700 font-medium' : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'}`}>
+        <Settings2 className="w-3.5 h-3.5" aria-hidden="true" />
+        Settings{hiding && <span className="text-xs">· {quietCount} hidden</span>}
+        <ChevronDown className="w-3 h-3 opacity-50" aria-hidden="true" />
+      </button>
+      {open && (
+        <AnchoredPopover anchor={trigger} onClose={() => setOpen(false)} id={panelId} label="List settings" width={300} className="bg-white border border-gray-200 rounded-xl shadow-lg p-1">
+          <label className="flex items-start gap-2.5 px-3 py-2.5 rounded-lg hover:bg-gray-50 cursor-pointer">
+            <input type="checkbox" checked={showQuiet} onChange={e => onChange(e.target.checked)} className="mt-0.5 rounded border-gray-300 text-purple-600 focus:ring-purple-500" />
+            <span>
+              <span className="block text-sm text-gray-800">Show quiet finished trials ({quietCount})</span>
+              <span className="block text-xs text-gray-500 mt-0.5">Completed, Lost or Stalled with no change for over {QUIET_DAYS} days.</span>
+            </span>
+          </label>
+        </AnchoredPopover>
+      )}
+    </div>
+  )
 }
 
 function Progress({ t, stage }: { t: TrialAccount; stage: TrialStage }) {
@@ -126,9 +162,24 @@ function Progress({ t, stage }: { t: TrialAccount; stage: TrialStage }) {
   )
 }
 
-export default function TrialDashboardClient({ initialTrials, latestNotes = {}, configOptions, members, isVisitor, currentUserId = null }: Props) {
+export default function TrialDashboardClient({ initialTrials, latestNotes = {}, lastChanged = null, configOptions, members, isVisitor, currentUserId = null }: Props) {
   const router = useRouter()
-  const trials = initialTrials
+  const [showQuiet, setShowQuiet] = useState(false)
+  const [hubspotNotes, setHubspotNotes] = useState<Record<string, NoteSummary>>({})
+  useEffect(() => {
+    try { setShowQuiet(localStorage.getItem(SHOW_QUIET_KEY) === '1') } catch { /* private window: keep them hidden */ }
+    // HubSpot is slower than the page, so its notes join the hover once they arrive.
+    let live = true
+    latestHubspotNotesAction('trial').then(notes => { if (live) setHubspotNotes(notes) }, () => {})
+    return () => { live = false }
+  }, [])
+  function changeShowQuiet(show: boolean) {
+    setShowQuiet(show)
+    try { localStorage.setItem(SHOW_QUIET_KEY, show ? '1' : '0') } catch { /* not remembered */ }
+  }
+  // Completed, Lost and Stalled trials with no change for over QUIET_DAYS days leave the list unless Settings shows them.
+  const quietIds = useMemo(() => new Set(lastChanged ? initialTrials.filter(t => isQuietFinished(t, lastChanged[t.id])).map(t => t.id) : []), [initialTrials, lastChanged])
+  const trials = useMemo(() => showQuiet ? initialTrials : initialTrials.filter(t => !quietIds.has(t.id)), [initialTrials, quietIds, showQuiet])
   const addPanel = useRef<HTMLDivElement>(null)
   const [adding, setAdding] = useState(false)
   // Opens on every trial, most urgent first.
@@ -220,6 +271,7 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
         {/* Table columns in order; null ones (flag, account) are always shown. Feedback shows only on Completed. */}
         <ColumnPicker tableClass="trial-table" storageKey="columns:trials" accentColor="purple"
           columns={[null, null, 'Country', 'Stores', 'Ticket size', 'Trial period', 'Start', 'Progress', 'Days left', 'Milestones', 'Status', ...(showFeedback ? ['Feedback'] : []), 'Sales', 'Impl', 'Subdomain']} />
+        <ListSettings quietCount={quietIds.size} showQuiet={showQuiet} onChange={changeShowQuiet} />
         {anyFilter && <button onClick={() => setPicked({})} className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700 px-2 py-1.5"><X className="w-3 h-3" />Clear filters</button>}
         <span className="text-xs text-gray-500">{filtered.length} of {trials.length} trials · sorted by {sort ? `${FILTERS[sort.key].label.toLowerCase()}${sort.dir === 1 ? '' : ', descending'}` : 'what needs attention'}</span>
         <span className="ml-auto flex items-center gap-3 text-[11px] text-gray-500">
@@ -258,7 +310,7 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
                   const stage = trialStage(t)
                   const left = trialDaysLeft(t)
                   const sub = subdomainOf(t.trial_url)
-                  const note = noteFor(t, latestNotes)
+                  const note = noteFor(t, latestNotes, hubspotNotes)
                   const sentiment = sentimentOf(t.client_sentiment)
                   const fleet = t.stores_in_trial != null && t.total_stores ? Math.round(t.stores_in_trial / t.total_stores * 100) : null
                   const running = ['running', 'ending_soon', 'overdue'].includes(stage)

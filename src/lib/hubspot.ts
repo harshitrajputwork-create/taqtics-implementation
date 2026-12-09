@@ -165,6 +165,60 @@ export async function listActivities(dealId: string, companyIds: string[], conta
   return { items, more, failedKinds }
 }
 
+export type DealNote = { at: string; ownerId: string | null; text: string }
+
+// Kept per server instance, so hovering the lists does not search HubSpot again for every page view.
+const NOTE_TTL = 10 * 60_000
+const noteMemo = new Map<string, { until: number; note: DealNote | null }>()
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+
+async function latestDealNote(dealId: string): Promise<DealNote | null> {
+  const r = await post<Page>('/crm/v3/objects/notes/search', {
+    filterGroups: [{ filters: [{ propertyName: 'associations.deal', operator: 'EQ', value: dealId }] }],
+    sorts: [{ propertyName: 'hs_timestamp', direction: 'DESCENDING' }],
+    properties: ['hs_timestamp', 'hubspot_owner_id', 'hs_note_body'],
+    limit: 1,
+  })
+  const o = r.results[0]
+  if (!o) return null
+  return { at: toIso(o.properties.hs_timestamp), ownerId: o.properties.hubspot_owner_id || null, text: htmlToText(o.properties.hs_note_body, 600) }
+}
+
+/**
+ * The newest note on each deal, by deal id (deals with no note are left out).
+ * Searches run four a second, inside HubSpot's search rate limit; a deal whose search fails is skipped, not remembered.
+ */
+export async function latestDealNotes(dealIds: string[]): Promise<Record<string, DealNote>> {
+  const out: Record<string, DealNote> = {}
+  const now = Date.now()
+  const due: string[] = []
+  for (const id of new Set(dealIds)) {
+    const hit = noteMemo.get(id)
+    if (hit && hit.until > now) { if (hit.note) out[id] = hit.note } else due.push(id)
+  }
+  for (let i = 0; i < due.length; i += 4) {
+    const started = Date.now()
+    await Promise.all(due.slice(i, i + 4).map(async id => {
+      try {
+        const note = await latestDealNote(id)
+        noteMemo.set(id, { until: Date.now() + NOTE_TTL, note })
+        if (note) out[id] = note
+      } catch { /* skipped this time */ }
+    }))
+    if (i + 4 < due.length) await sleep(Math.max(0, 1000 - (Date.now() - started)))
+  }
+  return out
+}
+
+let ownersMemo: { until: number; owners: Awaited<ReturnType<typeof listOwners>> } | null = null
+/** listOwners, kept for an hour per server instance. */
+export async function listOwnersCached(): Promise<Awaited<ReturnType<typeof listOwners>>> {
+  if (ownersMemo && ownersMemo.until > Date.now()) return ownersMemo.owners
+  const owners = await listOwners()
+  ownersMemo = { until: Date.now() + 60 * 60_000, owners }
+  return owners
+}
+
 export async function listOwners(): Promise<{ id: string; name: string; email: string }[]> {
   type Owner = { id: string; email?: string; firstName?: string; lastName?: string }
   const out: { id: string; name: string; email: string }[] = []

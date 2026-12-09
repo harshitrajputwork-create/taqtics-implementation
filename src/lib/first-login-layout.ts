@@ -25,7 +25,9 @@ export const GUIDE_SLOTS: GuideSlot[] = [
   {"kind": "url", "page": 2, "x": 94.5, "y": 255.75, "size": 11.25, "font": "semibold", "color": [0.0392, 0.2039, 0.302], "maxWidth": 202.5, "box": {"padLeft": 7.5, "padRight": 7.77, "top": 270.0, "height": 20.25, "radius": 4.5, "color": [0.9333, 0.9608, 0.9882]}},
   {"kind": "url", "page": 2, "x": 392.25, "y": 405.75, "size": 9.0, "font": "regular", "color": [0.0431, 0.0706, 0.1255], "maxWidth": 450.0},
   {"kind": "ws", "page": 3, "x": 94.5, "y": 349.5, "size": 11.25, "font": "semibold", "color": [0.0392, 0.2039, 0.302], "maxWidth": 202.5, "box": {"padLeft": 7.5, "padRight": 7.64, "top": 363.75, "height": 20.25, "radius": 4.5, "color": [0.9333, 0.9608, 0.9882]}},
-  {"kind": "ws-url", "page": 3, "x": 125.19, "y": 157.5, "size": 7.5, "font": "semibold", "color": [0.0627, 0.0941, 0.1569], "maxWidth": 112.5},
+  {"kind": "ws", "page": 3, "x": 135.4, "y": 164.25, "size": 6.38, "font": "medium", "color": [0.0627, 0.0941, 0.1569], "maxWidth": 57.0},
   {"kind": "pw", "page": 3, "x": 391.5, "y": 349.5, "size": 11.25, "font": "semibold", "color": [0.0392, 0.2039, 0.302], "maxWidth": 202.5, "box": {"padLeft": 7.5, "padRight": 7.8, "top": 363.75, "height": 20.25, "radius": 4.5, "color": [0.9333, 0.9608, 0.9882]}},
-  {"kind": "pw", "page": 3, "x": 421.36, "y": 141.75, "size": 7.5, "font": "medium", "color": [0.0627, 0.0941, 0.1569], "maxWidth": 87.0},
+  {"kind": "url", "page": 3, "x": 422.89, "y": 210.0, "size": 4.88, "font": "medium", "color": [0.1137, 0.1608, 0.2235], "maxWidth": 105.0, "box": {"padLeft": 4.39, "padRight": 4.56, "top": 216.0, "height": 8.25, "radius": 4.5, "color": [0.8549, 0.9059, 0.9804]}},
+  {"kind": "pw", "page": 3, "x": 432.4, "y": 152.25, "size": 6.38, "font": "medium", "color": [0.0627, 0.0941, 0.1569], "maxWidth": 78.0},
+  {"kind": "url", "page": 3, "x": 719.89, "y": 204.0, "size": 4.88, "font": "medium", "color": [0.1137, 0.1608, 0.2235], "maxWidth": 105.0, "box": {"padLeft": 4.39, "padRight": 4.22, "top": 210.0, "height": 9.0, "radius": 4.5, "color": [0.8549, 0.9059, 0.9804]}},
 ]

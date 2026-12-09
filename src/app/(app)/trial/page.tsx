@@ -2,9 +2,31 @@ import { getSessionUser } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import TrialDashboardClient from './TrialDashboardClient'
 import type { TrialAccount, ConfigOption, Profile } from '@/lib/types'
-import type { NoteSummary } from '@/components/NotePreview'
+import type { NoteSummary } from '@/lib/latest-note'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { QUIET_DAYS, newestTime } from '@/lib/trials'
 
 export const metadata = { title: 'Free trials' }
+
+/**
+ * Trials edited in the last QUIET_DAYS (+1) days, from the audit log, with the time of the newest edit.
+ * The log is admin-only to read, so the service client reads just these ids and times.
+ * Null when it can't be read: then nothing is hidden as quiet.
+ */
+async function recentTrialEdits(): Promise<Record<string, string> | null> {
+  try {
+    const since = new Date(Date.now() - (QUIET_DAYS + 1) * 86_400_000).toISOString()
+    const { data, error } = await createAdminClient().from('audit_log').select('record_id, occurred_at')
+      .eq('record_type', 'trial').gte('occurred_at', since).order('occurred_at', { ascending: false }).limit(5000)
+    if (error) throw error
+    const edits: Record<string, string> = {}
+    for (const row of (data ?? []) as { record_id: string | null; occurred_at: string }[]) if (row.record_id && !edits[row.record_id]) edits[row.record_id] = row.occurred_at
+    return edits
+  } catch (e) {
+    console.error('recent trial edits', e instanceof Error ? e.message : e)
+    return null
+  }
+}
 
 export default async function TrialDashboardPage() {
   let trials: TrialAccount[] = []
@@ -14,6 +36,7 @@ export default async function TrialDashboardPage() {
 
   const { supabase, user } = await getSessionUser()
   if (!user) redirect('/login')
+  const editsRead = recentTrialEdits()
 
   const [{ data: t, error: trialsError }, { data: opts, error: optionsError }, { data: m, error: membersError }, { data: me, error: profileError }, { data: ln, error: notesError }] = await Promise.all([
     supabase
@@ -25,6 +48,7 @@ export default async function TrialDashboardPage() {
     supabase.from('profiles').select('role').eq('id', user.id).single(),
     supabase.from('latest_account_notes').select('account_id, content, author_name, created_at').eq('kind', 'trial'),
   ])
+  const edits = await editsRead
   if (trialsError || optionsError || membersError || profileError) throw new Error('Could not load trial accounts. Try again.')
 
   trials = (t ?? []) as TrialAccount[]
@@ -35,10 +59,13 @@ export default async function TrialDashboardPage() {
   if (notesError) console.error('latest_account_notes', notesError.message)
   const latestNotes: Record<string, NoteSummary> = {}
   for (const row of ln ?? []) latestNotes[row.account_id] = { text: row.content, author: row.author_name, at: row.created_at }
+  // When each trial last changed: an edit, a team note or a ticked milestone (or its creation).
+  const lastChanged: Record<string, string> | null = edits && Object.fromEntries(trials.map(t => [t.id,
+    newestTime([t.created_at, edits[t.id], latestNotes[t.id]?.at, ...(t.milestones ?? []).map(m => m.done_on)]) ?? t.created_at]))
 
   return (
     <div className="tracker-page p-4 sm:p-6 lg:p-8 w-full">
-      <TrialDashboardClient initialTrials={trials} latestNotes={latestNotes} currentUserId={user.id} configOptions={configOptions} members={members} isVisitor={isVisitor} />
+      <TrialDashboardClient initialTrials={trials} latestNotes={latestNotes} lastChanged={lastChanged} currentUserId={user.id} configOptions={configOptions} members={members} isVisitor={isVisitor} />
     </div>
   )
 }
