@@ -10,6 +10,7 @@ import { DOCUMENT_TYPES, MARKERS, SCOPE_ROW_TYPES, STANDARD_SCOPE_ROWS } from '@
 import { formatDate } from '@/lib/utils'
 import { setRolloutDateAction } from './[id]/actions'
 import type { ClientMarkerKey } from '@/lib/types'
+import { createAdminClient } from '@/lib/supabase/admin'
 
 type Result = { error?: string }
 
@@ -100,10 +101,30 @@ function accountPayload(fields: AccountFields): Record<string, unknown> {
   return payload
 }
 
-/** Creates an account with no COF needed. A COF and scope can be attached later as documents. */
-export async function createAccountAction(fields: AccountFields & { paidOn?: string | null; firstNote?: string | null }): Promise<Result & { id?: string }> {
+/**
+ * Marks the trial converted to the account just created from it. The database only lets a trial be linked
+ * inside the COF creation call, so after checking access here the service client saves the link.
+ */
+async function linkConvertedTrial(session: MutationSession, trialId: string, clientId: string) {
+  const { data, error } = await createAdminClient().from('trial_accounts')
+    .update({ status: 'Converted', converted_client_id: clientId }).eq('id', trialId).is('converted_client_id', null).select('id')
+  if (error || !data?.length) { console.error('trial not marked converted', error?.message ?? 'already linked'); return }
+  await logAction(session, clientId, 'converted from the free trial')
+  revalidatePath('/trial')
+  revalidatePath(`/trial/${trialId}`)
+}
+
+/** Creates an account with no COF needed. A COF and scope can be attached later as documents. From a trial, the trial is marked converted. */
+export async function createAccountAction(fields: AccountFields & { paidOn?: string | null; firstNote?: string | null; fromTrial?: string | null }): Promise<Result & { id?: string }> {
   try {
     const session = await requireMutation()
+    const fromTrial = fields.fromTrial || null
+    if (fromTrial) {
+      // Read as the signed-in member, so only a trial they can see is converted; one already converted opens its client.
+      const { data: trial, error } = await session.supabase.from('trial_accounts').select('converted_client_id').eq('id', fromTrial).maybeSingle()
+      if (error || !trial) throw new Error('This trial could not be found. Refresh and try again.')
+      if (trial.converted_client_id) return { id: trial.converted_client_id as string }
+    }
     const payload = accountPayload(fields)
     if (!payload.name) throw new Error('Account name is required.')
     const ownerId = fields.ownerId || session.user.id
@@ -122,6 +143,7 @@ export async function createAccountAction(fields: AccountFields & { paidOn?: str
       if (error) console.error('First note could not be saved:', error.message)
     }
     await logAction(session, id, 'created the account')
+    if (fromTrial) await linkConvertedTrial(session, fromTrial, id)
     revalidatePath('/dashboard')
     return { id }
   } catch (error) { return actionError(error) }

@@ -10,7 +10,7 @@
     "sandbox": "next dev --turbopack --hostname 127.0.0.1 --port 3100",
     "build": "next build",
     "start": "next start",
-    "test": "node tests/backend-regressions.cjs && node tests/cof-regressions.cjs && node tests/cof-agreement-regressions.cjs && node tests/cof-conditions-regressions.cjs && node tests/cof-workflow-helpers.cjs && node tests/cof-workflow-regressions.cjs && node tests/cof-workflow-actions.cjs && node tests/local-cof-sandbox-regressions.cjs && node tests/hubspot-regressions.cjs && node tests/phase-billing-regressions.cjs && node tests/email-regressions.cjs && node tests/first-login-guide.cjs && node tests/trial-list-regressions.cjs",
+    "test": "node tests/backend-regressions.cjs && node tests/cof-regressions.cjs && node tests/cof-agreement-regressions.cjs && node tests/cof-conditions-regressions.cjs && node tests/cof-workflow-helpers.cjs && node tests/cof-workflow-regressions.cjs && node tests/cof-workflow-actions.cjs && node tests/local-cof-sandbox-regressions.cjs && node tests/hubspot-regressions.cjs && node tests/phase-billing-regressions.cjs && node tests/email-regressions.cjs && node tests/first-login-guide.cjs && node tests/trial-list-regressions.cjs && node tests/trial-convert-regressions.cjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
