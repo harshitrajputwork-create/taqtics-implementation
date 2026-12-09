@@ -506,7 +506,8 @@ async function main() {
       await assert.rejects(db.query("UPDATE public.trial_accounts SET client_sentiment='ecstatic' WHERE id=$1",[trial]), e => e.code === '23514')
       await assert.rejects(db.query('UPDATE public.trial_accounts SET lost_reason=$1 WHERE id=$2',['x'.repeat(2001),trial]), e => e.code === '23514')
       // The lists show each account's newest team note; personal notes stay private to their author.
-      for (const content of ['First call','**Second** call']) await db.query('INSERT INTO public.client_notes(trial_account_id,author_id,content) VALUES ($1,$2,$3)',[trial,ids.other,content])
+      // Distinct created_at: back-to-back inserts can share a timestamp, and the view has no tiebreak.
+      for (const [content,ago] of [['First call','1 minute'],['**Second** call','0 seconds']]) await db.query('INSERT INTO public.client_notes(trial_account_id,author_id,content,created_at) VALUES ($1,$2,$3,now()-$4::interval)',[trial,ids.other,content,ago])
       for (const [content,personal] of [['Team update',false],['my private note',true]]) await db.query('INSERT INTO public.client_notes(client_id,author_id,content,is_personal) VALUES ($1,$2,$3,$4)',[clientId,ids.other,content,personal])
       assert.equal(await scalar("SELECT content FROM public.latest_account_notes WHERE kind='trial' AND account_id=$1",[trial]),'**Second** call')
       await as('member')
