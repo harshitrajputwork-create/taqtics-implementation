@@ -197,6 +197,24 @@ async function main() {
       catch(error) { throw new Error(`${file}: ${error.message}`) }
     }
     passed++; console.log(`PASS all ${migrations.length} migrations execute on disposable PostgreSQL`)
+    {
+      // Uploaded documents: a file in the client's own folder or a link, never both or neither; the bucket is private.
+      const cid = '20000000-0000-4000-8000-000000000001', other = '20000000-0000-4000-8000-000000000002'
+      const file = name => `${cid}/30000000-0000-4000-8000-000000000001-${name}`
+      const insert = (cols, vals) => db.query(`INSERT INTO public.client_documents(client_id,doc_type,reference,signed_on,${cols}) VALUES ($1,'cof','F-1','2026-12-01',${vals.map((_, i) => `$${i + 2}`).join(',')})`, [cid, ...vals])
+      await insert('file_path,file_name,file_size,file_type', [file('COF_signed.pdf'), 'COF signed.pdf', 1000, 'application/pdf'])
+      await insert('url', ['https://drive.google.com/file/d/x'])
+      await assert.rejects(insert('url,file_path,file_name', ['https://x.example', file('a.pdf'), 'a.pdf']), /client_documents_link_or_file/)
+      await assert.rejects(insert('title', ['nothing attached']), /client_documents_link_or_file/)
+      await assert.rejects(insert('file_path,file_name', [`${other}/30000000-0000-4000-8000-000000000001-a.pdf`, 'a.pdf']), /client_documents_file_path/)
+      await assert.rejects(insert('file_path,file_name', [`${cid}/../${other}/a.pdf`, 'a.pdf']), /client_documents_file_path/)
+      await assert.rejects(insert('file_path', [file('b.pdf')]), /client_documents_file_named/)
+      await assert.rejects(insert('file_path,file_name,file_size', [file('c.pdf'), 'c.pdf', 26214401]), /check/i)
+      const bucket = (await db.query(`SELECT public, file_size_limit FROM storage.buckets WHERE id = 'client-documents'`)).rows[0]
+      assert.deepEqual([bucket.public, Number(bucket.file_size_limit)], [false, 26214400])
+      await db.exec(`DELETE FROM public.client_documents WHERE reference = 'F-1'`)
+      passed++; console.log('PASS a document keeps either an uploaded file in its client\'s private folder or a link')
+    }
     await db.exec('GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO authenticated;')
     const ids = {admin:'10000000-0000-4000-8000-000000000001', member:'10000000-0000-4000-8000-000000000002', other:'10000000-0000-4000-8000-000000000003', visitor:'10000000-0000-4000-8000-000000000004', revoked:'10000000-0000-4000-8000-000000000005'}
     for (const [name,id] of Object.entries(ids)) {

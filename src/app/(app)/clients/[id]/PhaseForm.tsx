@@ -10,6 +10,7 @@ import { actionErrorMessage } from '@/lib/action-error'
 import { removePhaseAction, setPhaseGoLiveAction, updatePhaseAction } from '../account-actions'
 import { Section, inputCls } from './AccountDetailsForm'
 import type { ClientDocument, ClientPhase, Profile } from '@/lib/types'
+import { documentHref } from '@/lib/client-documents'
 
 const usd = (n: number) => `USD ${Math.round(n).toLocaleString('en-US')}`
 const str = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v))
@@ -122,9 +123,9 @@ export default function PhaseForm({ phase, clientId, account, otherPhases, membe
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="text-gray-500">Phase Activation Order (signed)</span>
           {pao
-            ? <><span className="px-1.5 py-0.5 rounded bg-green-50 text-green-700 font-medium">Signed {formatShort(pao.signed_on)}</span><a href={pao.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-blue-700 hover:underline">{pao.reference}<ExternalLink className="w-3 h-3" aria-hidden="true" /></a></>
+            ? <><span className="px-1.5 py-0.5 rounded bg-green-50 text-green-700 font-medium">Signed {formatShort(pao.signed_on)}</span><a href={documentHref(pao)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-blue-700 hover:underline">{pao.reference}<ExternalLink className="w-3 h-3" aria-hidden="true" /></a></>
             : <span className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 font-medium">Not uploaded</span>}
-          <button type="button" onClick={onAddPao} className="px-2 py-0.5 lg:!min-h-[26px] rounded-md border border-gray-200 hover:bg-white">{pao ? 'Replace' : 'Link PAO'}</button>
+          <button type="button" onClick={onAddPao} className="px-2 py-0.5 lg:!min-h-[26px] rounded-md border border-gray-200 hover:bg-white">{pao ? 'Replace' : 'Add PAO'}</button>
         </div>
       </section>
       {error && <p role="alert" className="text-sm text-red-600 mt-3">{error}</p>}

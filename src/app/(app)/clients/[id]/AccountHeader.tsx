@@ -20,6 +20,7 @@ import { addPhaseAction } from '../account-actions'
 import AccountDetailsForm from './AccountDetailsForm'
 import ComposeEmail from '@/components/email/ComposeEmail'
 import type { Client, ClientDocument, ClientMarker, ClientPhase, ConfigOption, Profile } from '@/lib/types'
+import { documentHref } from '@/lib/client-documents'
 
 /** One column of the summary strip; each holds one or two facts so the strip stays two lines tall. */
 function Cell({ children, className = '' }: { children: React.ReactNode; className?: string }) {
@@ -36,7 +37,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 }
 
 function DocLink({ doc, label, fallback }: { doc?: ClientDocument; label: string; fallback?: string }) {
-  if (doc) return <a href={doc.url} target="_blank" rel="noopener noreferrer" title={`${doc.reference} · signed ${formatDate(doc.signed_on)}`} className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50"><FileText className="w-3.5 h-3.5" aria-hidden="true" />{label}</a>
+  if (doc) return <a href={documentHref(doc)} target="_blank" rel="noopener noreferrer" title={`${doc.reference} · signed ${formatDate(doc.signed_on)}`} className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50"><FileText className="w-3.5 h-3.5" aria-hidden="true" />{label}</a>
   // A COF uploaded at creation is on file as its signed scope.
   if (fallback) return <a href={fallback} title={`${label}: see the signed COF scope`} className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50"><FileText className="w-3.5 h-3.5" aria-hidden="true" />{label}</a>
   return <a href="#documents" title={`No ${label} yet: add it under Signed documents`} className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-dashed border-red-300 text-red-600 hover:bg-red-50"><FileText className="w-3.5 h-3.5" aria-hidden="true" />{label}</a>

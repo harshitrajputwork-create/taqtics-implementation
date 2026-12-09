@@ -7,6 +7,13 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-09',
+    version: 'v1.34',
+    changes: [
+      "Signed documents: upload the file itself (PDF, Word, Excel, CSV, PNG or JPG, up to 25 MB) instead of pasting a link. Files are kept privately in the app and open only for signed-in team members. Pasting a link still works, and removing a document deletes its file.",
+    ],
+  },
+  {
+    date: '2026-12-09',
     version: 'v1.32',
     changes: [
       "First login guide: the app page shows the new mobile app screens (workspace name, login and create password), with the account's workspace and temporary password filled in.",

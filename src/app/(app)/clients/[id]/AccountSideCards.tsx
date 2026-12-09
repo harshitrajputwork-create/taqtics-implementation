@@ -3,12 +3,14 @@
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ExternalLink, FileText, Pencil, Trash2 } from 'lucide-react'
+import { ExternalLink, FileText, Paperclip, Pencil, Trash2, Upload, X } from 'lucide-react'
 import Select from '@/components/ui/Select'
 import DateInput from '@/components/ui/DateInput'
 import { DOCUMENT_TYPES, STAGE_LABEL, accountStage, formatShort, markerMap, type AccountTodo } from '@/lib/implementations'
 import { formatDate, todayIso } from '@/lib/utils'
-import { addDocumentAction, deleteDocumentAction, setGoLiveDateAction, setHoldStatusAction, setPhaseGoLiveAction } from '../account-actions'
+import { createClient } from '@/lib/supabase/client'
+import { DOCUMENT_ACCEPT, DOCUMENT_BUCKET, DOCUMENT_MAX_BYTES, DOCUMENT_TOO_BIG, documentContentType, documentHref, formatFileSize } from '@/lib/client-documents'
+import { addDocumentAction, deleteDocumentAction, documentUploadUrlAction, setGoLiveDateAction, setHoldStatusAction, setPhaseGoLiveAction } from '../account-actions'
 import type { Client, ClientDateChange, ClientDocument, ClientPhase, Profile } from '@/lib/types'
 
 const card = 'bg-white border border-gray-200 rounded-xl overflow-hidden'
@@ -218,7 +220,7 @@ export function AccountStatusCard({ client, canEdit }: { client: Client; canEdit
   )
 }
 
-/** Signed documents as links (Drive, HubSpot, DocuSign…). Uploading files comes later. */
+/** Signed documents: uploaded files (kept privately in the app) or links (Drive, HubSpot, DocuSign…). */
 export function DocumentsCard({ clientId, documents, currentUserId, canEdit, canAdd, children, phases = [] }: {
   clientId: string; documents: ClientDocument[]; currentUserId: string | null; canEdit: boolean; canAdd: boolean; children?: React.ReactNode; phases?: ClientPhase[]
 }) {
@@ -232,14 +234,43 @@ export function DocumentsCard({ clientId, documents, currentUserId, canEdit, can
   const [f, setF] = useState(blank)
   const set = (key: keyof typeof blank) => (value: string) => setF(prev => ({ ...prev, [key]: value }))
   const label = (type: string) => DOCUMENT_TYPES.find(t => t.value === type)?.label ?? type
+  const [mode, setMode] = useState<'file' | 'link'>('file')
+  const [file, setFile] = useState<File | null>(null)
+  const [picker, setPicker] = useState(0) // remounts the file input so the same file can be picked again
+  const [uploading, setUploading] = useState(false)
+
+  function choose(next: File | null | undefined) {
+    setError(null)
+    if (!next) return
+    if (!documentContentType(next.name)) { setError('Upload a PDF, Word, Excel, CSV, PNG or JPG file.'); return }
+    if (next.size > DOCUMENT_MAX_BYTES) { setError(DOCUMENT_TOO_BIG); return }
+    setFile(next)
+  }
+  function clear() { setF(blank); setFile(null); setPicker(n => n + 1); setError(null) }
 
   function save() {
     setError(null)
-    start(async () => { const r = await addDocumentAction(clientId, f); if (r.error) setError(r.error); else { setF(blank); router.refresh() } })
+    start(async () => {
+      let uploaded: { path: string; name: string; size: number } | null = null
+      if (mode === 'file') {
+        if (!file) return
+        setUploading(true)
+        try {
+          // The browser sends the file straight to private storage; the app only hands out a one-time upload link.
+          const target = await documentUploadUrlAction(clientId, file.name, file.size)
+          if ('error' in target) { setError(target.error ?? 'Could not start the upload. Try again.'); return }
+          const { error: uploadError } = await createClient().storage.from(DOCUMENT_BUCKET).uploadToSignedUrl(target.path, target.token, file, { contentType: target.contentType })
+          if (uploadError) { setError('The file could not be uploaded. Check your connection and try again.'); return }
+          uploaded = { path: target.path, name: file.name, size: file.size }
+        } finally { setUploading(false) }
+      }
+      const r = await addDocumentAction(clientId, { ...f, url: mode === 'link' ? f.url : null, file: uploaded })
+      if (r.error) setError(r.error); else { clear(); router.refresh() }
+    })
   }
-  function remove(id: string) {
-    if (!window.confirm('Remove this document link?')) return
-    start(async () => { const r = await deleteDocumentAction(id, clientId); if (r.error) setError(r.error); else router.refresh() })
+  function remove(d: ClientDocument) {
+    if (!window.confirm(d.file_path ? 'Remove this document? The uploaded file is deleted too.' : 'Remove this document link?')) return
+    start(async () => { const r = await deleteDocumentAction(d.id, clientId); if (r.error) setError(r.error); else router.refresh() })
   }
 
   return (
@@ -260,10 +291,10 @@ export function DocumentsCard({ clientId, documents, currentUserId, canEdit, can
             <li key={d.id} className="flex items-start gap-2 px-4 py-2">
               <div className="min-w-0 flex-1">
                 <span className="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700">{label(d.doc_type)}</span>{d.phase_id && <span className="ml-1 inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">{phaseName(d.phase_id) ?? 'Phase'}</span>}
-                <a href={d.url} target="_blank" rel="noopener noreferrer" className="block text-sm font-medium text-blue-700 hover:underline truncate">{d.title || d.reference}<ExternalLink className="inline w-3 h-3 ml-1" aria-hidden="true" /></a>
-                <p className="text-[11px] text-gray-500">{d.reference} · signed {formatShort(d.signed_on)}{d.created_by_name ? ` · added by ${d.created_by_name}` : ''}</p>
+                <a href={documentHref(d)} target="_blank" rel="noopener noreferrer" title={d.file_name ?? undefined} className="block text-sm font-medium text-blue-700 hover:underline truncate">{d.file_path && <Paperclip className="inline w-3 h-3 mr-1" aria-hidden="true" />}{d.title || d.reference}{!d.file_path && <ExternalLink className="inline w-3 h-3 ml-1" aria-hidden="true" />}</a>
+                <p className="text-[11px] text-gray-500">{d.reference} · signed {formatShort(d.signed_on)}{d.file_path ? ` · ${formatFileSize(d.file_size)}` : ''}{d.created_by_name ? ` · added by ${d.created_by_name}` : ''}</p>
               </div>
-              {(canEdit || d.created_by === currentUserId) && <button type="button" onClick={() => remove(d.id)} disabled={pending} aria-label={`Remove ${d.reference}`} className="p-1 text-gray-300 hover:text-red-600"><Trash2 className="w-3.5 h-3.5" /></button>}
+              {(canEdit || d.created_by === currentUserId) && <button type="button" onClick={() => remove(d)} disabled={pending} aria-label={`Remove ${d.reference}`} className="p-1 text-gray-300 hover:text-red-600"><Trash2 className="w-3.5 h-3.5" /></button>}
             </li>
           ))}
         </ul>
@@ -276,13 +307,37 @@ export function DocumentsCard({ clientId, documents, currentUserId, canEdit, can
             {phases.length > 0 && <label className="text-[11px] text-gray-600 col-span-2">Applies to<Select value={f.phaseId} onChange={e => set('phaseId')(e.target.value)} className={`${inputCls} mt-0.5`}><option value="">Account (all phases)</option>{phases.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></label>}
             <label className="text-[11px] text-gray-600">Reference no. *<input value={f.reference} onChange={e => set('reference')(e.target.value)} placeholder="TQ-COF-ACME-2026" className={`${inputCls} mt-0.5`} /></label>
             <label className="text-[11px] text-gray-600">Signed on *<DateInput value={f.signedOn} max={todayIso()} onChange={e => set('signedOn')(e.target.value)} className={`${inputCls} mt-0.5`} /></label>
-            <label className="text-[11px] text-gray-600">Title<input value={f.title} onChange={e => set('title')(e.target.value)} placeholder="Shown as the link text" className={`${inputCls} mt-0.5`} /></label>
+            <label className="text-[11px] text-gray-600">Title<input value={f.title} onChange={e => set('title')(e.target.value)} placeholder="Shown as the document name" className={`${inputCls} mt-0.5`} /></label>
           </div>
-          <label className="block text-[11px] text-gray-600">Link (Drive, HubSpot, DocuSign…) *<input value={f.url} onChange={e => set('url')(e.target.value)} placeholder="https://" className={`${inputCls} mt-0.5`} /></label>
+          <div role="radiogroup" aria-label="Add the document as" className="inline-flex p-0.5 rounded-md bg-gray-100 text-[11px]">
+            {([['file', 'Upload file'], ['link', 'Paste link']] as const).map(([value, text]) => (
+              <button key={value} type="button" role="radio" aria-checked={mode === value} onClick={() => { setMode(value); setError(null) }}
+                className={`px-2.5 py-1 rounded font-medium ${mode === value ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}>{text}</button>
+            ))}
+          </div>
+          {mode === 'file' ? (
+            file ? (
+              <div className="flex items-center gap-2 rounded-md border border-gray-200 bg-gray-50 px-2.5 py-2">
+                <FileText className="w-4 h-4 text-blue-600 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 flex-1"><span className="block text-xs font-medium text-gray-900 truncate">{file.name}</span><span className="block text-[11px] text-gray-500">{formatFileSize(file.size)}</span></span>
+                <button type="button" onClick={() => { setFile(null); setPicker(n => n + 1) }} aria-label="Remove the chosen file" className="p-1 text-gray-400 hover:text-gray-700"><X className="w-3.5 h-3.5" /></button>
+              </div>
+            ) : (
+              <label onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); choose(e.dataTransfer.files?.[0]) }}
+                className="flex flex-col items-center gap-1 rounded-md border border-dashed border-gray-300 px-3 py-4 text-center cursor-pointer hover:border-blue-400 hover:bg-blue-50/40">
+                <Upload className="w-4 h-4 text-gray-400" aria-hidden="true" />
+                <span className="text-xs font-medium text-gray-700">Choose a file or drop it here *</span>
+                <span className="text-[11px] text-gray-500">PDF, Word, Excel, CSV, PNG or JPG, up to 25 MB</span>
+                <input key={picker} type="file" accept={DOCUMENT_ACCEPT} onChange={e => choose(e.target.files?.[0])} className="sr-only" />
+              </label>
+            )
+          ) : (
+            <label className="block text-[11px] text-gray-600">Link (Drive, HubSpot, DocuSign…) *<input value={f.url} onChange={e => set('url')(e.target.value)} placeholder="https://" className={`${inputCls} mt-0.5`} /></label>
+          )}
           {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setF(blank)} className="px-2.5 py-1 text-xs border border-gray-200 rounded-md">Clear</button>
-            <button type="button" onClick={save} disabled={!f.reference.trim() || !f.signedOn || !f.url.trim()} className="px-3 py-1 text-xs font-semibold text-white bg-blue-600 rounded-md disabled:opacity-40">{pending ? 'Saving…' : 'Save document'}</button>
+            <button type="button" onClick={clear} className="px-2.5 py-1 text-xs border border-gray-200 rounded-md">Clear</button>
+            <button type="button" onClick={save} disabled={!f.reference.trim() || !f.signedOn || (mode === 'file' ? !file : !f.url.trim())} className="px-3 py-1 text-xs font-semibold text-white bg-blue-600 rounded-md disabled:opacity-40">{uploading ? 'Uploading…' : pending ? 'Saving…' : 'Save document'}</button>
           </div>
         </fieldset>
       )}
