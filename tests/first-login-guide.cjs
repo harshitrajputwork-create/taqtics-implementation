@@ -30,10 +30,10 @@ async function build(workspace) {
   pass('the workspace comes only from a valid https://{workspace}.taqtics.co URL')
 
   const kinds = GUIDE_SLOTS.reduce((n, s) => ({ ...n, [s.kind]: (n[s.kind] ?? 0) + 1 }), {})
-  assert.deepEqual(kinds, { url: 6, ws: 2, pw: 4, 'ws-url': 1 })
+  assert.deepEqual(kinds, { url: 8, ws: 3, pw: 4 })
   const pages = new Set(GUIDE_SLOTS.map(s => s.page))
   assert.deepEqual([...pages].sort(), [0, 1, 2, 3])
-  pass('the layout places the web address, company name and password on the cover, web and app pages')
+  pass('the layout places the web address, workspace name and password on the cover, web and app pages')
 
   const longest = 'a'.repeat(32) // guideWorkspace allows up to 32 characters
   for (const workspace of ['adnoc', 'familyfoodcentre', longest]) {

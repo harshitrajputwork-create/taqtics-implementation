@@ -6,9 +6,10 @@ import { actionError, databaseErrorDetail, requireMutation } from '@/lib/mutatio
 import { inheritTrialDeal, pushPendingNotes, type AccountRef } from '@/lib/hubspot-sync'
 import { autoMatchDeal, mergeActivities, type HubspotActivity } from '@/lib/hubspot-format'
 import { optionalEmail, requiredText } from '@/lib/validation'
+import type { NoteSummary } from '@/lib/latest-note'
 import {
   HubspotError, associateContactToCompany, companyContacts, createCompany, createDeal, findOrCreateContact, getDeal,
-  hubspotConfigured, listActivities, listOwners, listPipelines, recordUrl, searchCompanies, searchDeals, type DealSummary,
+  hubspotConfigured, latestDealNotes, listActivities, listOwners, listOwnersCached, listPipelines, recordUrl, searchCompanies, searchDeals, type DealSummary,
 } from '@/lib/hubspot'
 
 export type DealCandidate = DealSummary & { ownerName: string | null }
@@ -122,6 +123,30 @@ export async function loadHubspotLogsAction(kind: 'client' | 'trial', id: string
       allUrl,
     }
   } catch (error) { return hubspotMessage(error) }
+}
+
+/**
+ * The newest HubSpot note on every linked account of one list, by account id, for the hover on the account name.
+ * Read-only, so visitors get it too; any failure just leaves the team notes showing.
+ */
+export async function latestHubspotNotesAction(kind: 'client' | 'trial'): Promise<Record<string, NoteSummary>> {
+  try {
+    checkKind(kind)
+    const { supabase } = await requireMutation('personal')
+    if (!hubspotConfigured()) return {}
+    const { data, error } = await supabase.from(tableOf(kind)).select('id, hubspot_deal_id').not('hubspot_deal_id', 'is', null)
+    if (error) return {}
+    const rows = (data ?? []) as { id: string; hubspot_deal_id: string }[]
+    if (!rows.length) return {}
+    const notes = await latestDealNotes(rows.map(r => r.hubspot_deal_id))
+    const owners = await listOwnersCached().catch(() => [])
+    const out: Record<string, NoteSummary> = {}
+    for (const r of rows) {
+      const n = notes[r.hubspot_deal_id]
+      if (n?.text) out[r.id] = { text: n.text, at: n.at, author: owners.find(o => o.id === n.ownerId)?.name ?? null, source: 'hubspot' }
+    }
+    return out
+  } catch { return {} }
 }
 
 export async function searchHubspotDealsAction(query: string): Promise<DealCandidate[] | { error: string }> {

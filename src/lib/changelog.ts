@@ -6,6 +6,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-09',
+    version: 'v1.32',
+    changes: [
+      "First login guide: the app page shows the new mobile app screens (workspace name, login and create password), with the account's workspace and temporary password filled in.",
+      "Free trials: Completed, Lost and Stalled trials with no change for over 10 days are hidden from the list and its counts. Settings on the list shows them again.",
+      "Hovering an account name on the Implementations and Free trials lists shows the newest note, whether it was written here or in HubSpot.",
+    ],
+  },
+  {
     date: '2026-11-27',
     version: 'v1.31',
     changes: [
