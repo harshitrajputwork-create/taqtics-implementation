@@ -96,7 +96,7 @@ export default function TrialSubmissions({ trialId, live, canEdit }: { trialId: 
                   <span className="font-medium text-gray-900">{r.process_title || r.form_id || 'Submission'}</span>
                   <span className="text-gray-600">{[r.store_name, r.user_name].filter(Boolean).join(' · ')}</span>
                   {r.compliance != null && <span className="text-gray-600">{r.compliance}%</span>}
-                  {r.internal && <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-gray-100 text-gray-600" title="Submitted by someone @taqtics.co: no email is sent for it">Taqtics team</span>}
+                  {r.internal && <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-gray-100 text-gray-600" title="Submitted by someone @taqtics.co, so it is not counted anywhere">Taqtics team · not counted</span>}
                   <span className="ml-auto text-xs text-gray-500" title={format(parseISO(r.received_at), 'd MMM yyyy, HH:mm')} suppressHydrationWarning>{ago(r.received_at)}</span>
                 </li>
               ))}
