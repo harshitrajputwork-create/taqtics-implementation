@@ -8,6 +8,7 @@ import Select from '@/components/ui/Select'
 import DateInput from '@/components/ui/DateInput'
 import MentionTextarea from '@/components/MentionTextarea'
 import RichText from '@/components/RichText'
+import SlackThreadLink from '@/components/notes/SlackThreadLink'
 import HubspotLogs from '@/components/HubspotLogs'
 import SentEmails, { type SentEmailRow } from '@/components/email/SentEmails'
 import { CompleteIcon, NotesIcon } from '@/components/icons'
@@ -42,6 +43,7 @@ function NoteRow({ note, currentUserId, flagged, canEdit, hubspotLinked, onDelet
           <span className="text-sm font-semibold text-gray-900">{note.author_name ?? 'Someone'}</span>
           {note.note_team && <span className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">{note.note_team === 'sales' ? 'Sales' : 'IMPL'}</span>}
           {note.note_kind && KIND_LABEL[note.note_kind] && <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-blue-50 text-blue-700">{KIND_LABEL[note.note_kind]}</span>}
+          {note.slack_message && <a href={note.slack_url ?? undefined} target="_blank" rel="noreferrer" title="Replied in the Slack thread" style={{ minHeight: 0 }} className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#4A154B]/10 text-[#4A154B]">Slack</a>}
           {note.spoke_with && <span className="text-xs text-gray-500">with {note.spoke_with}</span>}
           {note.is_blocker && <span className={`inline-flex items-center gap-1 text-[11px] font-medium px-1.5 py-0.5 rounded ${openBlocker ? 'bg-red-50 text-red-700' : 'bg-gray-100 text-gray-500'}`}><Flag className="w-3 h-3" aria-hidden="true" />{openBlocker ? 'Blocker' : 'Blocker resolved'}</span>}
           {note.deadline && (
@@ -71,9 +73,11 @@ function NoteRow({ note, currentUserId, flagged, canEdit, hubspotLinked, onDelet
 }
 
 /** Sales and implementation notes on the trial, newest first, grouped by day. */
-export default function TrialNotes({ trialId, trialName, showHubspot, hubspotLinked, emails, notes: initial, members, currentUserId, canEdit, flagged, milestones }: {
+export default function TrialNotes({ trialId, trialName, slackThreadUrl, showHubspot, hubspotLinked, emails, notes: initial, members, currentUserId, canEdit, flagged, milestones }: {
   trialId: string
   trialName: string
+  /** The trial's Slack thread link, if one is linked. */
+  slackThreadUrl?: string | null
   showHubspot: boolean
   hubspotLinked: boolean
   /** Sent emails; left out for visitors, who get no Emails tab. */
@@ -160,6 +164,7 @@ export default function TrialNotes({ trialId, trialName, showHubspot, hubspotLin
           ))}
         </div>
         <span className="text-[11px] text-gray-400">latest first</span>
+        {showHubspot && <SlackThreadLink kind="trial" accountId={trialId} url={slackThreadUrl} canEdit={canEdit} />}
         <label className="ml-auto flex items-center gap-1.5 text-xs text-gray-600"><input type="checkbox" checked={showActivity} onChange={e => setShowActivity(e.target.checked)} className="accent-purple-600" />Milestone activity</label>
       </div>
 

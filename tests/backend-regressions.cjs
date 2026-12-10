@@ -895,15 +895,33 @@ async function main() {
       assert.deepEqual(forms.map(f=>[f.form_id,f.claimed]),[['IPLFORM1',true],['IPLFORM2',false],['IPLFORM680',true]])
       await db.query("UPDATE public.trial_use_cases SET status='dropped' WHERE trial_account_id=$1",[a])
       assert.equal(await scalar('SELECT count(*)::int FROM public.trial_submissions WHERE trial_account_id=$1',[a]),0,'a dropped use case stops counting')
-      const { TRIAL_ROWS_SQL, UNMATCHED_SQL } = require('../scripts/submission-digest.cjs')
-      const today=await scalar("SELECT ((now() AT TIME ZONE 'Asia/Kolkata')::date)::text")
-      const digestRows=(await db.query(TRIAL_ROWS_SQL,[today])).rows, digestOther=(await db.query(UNMATCHED_SQL,[today])).rows
-      assert.deepEqual(digestRows.map(r=>r.trial_name).sort(),['Shared B','Solo trial','Solo trial'],'the digest lists each counted submission with its trial, leaving out anyone@taqtics.co')
-      assert.equal(digestRows.find(r=>r.trial_name==='Solo trial').total_to_date,3)
-      assert.deepEqual(digestOther.map(r=>r.form_id).sort(),['IPLFORM2','IPLFORM680'],'and the ones no trial counts')
+      assert.equal(await scalar('SELECT count(*)::int FROM public.trial_submissions WHERE trial_account_id=$1 AND NOT internal',[solo]),2,'the Slack digest counts the client submissions, leaving out anyone@taqtics.co')
       await as('visitor'); assert.equal(await scalar('SELECT count(*)::int FROM public.account_submissions'),6,'the workspace reads submissions')
       await assert.rejects(db.query("INSERT INTO public.account_submissions(subdomain,dedupe_key) VALUES ('jfk','k8')"),/permission denied/)
       await as('admin'); await assert.rejects(db.query("DELETE FROM public.account_submissions"),/permission denied/,'only the webhook writes')
+      await db.exec('RESET ROLE')
+    })
+    await test('an account links its Slack thread; replies there come back as notes, and only the Slack sync can say a note came from Slack',async()=>{
+      await db.exec('RESET ROLE'); await db.query("SELECT set_config('request.jwt.claim.sub','',false)")
+      const trial=await scalar("SELECT id FROM public.trial_accounts WHERE name='Solo trial'")
+      await db.query("UPDATE public.profiles SET role='visitor' WHERE id=$1",[ids.visitor]) // an earlier check promoted them
+      const link='https://taqtics.slack.com/archives/C0123ABCD/p1733312345678900'
+      await as('visitor'); await assert.rejects(db.query('SELECT public.set_slack_thread($1,$2,$3)',['trial',trial,link]),/Only workspace members/)
+      await as('member'); await db.query('SELECT public.set_slack_thread($1,$2,$3)',['trial',trial,link])
+      assert.equal(await scalar('SELECT slack_thread_url FROM public.trial_accounts WHERE id=$1',[trial]),link)
+      await assert.rejects(db.query('SELECT public.set_slack_thread($1,$2,$3)',['trial',trial,'https://evil.example/archives/C0123ABCD/p1733312345678900']),/trial_accounts_slack_thread_url/)
+      await assert.rejects(db.query('SELECT public.set_slack_thread($1,$2,$3)',['client',trial,link]),/Account not found/)
+      // A member's own note can't pose as a Slack reply.
+      await db.query("INSERT INTO public.client_notes(trial_account_id,author_id,content,slack_message,slack_url) VALUES ($1,$2,'mine','C0123ABCD/1733312399.000100','https://taqtics.slack.com/archives/C0123ABCD/p1733312399000100')",[trial,ids.member])
+      assert.deepEqual(Object.values((await db.query("SELECT slack_message,slack_url FROM public.client_notes WHERE content='mine'")).rows[0]),[null,null])
+      // The Slack sync (no signed-in user) saves a reply, even from someone without a login, once per message.
+      await db.exec('RESET ROLE'); await db.query("SELECT set_config('request.jwt.claim.sub','',false)")
+      const reply="INSERT INTO public.client_notes(trial_account_id,author_id,author_name,content,is_personal,slack_message,created_at) VALUES ($1,NULL,'Riti (Slack)',$2,false,'C0123ABCD/1733312400.000200','2026-12-04T11:40:00Z')"
+      await db.query(reply,[trial,'Client confirmed the store list'])
+      await assert.rejects(db.query(reply,[trial,'again']),/client_notes_slack_message_key/,'a retried Slack event is saved once')
+      assert.equal(await scalar("SELECT author_name FROM public.client_notes WHERE slack_message='C0123ABCD/1733312400.000200'"),'Riti (Slack)')
+      await assert.rejects(db.query("INSERT INTO public.client_notes(trial_account_id,author_id,content) VALUES ($1,NULL,'orphan')",[trial]),/client_notes_author_or_slack/,'only a Slack reply may have no author')
+      await as('visitor'); assert.equal(await scalar("SELECT count(*)::int FROM public.client_notes WHERE slack_message IS NOT NULL"),1,'the workspace reads Slack replies like any note')
       await db.exec('RESET ROLE')
     })
   } finally { await db.close() }

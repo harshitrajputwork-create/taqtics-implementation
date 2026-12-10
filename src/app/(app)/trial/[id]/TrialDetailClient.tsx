@@ -556,7 +556,7 @@ export default function TrialDetailClient({
       <div className="space-y-6">
       {live && <TrialSubmissions trialId={trial.id} live={live} canEdit={!isVisitor} />}
       <TrialUseCases trialId={trial.id} requirement={trial.use_case_notes} useCases={useCases} modules={moduleOptions} canEdit={!isVisitor} />
-      <TrialNotes trialId={trial.id} trialName={trial.name} showHubspot={!isVisitor} hubspotLinked={!isVisitor && !!trial.hubspot_deal_id} emails={emails} notes={notes} members={members} currentUserId={currentUserId} canEdit={!isVisitor} flagged={!!trial.flagged} milestones={trial.milestones} />
+      <TrialNotes trialId={trial.id} trialName={trial.name} slackThreadUrl={trial.slack_thread_url} showHubspot={!isVisitor} hubspotLinked={!isVisitor && !!trial.hubspot_deal_id} emails={emails} notes={notes} members={members} currentUserId={currentUserId} canEdit={!isVisitor} flagged={!!trial.flagged} milestones={trial.milestones} />
       </div>
     </div>
   )

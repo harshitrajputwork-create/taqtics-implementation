@@ -1,6 +1,7 @@
 import { after } from 'next/server'
 import { plainText } from './rich-text'
-import { sendSlackMention, slackConfigured } from './slack'
+import { postThreadMention, sendSlackMention, slackConfigured, slackUserIds } from './slack'
+import { parseSlackThread } from './slack-thread'
 import { APP_URL } from './email'
 // Server-side helper for creating @mention notifications. Imported only from
 // 'use server' action files — never called directly from client components.
@@ -44,12 +45,25 @@ export async function notifyMentions(
   // failed save that invites people to submit the same note twice.
   if (error) console.error('Mention notifications could not be saved:', error.message)
 
-  // Each person mentioned also gets a Slack direct message, sent after the response so saving stays fast.
+  // Slack, sent after the response so saving stays fast: one reply in the account's Slack thread, tagging
+  // everyone mentioned, so the whole thread is looped in. With no thread (or if the app can't post
+  // there), each person mentioned gets a direct message instead.
   if (!slackConfigured()) return
-  const { data: people, error: peopleError } = await supabase.from('profiles').select('id, email').in('id', targets)
+  const { data: people, error: peopleError } = await supabase.from('profiles').select('id, email, full_name').in('id', targets)
   if (peopleError) { console.error('Slack mentions: recipients could not be read:', peopleError.message); return }
-  const emails = ((people ?? []) as { email: string | null }[]).map(p => p.email).filter((e): e is string => !!e)
-  if (!emails.length) return
+  const found = (people ?? []) as { email: string | null; full_name: string | null }[]
+  const emails = found.map(p => p.email).filter((e): e is string => !!e)
   const message = { actorName, accountName: opts.clientName, context: opts.context, preview: plainText(opts.preview), url: `${APP_URL}${opts.linkPath}` }
-  after(() => Promise.all(emails.map(email => sendSlackMention({ email, ...message }))))
+  const account = opts.trialAccountId
+    ? await supabase.from('trial_accounts').select('slack_thread_url').eq('id', opts.trialAccountId).maybeSingle()
+    : opts.clientId ? await supabase.from('clients').select('slack_thread_url').eq('id', opts.clientId).maybeSingle() : { data: null }
+  const thread = parseSlackThread((account.data as { slack_thread_url?: string | null } | null)?.slack_thread_url)
+  after(async () => {
+    if (thread) {
+      const ids = await slackUserIds(emails)
+      const tagged = found.map(p => ({ name: p.full_name || p.email || 'a teammate', slackId: p.email ? ids.get(p.email.toLowerCase()) ?? null : null }))
+      if (await postThreadMention(thread, { ...message, people: tagged })) return
+    }
+    await Promise.all(emails.map(email => sendSlackMention({ email, ...message })))
+  })
 }
