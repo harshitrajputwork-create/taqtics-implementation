@@ -1,10 +1,12 @@
 // Records each client's Functional / Non-Functional store count in public.store_counts.
 // Run by .github/workflows/store-counts.yml on the 1st and 15th; can also be run by hand:
-//   DB_URL=... TAQTICS_PASSWORD_OPERATION_1=... TAQTICS_PASSWORD_OPERATION_2=... TAQTICS_PASSWORD_OPERATION_5=... node scripts/store-counts.cjs
+//   DB_URL=... TAQTICS_API_KEYS='{"subdomain":"key",...}' node scripts/store-counts.cjs
 // Clients are read from the database (account_url must be https://{subdomain}.taqtics.co). Clients that
 // already have today's snapshot are skipped, so a second run the same day only fills in failures.
 // With SEND_FINANCE_EMAIL=true it then emails finance the day's list (needs SMTP_USER and SMTP_PASSWORD).
-// Passwords come from the environment only and are never logged or stored.
+// Each account is read with its tenant API key (Operations Portal → Manage API Keys), which is swapped for a
+// 15-minute token. The old master-password sign-in is retired. Keys come from the environment only and are
+// never logged or stored.
 
 /** Small RFC 4180 parser: quoted fields may contain commas, quotes and line breaks. */
 function parseCsv(text) {
@@ -50,80 +52,80 @@ function todayIst(now = new Date()) {
   return new Date(now.getTime() + 330 * 60000).toISOString().slice(0, 10)
 }
 
-// The login response shape isn't documented; find the token and user id wherever they are.
-function find(obj, keys) {
-  if (!obj || typeof obj !== 'object') return null
-  for (const k of keys) if (typeof obj[k] === 'string' && obj[k]) return obj[k]
-  for (const v of Object.values(obj)) { const hit = find(v, keys); if (hit) return hit }
-  return null
-}
-
-async function login(subdomain, groups, preferred) {
-  // The client's group (or the one that worked last time) only; otherwise each group in turn, stopping if the account refuses (403),
-  // because wrong-password attempts can lock a Taqtics account for a while.
-  const ordered = preferred && groups.some(g => g.name === preferred) ? groups.filter(g => g.name === preferred) : groups
-  const tried = []
-  for (const g of ordered) {
-    const res = await fetch(`https://${subdomain}.taqtics.co/api/v1/internal/auth/login`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: `${subdomain}@taqtics.co`, password: g.password }),
-      signal: AbortSignal.timeout(30000),
-    })
-    const body = await res.json().catch(() => null)
-    const token = find(body, ['access-token', 'accessToken', 'token'])
-    const userId = find(body, ['userId', 'user_id', '_id', 'id'])
-    if (res.ok && token && userId) return { token, userId, group: g.name }
-    tried.push(`${g.name}: HTTP ${res.status}`)
-    if (res.status === 403) break
+/** Tenant API keys from TAQTICS_API_KEYS: {"subdomain": "key"} or {"subdomain": {"key": "..."}}. */
+function parseApiKeys(raw) {
+  if (!raw || !raw.trim()) return {}
+  let parsed
+  try { parsed = JSON.parse(raw) } catch { throw new Error('TAQTICS_API_KEYS is not valid JSON.') }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('TAQTICS_API_KEYS must be a JSON object of subdomain to key.')
+  const keys = {}
+  for (const [sub, value] of Object.entries(parsed)) {
+    const key = typeof value === 'string' ? value : value && typeof value.key === 'string' ? value.key : ''
+    if (/^[a-z0-9-]{1,63}$/.test(sub.toLowerCase()) && key.trim()) keys[sub.toLowerCase()] = key.trim()
   }
-  throw new Error(`sign-in failed (${tried.join(', ')})`)
+  return keys
 }
 
-async function fetchCounts(subdomain, groups, preferred) {
-  const auth = await login(subdomain, groups, preferred)
+/** Plain-words reason an account could not be read, for the log and the finance email. */
+class CountError extends Error {}
+
+/** Swaps the tenant API key for a 15-minute token. */
+async function apiToken(subdomain, key) {
+  const res = await fetch(`https://${subdomain}.taqtics.co/api/v1/internal/auth/api-key/token`, {
+    method: 'POST', headers: { 'X-API-Key': key, subdomain, 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(30000),
+  })
+  const body = await res.json().catch(() => null)
+  if (res.ok && typeof body?.token === 'string' && body.token) return body.token
+  if (res.status === 401) throw new CountError('API key rejected (expired, rotated or revoked)')
+  throw new CountError(`API key sign-in HTTP ${res.status}`)
+}
+
+async function fetchCounts(subdomain, key) {
+  if (!key) throw new CountError('no API key')
+  const token = await apiToken(subdomain, key)
   const res = await fetch(`https://${subdomain}.taqtics.co/api/v1/internal/stores/csv/download`, {
-    headers: { 'access-token': auth.token, userId: auth.userId, subdomain },
+    headers: { 'access-token': token, userId: 'service-user', subdomain },
     signal: AbortSignal.timeout(60000),
   })
-  if (!res.ok) throw new Error(`store list HTTP ${res.status}`)
-  return { ...countStores(await res.text(), subdomain), group: auth.group }
+  if (!res.ok) throw new CountError(`store list HTTP ${res.status}`)
+  return countStores(await res.text(), subdomain)
 }
 
 async function main() {
   const { Client } = require('pg')
-  const groups = Object.entries(process.env)
-    .map(([k, v]) => [k.match(/^TAQTICS_PASSWORD_OPERATION_(\d+)$/)?.[1], v])
-    .filter(([n, v]) => n && v)
-    .map(([n, password]) => ({ name: `Operation ${n}`, password }))
-  if (!process.env.DB_URL || !groups.length) throw new Error('Set DB_URL and at least one TAQTICS_PASSWORD_OPERATION_<n>.')
+  const apiKeys = parseApiKeys(process.env.TAQTICS_API_KEYS)
+  if (!process.env.DB_URL) throw new Error('Set DB_URL.')
+  console.log(`${Object.keys(apiKeys).length} tenant API keys loaded.`)
 
   const db = new Client({ connectionString: process.env.DB_URL, ssl: { rejectUnauthorized: false } })
   await db.connect()
   const date = process.env.SNAPSHOT_DATE || todayIst()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) throw new Error('SNAPSHOT_DATE must be YYYY-MM-DD.')
   const { rows: clients } = await db.query(`
-    SELECT c.id, c.name, c.account_url,
-      -- The group set on the client; else the one that worked last time.
-      COALESCE(c.operations_group, (SELECT s.password_group FROM public.store_counts s WHERE s.client_id = c.id AND s.password_group IS NOT NULL ORDER BY s.snapshot_date DESC LIMIT 1)) AS password_group
+    SELECT c.id, c.name, c.account_url
     FROM public.clients c
     WHERE NOT EXISTS (SELECT 1 FROM public.store_counts s WHERE s.client_id = c.id AND s.snapshot_date = $1)
     ORDER BY c.name`, [date])
 
   let failed = 0
+  const reasons = {} // client name -> why it was not recorded in this run
   for (const c of clients) {
     const subdomain = subdomainOf(c.account_url)
-    if (!subdomain) { console.log(`skip  ${c.name}: no https://{subdomain}.taqtics.co account URL`); continue }
+    if (!subdomain) { reasons[c.name] = 'no https://{subdomain}.taqtics.co account URL'; console.log(`skip  ${c.name}: ${reasons[c.name]}`); continue }
     try {
-      const n = await fetchCounts(subdomain, groups, c.password_group)
-      await db.query(`INSERT INTO public.store_counts (client_id, snapshot_date, functional, non_functional, total, subdomain, password_group)
-        VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (client_id, snapshot_date) DO NOTHING`,
-        [c.id, date, n.functional, n.nonFunctional, n.total, subdomain, n.group])
+      const n = await fetchCounts(subdomain, apiKeys[subdomain])
+      await db.query(`INSERT INTO public.store_counts (client_id, snapshot_date, functional, non_functional, total, subdomain)
+        VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (client_id, snapshot_date) DO NOTHING`,
+        [c.id, date, n.functional, n.nonFunctional, n.total, subdomain])
       console.log(`ok    ${c.name} (${subdomain}): ${n.functional} functional, ${n.nonFunctional} non-functional, ${n.total} total`)
     } catch (e) {
       failed++
+      reasons[c.name] = `${subdomain}: ${e instanceof CountError ? e.message : 'could not be read'}`
       console.log(`FAIL  ${c.name} (${subdomain}): ${e.message}`)
     }
   }
-  if (process.env.SEND_FINANCE_EMAIL === 'true') await emailFinance(db, date)
+  if (process.env.SEND_FINANCE_EMAIL === 'true') await emailFinance(db, date, reasons)
   await db.end()
   console.log(`${date}: ${clients.length} clients to record, ${failed} failed.`)
   if (failed) process.exitCode = 1
@@ -133,7 +135,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const formatDate = iso => iso ? new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—'
 
 /** The billing list for finance: every client with its functional store count for this snapshot. */
-function financeSummary(rows, date) {
+function financeSummary(rows, date, reasons = {}) {
   const recorded = rows.filter(r => r.functional !== null)
   const missing = rows.filter(r => r.functional === null)
   const totalFunctional = recorded.reduce((sum, r) => sum + r.functional, 0)
@@ -141,7 +143,7 @@ function financeSummary(rows, date) {
   const head = ['Client', 'Status', 'Go-live date', 'Functional stores', 'Non-functional', 'Total stores']
   const cells = r => [r.name, r.is_handed_over ? 'Handed over' : 'In implementation', formatDate(r.go_live), r.functional ?? 'Not recorded', r.non_functional ?? '—', r.total ?? '—']
   const intro = `Store counts recorded on ${formatDate(date)} from each account's Taqtics store list. Bill each account for its functional stores. Each account's own Head Office store is not counted.`
-  const note = missing.length ? `Not recorded: ${missing.map(r => r.name).join(', ')}. Check the account URL and Operations group in Taqtics Implementation.` : ''
+  const note = missing.length ? `Not recorded: ${missing.map(r => reasons[r.name] ? `${r.name} (${reasons[r.name]})` : r.name).join(', ')}. Add or replace the account's API key, or fix its account URL in Taqtics Implementation.` : ''
   const text = [intro, '', head.join(' | '), ...rows.map(r => cells(r).join(' | ')), '', `Total functional stores: ${totalFunctional}`, note, '', 'https://implementation.taqtics.in/dashboard'].filter(l => l !== null).join('\n')
   const th = 'style="text-align:left;padding:6px 10px;border-bottom:2px solid #ddd"', td = 'style="padding:6px 10px;border-bottom:1px solid #eee"'
   const html = `<p>${esc(intro)}</p><table style="border-collapse:collapse;font-family:sans-serif;font-size:14px"><tr>${head.map(h => `<th ${th}>${esc(h)}</th>`).join('')}</tr>`
@@ -151,7 +153,7 @@ function financeSummary(rows, date) {
   return { subject, text, html }
 }
 
-async function emailFinance(db, date) {
+async function emailFinance(db, date, reasons) {
   const { rows } = await db.query(`
     SELECT c.name, c.is_handed_over, r.confirmed_date::text AS go_live, s.functional, s.non_functional, s.total
     FROM public.clients c
@@ -160,11 +162,11 @@ async function emailFinance(db, date) {
     ORDER BY c.is_handed_over, c.name`, [date])
   const { SMTP_USER: user, SMTP_PASSWORD: pass, FINANCE_EMAIL: to = 'finance@taqtics.co' } = process.env
   if (!user || !pass) { console.log('Finance email not sent: set SMTP_USER and SMTP_PASSWORD.'); process.exitCode = 1; return }
-  const mail = financeSummary(rows, date)
+  const mail = financeSummary(rows, date, reasons)
   const transport = require('nodemailer').createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user, pass } })
   await transport.sendMail({ from: `Taqtics Implementation <${user}>`, to, ...mail })
   console.log(`Finance email sent to ${to}: ${mail.subject}`)
 }
 
-module.exports = { parseCsv, countStores, subdomainOf, todayIst, financeSummary }
+module.exports = { parseCsv, countStores, subdomainOf, todayIst, financeSummary, parseApiKeys, fetchCounts }
 if (require.main === module) main().catch(e => { console.error(e.message); process.exit(1) })
