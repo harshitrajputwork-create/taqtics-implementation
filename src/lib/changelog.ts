@@ -6,6 +6,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-12',
+    version: 'v1.39',
+    changes: [
+      "Slack threads: link a free trial or implementation account to its Slack thread (Link Slack thread, above the notes). An @mention in the account's notes is then posted in that thread, tagging the people mentioned, so everyone there is looped in. Accounts without a thread still send a direct message.",
+      "Replies in a linked Slack thread are added to the account's notes, marked Slack; editing or deleting the reply in Slack does the same here.",
+      "Evening digest at 19:00 IST as a Slack direct message from Taqtics Accounts Tracker: your mentions from the last 24 hours, and each running free trial's submissions in the last 24 hours and so far. Submissions by anyone@taqtics.co are not counted. It replaces the submission emails.",
+    ],
+  },
+  {
     date: '2026-12-11',
     version: 'v1.38',
     changes: [
@@ -18,7 +27,6 @@ export const CHANGELOG: ChangelogEntry[] = [
     changes: [
       "Free trials: live submissions from the Taqtics webhook. Each trial shows its submission count (total, today, last 7 days, forms used, average compliance) in a new Submissions column and on its page, with the Taqtics account's webhook URL to copy.",
       "On a shared Taqtics account such as impl3, a submission counts for the trial whose use cases name its form (by Form ID or title). Forms no trial counts yet are listed on the trial page with Count for this trial.",
-      "The team is emailed when a trial makes its first submission, and gets a 09:00 IST digest of the previous day's submissions. Submissions by anyone@taqtics.co (setup and testing) are counted but never emailed about.",
     ],
   },
   {

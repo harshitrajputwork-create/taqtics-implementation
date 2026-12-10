@@ -64,6 +64,8 @@ export interface Client {
   flagged?: boolean
   flag_note?: string | null
   hubspot_deal_id?: string | null
+  /** The account's Slack thread (a message link): mentions are posted there, replies come back as notes. */
+  slack_thread_url?: string | null
   hubspot_auto_match?: boolean
   flagged_at?: string | null
   flagged_by?: string | null
@@ -223,6 +225,7 @@ export interface TrialAccount {
   /** A red flag raised for the morning scrum, with the blocker in a short comment. Anyone in the workspace can set or clear it. */
   flagged?: boolean
   flag_note?: string | null
+  slack_thread_url?: string | null
   hubspot_deal_id?: string | null
   hubspot_auto_match?: boolean
   flagged_at?: string | null
@@ -382,7 +385,8 @@ export interface ClientNoteEntry {
   id: string
   client_id: string | null
   trial_account_id: string | null
-  author_id: string
+  /** Null for a reply in Slack by someone without a tracker login. */
+  author_id: string | null
   author_name: string | null
   content: string
   is_personal: boolean
@@ -400,6 +404,9 @@ export interface ClientNoteEntry {
   hubspot_sending_at?: string | null
   /** Screenshots on the note, opened through /notes/{id}/images/{n}. */
   image_paths?: string[]
+  /** Set on a reply copied from the account's Slack thread ({channel}/{ts}) and its link. */
+  slack_message?: string | null
+  slack_url?: string | null
   created_at: string
 }
 

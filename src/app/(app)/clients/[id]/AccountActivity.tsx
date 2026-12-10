@@ -9,6 +9,7 @@ import DateInput from '@/components/ui/DateInput'
 import MentionTextarea from '@/components/MentionTextarea'
 import RichText from '@/components/RichText'
 import { AttachScreenshotButton, NoteScreenshots, PendingScreenshots, useNoteScreenshots } from '@/components/notes/NoteScreenshots'
+import SlackThreadLink from '@/components/notes/SlackThreadLink'
 import HubspotLogs from '@/components/HubspotLogs'
 import SentEmails, { type SentEmailRow } from '@/components/email/SentEmails'
 import { hubspotNoteLabel } from '@/lib/hubspot-format'
@@ -41,6 +42,7 @@ function NoteCard({ note, currentUserId, flagged, canResolve, busy, hubspotLinke
       <div className="flex items-center gap-1.5 flex-wrap text-xs">
         <span className="font-semibold text-gray-900">{note.is_blocker ? 'Blocker' : KIND_LABEL[note.note_kind ?? 'note'] ?? 'Note'}</span>
         <span className="text-gray-500">by {note.author_name ?? 'Someone'}{note.note_team ? ` · ${note.note_team === 'sales' ? 'Sales' : 'IMPL'}` : note.is_personal ? ' · Private' : ''}</span>
+        {note.slack_message && <a href={note.slack_url ?? undefined} target="_blank" rel="noreferrer" title="Replied in the Slack thread" style={{ minHeight: 0 }} className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#4A154B]/10 text-[#4A154B]">Slack</a>}
         {note.spoke_with && <span className="text-gray-500">with {note.spoke_with}</span>}
         {note.is_blocker && !openBlocker && <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 text-[10px]">Resolved</span>}
         {note.deadline && (
@@ -63,9 +65,11 @@ function NoteCard({ note, currentUserId, flagged, canResolve, busy, hubspotLinke
 }
 
 /** Notes, client inputs, deviations, changes and private notes for one account, in tabs. */
-export default function AccountActivity({ clientId, clientName, showHubspot, hubspotLinked, emails, notes: initial, dateChanges, members, currentUserId, canEdit, canWrite, flagged, inputs, inputsCount, deviations, deviationsCount, activity }: {
+export default function AccountActivity({ clientId, clientName, slackThreadUrl, showHubspot, hubspotLinked, emails, notes: initial, dateChanges, members, currentUserId, canEdit, canWrite, flagged, inputs, inputsCount, deviations, deviationsCount, activity }: {
   clientId: string
   clientName: string
+  /** The account's Slack thread link, if one is linked. */
+  slackThreadUrl?: string | null
   showHubspot: boolean
   hubspotLinked: boolean
   /** Sent emails; left out for visitors, who get no Emails tab. */
@@ -163,6 +167,7 @@ export default function AccountActivity({ clientId, clientName, showHubspot, hub
             {t.key === 'private' && <Lock className="w-3 h-3" aria-hidden="true" />}{t.label} <span className="text-gray-400">{t.count}</span>
           </button>
         ))}
+        {showHubspot && <span className="ml-auto self-center py-1"><SlackThreadLink kind="client" accountId={clientId} url={slackThreadUrl} canEdit={canWrite} /></span>}
       </div>
 
       {isNotes && canWrite && (

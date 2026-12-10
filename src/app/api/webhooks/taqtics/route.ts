@@ -1,11 +1,11 @@
-import { after, type NextRequest } from 'next/server'
+import type { NextRequest } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { SUBMISSION_MAX_BYTES, dedupeKey, isSubdomain, readSubmission, validWebhookKey } from '@/lib/submissions'
-import { alertFirstSubmission, webhookSecret } from '@/lib/submission-webhook'
+import { webhookSecret } from '@/lib/submission-webhook'
 
 /**
  * Taqtics process webhook: one URL per Taqtics account, ?account={subdomain}&key={that account's key}.
- * Stores each submission once and answers at once; the first-submission email is sent after replying.
+ * Stores each submission once and answers at once. Submissions reach the team in the evening Slack digest.
  * Public (no sign-in): the key is the only access check, so the URL is treated like a password.
  */
 function check(request: NextRequest): { subdomain: string } | Response {
@@ -46,6 +46,5 @@ export async function POST(request: NextRequest) {
   if (error) { console.error('webhook store failed', ok.subdomain, error.message); return Response.json({ error: 'Could not store the submission' }, { status: 500 }) }
 
   const id = data?.[0]?.id as string | undefined
-  if (id) after(() => alertFirstSubmission(id))
   return Response.json({ received: true, duplicate: !id })
 }

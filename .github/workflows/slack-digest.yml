@@ -1,0 +1,27 @@
+# Evening Slack digest at 19:00 IST: each admin and member gets a direct message from the Taqtics
+# Accounts Tracker app with their mentions from the last 24 hours and the submissions on every running
+# free trial. The app does the work (/api/cron/slack-digest); this only calls it.
+# Secret: SLACK_DIGEST_KEY (made from the app's TAQTICS_WEBHOOK_SECRET).
+name: Slack digest
+on:
+  schedule:
+    - cron: '30 13 * * *' # 19:00 IST
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Count what would be sent without sending it
+        type: boolean
+        default: false
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Send the digest
+        env:
+          KEY: ${{ secrets.SLACK_DIGEST_KEY }}
+          DRY: ${{ inputs.dry_run && '?dry=1' || '' }}
+        run: |
+          if [ -z "$KEY" ]; then echo "::error::SLACK_DIGEST_KEY is not set"; exit 1; fi
+          curl -sS --fail-with-body --max-time 120 -X POST -H "x-digest-key: $KEY" "https://implementation.taqtics.in/api/cron/slack-digest$DRY"
+          echo

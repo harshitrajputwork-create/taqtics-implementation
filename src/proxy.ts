@@ -10,6 +10,8 @@ export async function proxy(request: NextRequest) {
   }
   // Taqtics webhooks have no sign-in; the route checks each account's key itself.
   if (request.nextUrl.pathname.startsWith('/api/webhooks/')) return NextResponse.next({ request })
+  // Slack's events and the scheduled digest have no sign-in either; each route checks its own signature or key.
+  if (request.nextUrl.pathname === '/api/slack/events' || request.nextUrl.pathname === '/api/cron/slack-digest') return NextResponse.next({ request })
 
   let supabaseResponse = NextResponse.next({ request })
 
