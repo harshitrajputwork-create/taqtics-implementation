@@ -6,6 +6,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-13',
+    version: 'v1.40',
+    changes: [
+      "Free trials: a new use case starts with the module Tasks & Checklists. Type the checklist's Form ID on the row and its live submissions count for that trial straight away.",
+    ],
+  },
+  {
     date: '2026-12-12',
     version: 'v1.39',
     changes: [

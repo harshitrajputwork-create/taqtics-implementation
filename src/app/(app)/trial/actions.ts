@@ -345,11 +345,14 @@ export async function setTrialMilestoneAction(trialAccountId: string, milestone:
 
 // ── Use cases built for the trial ──
 
+// New use cases start as checklists, the module most trials use; it can be changed on the row.
+const DEFAULT_USE_CASE_MODULE = 'Tasks & Checklists'
+
 export async function addTrialUseCaseAction(trialAccountId: string): Promise<{ error?: string; id?: string }> {
   try {
     const { supabase } = await requireMutation()
     const { count } = await supabase.from('trial_use_cases').select('id', { count: 'exact', head: true }).eq('trial_account_id', trialAccountId)
-    const row = requireSaved<{ id: string }>(await supabase.from('trial_use_cases').insert({ trial_account_id: trialAccountId, position: count ?? 0 }).select('id').single(), 'add the use case')
+    const row = requireSaved<{ id: string }>(await supabase.from('trial_use_cases').insert({ trial_account_id: trialAccountId, position: count ?? 0, module: DEFAULT_USE_CASE_MODULE }).select('id').single(), 'add the use case')
     revalidatePath(`/trial/${trialAccountId}`)
     return { id: row.id }
   } catch (error) { return actionError(error) }
