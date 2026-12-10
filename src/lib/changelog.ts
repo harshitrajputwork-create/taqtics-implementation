@@ -6,6 +6,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-10',
+    version: 'v1.37',
+    changes: [
+      "Free trials: live submissions from the Taqtics webhook. Each trial shows its submission count (total, today, last 7 days, forms used, average compliance) in a new Submissions column and on its page, with the Taqtics account's webhook URL to copy.",
+      "On a shared Taqtics account such as impl3, a submission counts for the trial whose use cases name its form (by Form ID or title). Forms no trial counts yet are listed on the trial page with Count for this trial.",
+      "The team is emailed when a trial makes its first submission, and gets a 09:00 IST digest of the previous day's submissions.",
+    ],
+  },
+  {
     date: '2026-12-09',
     version: 'v1.35',
     changes: [

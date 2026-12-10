@@ -8,6 +8,8 @@ export async function proxy(request: NextRequest) {
   if (isLocalCofSandboxRequest(request.nextUrl.pathname, request.headers.get('host'), request.headers.get('x-forwarded-host'))) {
     return NextResponse.next({ request })
   }
+  // Taqtics webhooks have no sign-in; the route checks each account's key itself.
+  if (request.nextUrl.pathname.startsWith('/api/webhooks/')) return NextResponse.next({ request })
 
   let supabaseResponse = NextResponse.next({ request })
 

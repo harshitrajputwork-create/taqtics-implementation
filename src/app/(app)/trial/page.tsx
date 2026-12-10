@@ -1,7 +1,7 @@
 import { getSessionUser } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import TrialDashboardClient from './TrialDashboardClient'
-import type { TrialAccount, ConfigOption, Profile } from '@/lib/types'
+import type { TrialAccount, ConfigOption, Profile, SubmissionStats } from '@/lib/types'
 import type { NoteSummary } from '@/lib/latest-note'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { QUIET_DAYS, newestTime } from '@/lib/trials'
@@ -48,10 +48,14 @@ export default async function TrialDashboardPage() {
     supabase.from('profiles').select('role').eq('id', user.id).single(),
     supabase.from('latest_account_notes').select('account_id, content, author_name, created_at').eq('kind', 'trial'),
   ])
+  // Live submission counts; the column stays empty rather than failing the page (e.g. before the migration).
+  const { data: statsRows, error: statsError } = await supabase.from('trial_submission_stats').select('*')
+  if (statsError) console.error('trial_submission_stats', statsError.message)
+  const stats = new Map(((statsRows ?? []) as (SubmissionStats & { trial_account_id: string })[]).map(r => [r.trial_account_id, r]))
   const edits = await editsRead
   if (trialsError || optionsError || membersError || profileError) throw new Error('Could not load trial accounts. Try again.')
 
-  trials = (t ?? []) as TrialAccount[]
+  trials = ((t ?? []) as TrialAccount[]).map(trial => ({ ...trial, submissions: stats.get(trial.id) ?? null }))
   configOptions = (opts ?? []) as ConfigOption[]
   members = (m ?? []) as Profile[]
   isVisitor = me?.role === 'visitor'
@@ -59,9 +63,9 @@ export default async function TrialDashboardPage() {
   if (notesError) console.error('latest_account_notes', notesError.message)
   const latestNotes: Record<string, NoteSummary> = {}
   for (const row of ln ?? []) latestNotes[row.account_id] = { text: row.content, author: row.author_name, at: row.created_at }
-  // When each trial last changed: an edit, a team note or a ticked milestone (or its creation).
+  // When each trial last changed: an edit, a team note, a submission or a ticked milestone (or its creation).
   const lastChanged: Record<string, string> | null = edits && Object.fromEntries(trials.map(t => [t.id,
-    newestTime([t.created_at, edits[t.id], latestNotes[t.id]?.at, ...(t.milestones ?? []).map(m => m.done_on)]) ?? t.created_at]))
+    newestTime([t.created_at, edits[t.id], latestNotes[t.id]?.at, t.submissions?.last_at, ...(t.milestones ?? []).map(m => m.done_on)]) ?? t.created_at]))
 
   return (
     <div className="tracker-page p-4 sm:p-6 lg:p-8 w-full">
