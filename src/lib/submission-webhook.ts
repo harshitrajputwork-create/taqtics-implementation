@@ -32,15 +32,16 @@ async function submissionRecipients(db: ReturnType<typeof createAdminClient>): P
 interface Matched { trial_account_id: string; process_title: string | null; store_name: string | null; user_name: string | null; compliance: number | null }
 
 /**
- * Emails the team when a trial gets its first submission. Later ones go in the next morning's digest.
+ * Emails the team when a trial gets its first submission from the client (not anyone@taqtics.co). Later ones go in the next morning's digest.
  * Sent to config/submission-emails.json, else to everyone in the workspace (sales and implementation).
  */
 export async function alertFirstSubmission(submissionId: string) {
   try {
     const db = createAdminClient()
-    const { data: matches } = await db.from('trial_submissions').select('trial_account_id, process_title, store_name, user_name, compliance').eq('id', submissionId)
+    // Submissions by anyone@taqtics.co (setup and testing) never send an email, nor count as a trial's first.
+    const { data: matches } = await db.from('trial_submissions').select('trial_account_id, process_title, store_name, user_name, compliance').eq('id', submissionId).eq('internal', false)
     for (const m of (matches ?? []) as Matched[]) {
-      const { count } = await db.from('trial_submissions').select('id', { count: 'exact', head: true }).eq('trial_account_id', m.trial_account_id)
+      const { count } = await db.from('trial_submissions').select('id', { count: 'exact', head: true }).eq('trial_account_id', m.trial_account_id).eq('internal', false)
       if (count !== 1) continue
       const [{ data: trial }, to] = await Promise.all([
         db.from('trial_accounts').select('name, sales_spoc, owner:profiles!owner_id(full_name)').eq('id', m.trial_account_id).maybeSingle(),

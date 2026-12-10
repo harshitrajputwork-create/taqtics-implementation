@@ -51,7 +51,8 @@ function buildDigest(date, trialRows, unmatched) {
   return { subject, text, html, count }
 }
 
-// Yesterday's submissions with the trial each counts for, and those no trial counts.
+// Yesterday's submissions with the trial each counts for, and those no trial counts. Submissions by
+// anyone@taqtics.co (setup and testing) are left out of the email.
 const TRIAL_ROWS_SQL = `
   SELECT ts.trial_account_id AS trial_id, t.name AS trial_name, t.sales_spoc, p.full_name AS owner_name,
     st.total AS total_to_date, ts.process_title, ts.form_id, ts.store_name, ts.compliance
@@ -59,10 +60,10 @@ const TRIAL_ROWS_SQL = `
   JOIN public.trial_accounts t ON t.id = ts.trial_account_id
   LEFT JOIN public.profiles p ON p.id = t.owner_id
   LEFT JOIN public.trial_submission_stats st ON st.trial_account_id = ts.trial_account_id
-  WHERE (ts.received_at AT TIME ZONE 'Asia/Kolkata')::date = $1::date`
+  WHERE (ts.received_at AT TIME ZONE 'Asia/Kolkata')::date = $1::date AND NOT ts.internal`
 const UNMATCHED_SQL = `
   SELECT s.subdomain, s.process_title, s.form_id FROM public.account_submissions s
-  WHERE (s.received_at AT TIME ZONE 'Asia/Kolkata')::date = $1::date
+  WHERE (s.received_at AT TIME ZONE 'Asia/Kolkata')::date = $1::date AND NOT s.internal
     AND NOT EXISTS (SELECT 1 FROM public.trial_submissions ts WHERE ts.id = s.id)`
 
 async function main() {

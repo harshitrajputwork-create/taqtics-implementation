@@ -28,7 +28,7 @@ async function liveSubmissions(supabase: SupabaseClient, trialId: string, trialU
     const [{ data: urls }, { data: stats }, { data: recent }, { data: forms }] = await Promise.all([
       supabase.from('trial_accounts').select('id, trial_url').ilike('trial_url', `%${subdomain}.taqtics.co%`),
       supabase.from('trial_submission_stats').select('*').eq('trial_account_id', trialId).maybeSingle(),
-      supabase.from('trial_submissions').select('id, process_title, form_id, store_name, user_name, compliance, received_at').eq('trial_account_id', trialId).order('received_at', { ascending: false }).limit(8),
+      supabase.from('trial_submissions').select('id, process_title, form_id, store_name, user_name, compliance, received_at, internal').eq('trial_account_id', trialId).order('received_at', { ascending: false }).limit(8),
       supabase.from('account_submission_forms').select('form_id, process_title, submissions, last_at').eq('subdomain', subdomain).eq('claimed', false).gte('last_at', since).order('last_at', { ascending: false }).limit(20),
     ])
     const sharedWith = ((urls ?? []) as { id: string; trial_url: string | null }[]).filter(t => t.id !== trialId && taqticsSubdomain(t.trial_url) === subdomain).length

@@ -22,6 +22,8 @@ CREATE TABLE public.account_submissions (
   non_compliances numeric,
   action_points numeric,
   payload jsonb,
+  -- Submitted by someone at Taqtics (anyone@taqtics.co), e.g. while setting up or testing: no emails are sent for these.
+  internal boolean GENERATED ALWAYS AS (COALESCE(lower(btrim(user_email)) LIKE '%@taqtics.co', false)) STORED,
   received_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (subdomain, dedupe_key)
 );
