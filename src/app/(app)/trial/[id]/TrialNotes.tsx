@@ -8,6 +8,7 @@ import Select from '@/components/ui/Select'
 import DateInput from '@/components/ui/DateInput'
 import MentionTextarea from '@/components/MentionTextarea'
 import RichText from '@/components/RichText'
+import { AttachScreenshotButton, NoteScreenshots, PendingScreenshots, useNoteScreenshots } from '@/components/notes/NoteScreenshots'
 import HubspotLogs from '@/components/HubspotLogs'
 import SentEmails, { type SentEmailRow } from '@/components/email/SentEmails'
 import { CompleteIcon, NotesIcon } from '@/components/icons'
@@ -64,7 +65,8 @@ function NoteRow({ note, currentUserId, flagged, canEdit, hubspotLinked, onDelet
             )}
           </span>
         </div>
-        <RichText text={note.content} mentionClassName="text-purple-700" className={`text-sm mt-0.5 leading-relaxed ${openBlocker ? 'text-red-800' : 'text-gray-700'}`} />
+        {note.content && <RichText text={note.content} mentionClassName="text-purple-700" className={`text-sm mt-0.5 leading-relaxed ${openBlocker ? 'text-red-800' : 'text-gray-700'}`} />}
+        <NoteScreenshots noteId={note.id} paths={note.image_paths} />
       </div>
     </div>
   )
@@ -100,6 +102,7 @@ export default function TrialNotes({ trialId, trialName, showHubspot, hubspotLin
   const [spokeWith, setSpokeWith] = useState('')
   const [followUp, setFollowUp] = useState('')
   const [blocker, setBlocker] = useState(false)
+  const shots = useNoteScreenshots('trial', trialId)
 
   const counts = { all: notes.length, sales: notes.filter(n => n.note_team === 'sales').length, impl: notes.filter(n => n.note_team === 'impl').length }
   const groups = useMemo(() => {
@@ -114,13 +117,14 @@ export default function TrialNotes({ trialId, trialName, showHubspot, hubspotLin
     return [...byDay.entries()]
   }, [notes, tab, showActivity, milestones])
 
+  const canPost = !pending && !shots.uploading && (!!content.trim() || (shots.paths.length > 0 && !blocker))
   function post() {
-    if (!content.trim() || pending) return
+    if (!canPost) return
     setError(null)
     start(async () => {
       try {
-        await addTrialNoteAction(trialId, content, followUp || null, mentionedIds, spokeWith || null, { team, kind, blocker })
-        setContent(''); setMentionedIds([]); setSpokeWith(''); setFollowUp(''); setBlocker(false)
+        await addTrialNoteAction(trialId, content, followUp || null, mentionedIds, spokeWith || null, { team, kind, blocker, images: shots.paths })
+        setContent(''); setMentionedIds([]); setSpokeWith(''); setFollowUp(''); setBlocker(false); shots.clear()
         router.refresh()
         // The copy to HubSpot finishes after this response; look again so the label catches up.
         if (hubspotLinked) setTimeout(() => router.refresh(), 6000)
@@ -164,20 +168,23 @@ export default function TrialNotes({ trialId, trialName, showHubspot, hubspotLin
       </div>
 
       {canEdit && tab !== 'hubspot' && tab !== 'emails' && (
-        <fieldset disabled={pending} className="px-4 py-3 border-b border-gray-100 space-y-2 min-w-0">
+        <fieldset disabled={pending} className="px-4 py-3 border-b border-gray-100 space-y-2 min-w-0" {...shots.boxHandlers}>
           <MentionTextarea value={content} onChange={setContent} members={members} mentionedIds={mentionedIds} onMentionedIdsChange={setMentionedIds}
             placeholder="Log a note, call, meeting or email… type @ to tag someone" rows={3}
             className={`w-full text-sm border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 resize-y placeholder-gray-400 bg-white ${blocker ? 'border-red-300 focus:ring-red-400' : 'border-gray-200 focus:ring-purple-500'}`} />
+          <PendingScreenshots shots={shots.shots} onRemove={shots.remove} />
+          {shots.error && <p role="alert" className="text-xs text-red-600">{shots.error}</p>}
           <div className="flex flex-wrap items-center gap-2">
             <Select aria-label="Whose note" value={team} onChange={e => setTeam(e.target.value as Team)} className={field}>{NOTE_TEAMS.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}</Select>
             <Select aria-label="Note type" value={kind} onChange={e => setKind(e.target.value as Kind)} className={field}>{NOTE_KINDS.map(k => <option key={k.value} value={k.value}>{k.label}</option>)}</Select>
             <input aria-label="Client contact" value={spokeWith} onChange={e => setSpokeWith(e.target.value)} placeholder="Client contact" className={`${field} w-40`} />
             <label className="flex items-center gap-1.5 text-xs text-gray-500">Follow up<DateInput aria-label="Follow-up date" value={followUp} min={todayIso()} onChange={e => setFollowUp(e.target.value)} className={field} /></label>
+            <AttachScreenshotButton onFiles={shots.add} />
             <span className="ml-auto flex items-center gap-2">
               <button type="button" aria-pressed={blocker} onClick={() => setBlocker(!blocker)} title="Post this as a blocker: it raises the red flag on the trial"
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border ${blocker ? 'bg-red-600 border-red-600 text-white' : 'border-red-200 text-red-700 hover:bg-red-50'}`}><Flag className="w-3.5 h-3.5" aria-hidden="true" />Blocker</button>
-              <button type="button" onClick={post} disabled={pending || !content.trim()}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-white text-xs font-semibold rounded-lg disabled:opacity-40 ${blocker ? 'bg-red-600 hover:bg-red-700' : 'bg-purple-600 hover:bg-purple-700'}`}><Send className="w-3.5 h-3.5" aria-hidden="true" />{pending ? 'Posting…' : blocker ? 'Post as blocker' : 'Post note'}</button>
+              <button type="button" onClick={post} disabled={!canPost} title={shots.uploading ? 'Waiting for the screenshots to upload' : undefined}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-white text-xs font-semibold rounded-lg disabled:opacity-40 ${blocker ? 'bg-red-600 hover:bg-red-700' : 'bg-purple-600 hover:bg-purple-700'}`}><Send className="w-3.5 h-3.5" aria-hidden="true" />{pending ? 'Posting…' : shots.uploading ? 'Uploading…' : blocker ? 'Post as blocker' : 'Post note'}</button>
             </span>
           </div>
         </fieldset>

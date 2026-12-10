@@ -386,6 +386,8 @@ export interface ClientNoteEntry {
   blocker_resolved_at?: string | null
   hubspot_note_id?: string | null
   hubspot_sending_at?: string | null
+  /** Screenshots on the note, opened through /notes/{id}/images/{n}. */
+  image_paths?: string[]
   created_at: string
 }
 

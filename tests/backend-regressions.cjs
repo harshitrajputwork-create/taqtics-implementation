@@ -215,6 +215,25 @@ async function main() {
       await db.exec(`DELETE FROM public.client_documents WHERE reference = 'F-1'`)
       passed++; console.log('PASS a document keeps either an uploaded file in its client\'s private folder or a link')
     }
+    {
+      // Note screenshots: up to 6, each {account id}/{uuid}.{png|jpg|webp|gif} in the note's own account folder; the bucket is private.
+      const acct = '20000000-0000-4000-8000-000000000001', other = '20000000-0000-4000-8000-000000000002'
+      const shot = (id = acct, n = 1, ext = 'png') => `${id}/30000000-0000-4000-8000-00000000000${n}.${ext}`
+      const ok = async (paths, id = acct) => (await db.query('SELECT private.note_image_paths_ok($1::text[], $2::uuid) AS ok', [paths, id])).rows[0].ok
+      assert.equal(await ok([]), true)
+      assert.equal(await ok([shot(), shot(acct, 2, 'jpg'), shot(acct, 3, 'webp'), shot(acct, 4, 'gif')]), true)
+      assert.equal(await ok([shot(other)]), false, "another account's folder")
+      assert.equal(await ok([`${acct}/../${other}/x.png`]), false)
+      assert.equal(await ok([shot(acct, 1, 'svg')]), false, 'no SVG or other types')
+      assert.equal(await ok([shot(acct, 1, 'png') + '.html']), false)
+      assert.equal(await ok([1, 2, 3, 4, 5, 6, 7].map(n => shot(acct, n))), false, 'at most 6')
+      assert.equal(await ok([shot()], null), false, 'a note with no account takes no images')
+      const con = (await db.query("SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'client_notes_image_paths'")).rows[0]
+      assert.match(con.def, /note_image_paths_ok\(image_paths, COALESCE\(client_id, trial_account_id\)\)/)
+      const bucket = (await db.query(`SELECT public, file_size_limit, allowed_mime_types FROM storage.buckets WHERE id = 'note-images'`)).rows[0]
+      assert.deepEqual([bucket.public, Number(bucket.file_size_limit), bucket.allowed_mime_types], [false, 10485760, ['image/png', 'image/jpeg', 'image/webp', 'image/gif']])
+      passed++; console.log("PASS note screenshots stay in their account's folder in a private bucket, up to 6 per note")
+    }
     await db.exec('GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO authenticated;')
     const ids = {admin:'10000000-0000-4000-8000-000000000001', member:'10000000-0000-4000-8000-000000000002', other:'10000000-0000-4000-8000-000000000003', visitor:'10000000-0000-4000-8000-000000000004', revoked:'10000000-0000-4000-8000-000000000005'}
     for (const [name,id] of Object.entries(ids)) {

@@ -7,6 +7,7 @@ import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { pushPendingNotes, deleteHubspotNoteCopy } from '@/lib/hubspot-sync'
 import { notifyMentions } from '@/lib/notify'
+import { checkedNoteImages, removeNoteImages } from '@/lib/note-images-server'
 import { contactFields, type ContactInput } from '@/lib/contacts'
 import type { TrialStatus, TrialSentiment, DemoCredential, TrialMilestoneKey, UseCaseStatus } from '@/lib/types'
 import { DEFAULT_TRIAL_DAYS, TRIAL_MILESTONES, TRIAL_SENTIMENTS, TRIAL_STATUSES, USE_CASE_STATUSES, ticketForMrr } from '@/lib/trials'
@@ -218,10 +219,12 @@ export async function addTrialNoteAction(
   deadline: string | null,
   mentionedIds: string[] = [],
   spokeWith: string | null = null,
-  options: { team?: 'sales' | 'impl'; kind?: 'note' | 'meeting' | 'call' | 'email'; blocker?: boolean } = {},
+  options: { team?: 'sales' | 'impl'; kind?: 'note' | 'meeting' | 'call' | 'email'; blocker?: boolean; images?: string[] } = {},
 ) {
   const { supabase, user } = await requireMutation()
-  const text = requiredText(content, 'Note')
+  const images = await checkedNoteImages(trialAccountId, options.images)
+  // A screenshot on its own is a note too; a blocker still needs words.
+  const text = images.length && !content.trim() && !options.blocker ? '' : requiredText(content, 'Note')
   if (options.team && !['sales', 'impl'].includes(options.team)) throw new Error('Choose Sales or IMPL note.')
   if (options.kind && !['note', 'meeting', 'call', 'email'].includes(options.kind)) throw new Error('Choose a note type.')
 
@@ -244,6 +247,7 @@ export async function addTrialNoteAction(
       note_team: options.team ?? null,
       note_kind: options.kind ?? null,
       is_blocker: !!options.blocker,
+      image_paths: images,
     })
     .select('id')
     .single(), 'add the trial note')
@@ -261,7 +265,7 @@ export async function addTrialNoteAction(
       trialAccountId: trialAccountId,
       clientName: trial?.name ?? 'a trial account',
       context: 'Trial note',
-      preview: content.trim(),
+      preview: text || `Shared ${images.length === 1 ? 'a screenshot' : `${images.length} screenshots`}`,
       linkPath: `/trial/${trialAccountId}#note-${inserted ? inserted.id : ''}`,
     })
   }
@@ -273,7 +277,8 @@ export async function addTrialNoteAction(
 export async function deleteTrialNoteAction(noteId: string, trialAccountId: string): Promise<{ hubspotWarning?: string }> {
   const { supabase, user } = await requireMutation()
   const { data: copy } = await supabase.from('client_notes').select('hubspot_note_id').eq('id', noteId).eq('trial_account_id', trialAccountId).eq('author_id', user.id).maybeSingle()
-  requireSaved(await supabase.from('client_notes').delete().eq('id', noteId).eq('trial_account_id', trialAccountId).eq('author_id', user.id).select('id').single(), 'delete the trial note')
+  const deleted = requireSaved<{ image_paths: string[] | null }>(await supabase.from('client_notes').delete().eq('id', noteId).eq('trial_account_id', trialAccountId).eq('author_id', user.id).select('image_paths').single(), 'delete the trial note')
+  await removeNoteImages(deleted.image_paths)
   revalidatePath(`/trial/${trialAccountId}`)
   revalidatePath('/planner')
   const removed = await deleteHubspotNoteCopy(copy?.hubspot_note_id ?? null).catch(() => false)
