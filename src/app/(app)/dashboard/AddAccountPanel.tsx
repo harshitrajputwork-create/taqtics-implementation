@@ -22,19 +22,27 @@ function urlForSubdomain(value: string): string {
   return sub ? `https://${sub}.taqtics.co/` : ''
 }
 
-/** Add an implementation without a COF. Uploading a COF to prefill is still available. */
+export type AccountPrefill = Partial<Record<'name' | 'industry' | 'country' | 'salesSpoc' | 'ownerId' | 'mrr' | 'ticketSize', string>>
+
+/**
+ * Add an implementation without a COF. Uploading a COF to prefill is still available.
+ * Standalone, it is the New client page's "Create without COF" form; with fromTrial, saving converts that trial.
+ */
 const AddAccountPanel = forwardRef<HTMLDivElement, {
   open: boolean
   onOpenChange: (open: boolean) => void
   configOptions: ConfigOption[]
   members: Profile[]
   currentUserId: string | null
-}>(function AddAccountPanel({ open, onOpenChange, configOptions, members, currentUserId }, ref) {
+  prefill?: AccountPrefill
+  fromTrial?: string
+  standalone?: boolean
+}>(function AddAccountPanel({ open, onOpenChange, configOptions, members, currentUserId, prefill, fromTrial, standalone = false }, ref) {
   const router = useRouter()
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const blank = { name: '', industry: '', country: '', salesSpoc: '', ownerId: currentUserId ?? '', stores: '', mrr: '', ticketSize: '', period: '30', tentativeStart: '', paidOn: '', rollout: 'single', cofNumber: '', paymentReference: '', subdomain: '', accountUrl: '', csmName: '', firstNote: '' }
-  const [f, setF] = useState(blank)
+  const [f, setF] = useState(() => ({ ...blank, ...Object.fromEntries(Object.entries(prefill ?? {}).filter(([, v]) => v)) }))
   const [urlEdited, setUrlEdited] = useState(false)
   const set = (key: keyof typeof blank) => (value: string) => setF(prev => ({ ...prev, [key]: value }))
   const spocs = configOptions.filter(o => o.config_key === 'sales_spoc')
@@ -49,7 +57,7 @@ const AddAccountPanel = forwardRef<HTMLDivElement, {
           name: f.name, industry: f.industry, country: f.country, salesSpoc: f.salesSpoc, ownerId: f.ownerId,
           storesSubscribed: f.stores, mrrUsd: f.mrr, ticketSize: mrrSize ?? (f.ticketSize || null), onboardingPeriodDays: f.period,
           tentativeStart: f.tentativeStart || null, rollout: f.rollout as 'single' | 'phased', cofNumber: f.cofNumber, paymentReference: f.paymentReference,
-          accountUrl: f.accountUrl || null, csmName: f.csmName, paidOn: f.paidOn || null, firstNote: f.firstNote,
+          accountUrl: f.accountUrl || null, csmName: f.csmName, paidOn: f.paidOn || null, firstNote: f.firstNote, fromTrial: fromTrial || null,
         })
         if (result.error) { setError(result.error); return }
         setF(blank); setUrlEdited(false); onOpenChange(false)
@@ -60,17 +68,24 @@ const AddAccountPanel = forwardRef<HTMLDivElement, {
 
   return (
     <div ref={ref} className="bg-white border border-gray-200 rounded-xl mt-4 scroll-mt-6">
-      <button type="button" onClick={() => onOpenChange(!open)} aria-expanded={open} className="w-full flex items-center gap-2 px-4 py-3 text-left">
-        <Plus className="w-4 h-4 text-blue-600" aria-hidden="true" />
-        <span className="text-sm font-semibold text-gray-900">Add an implementation</span>
-        <ChevronDown className={`ml-auto w-4 h-4 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
-      </button>
-      {open && (
+      {standalone ? (
+        <div className="px-4 py-3">
+          <p className="text-sm font-semibold text-gray-900">Create the account without a COF</p>
+          <p className="text-xs text-gray-500 mt-0.5">Add the signed COF later under Signed documents on the client page.{fromTrial ? ' The trial is marked converted.' : ''}</p>
+        </div>
+      ) : (
+        <button type="button" onClick={() => onOpenChange(!open)} aria-expanded={open} className="w-full flex items-center gap-2 px-4 py-3 text-left">
+          <Plus className="w-4 h-4 text-blue-600" aria-hidden="true" />
+          <span className="text-sm font-semibold text-gray-900">Add an implementation</span>
+          <ChevronDown className={`ml-auto w-4 h-4 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </button>
+      )}
+      {(open || standalone) && (
         <fieldset disabled={pending} className="border-t border-gray-100 p-4 min-w-0">
-          <div className="flex flex-wrap items-center gap-2 mb-3 text-xs text-gray-600">
+          {!standalone && <div className="flex flex-wrap items-center gap-2 mb-3 text-xs text-gray-600">
             <FileUp className="w-3.5 h-3.5 text-blue-600" aria-hidden="true" />
             Have the signed COF with its scope sheet? <Link href="/clients/new" className="font-medium text-blue-600 hover:underline">Upload it to prefill the account and scope</Link>
-          </div>
+          </div>}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 gap-3">
             <label className="tracker-field sm:col-span-2"><span>Account name *</span><input value={f.name} onChange={e => set('name')(e.target.value)} placeholder="e.g. Acme Retail" className={inputCls} autoFocus /></label>
             <label className="tracker-field"><span>Sector</span><Select value={f.industry} onChange={e => set('industry')(e.target.value)} className={inputCls}><option value="">Select…</option>{INDUSTRIES.map(i => <option key={i} value={i}>{i}</option>)}</Select></label>
@@ -97,8 +112,8 @@ const AddAccountPanel = forwardRef<HTMLDivElement, {
           <div className="flex flex-wrap items-center gap-3 mt-4">
             {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
             <div className="ml-auto flex gap-2">
-              <button type="button" onClick={() => onOpenChange(false)} className="px-3 py-1.5 text-sm text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50">Cancel</button>
-              <button type="button" onClick={submit} disabled={pending || !f.name.trim()} className="px-4 py-1.5 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-40">{pending ? 'Adding…' : 'Add account'}</button>
+              <button type="button" onClick={() => onOpenChange(false)} className="px-3 py-1.5 text-sm text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50">{standalone ? 'Back to COF upload' : 'Cancel'}</button>
+              <button type="button" onClick={submit} disabled={pending || !f.name.trim()} className="px-4 py-1.5 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-40">{pending ? 'Adding…' : standalone ? 'Create account' : 'Add account'}</button>
             </div>
           </div>
         </fieldset>

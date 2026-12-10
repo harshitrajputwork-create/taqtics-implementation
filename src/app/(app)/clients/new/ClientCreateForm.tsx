@@ -19,6 +19,8 @@ import CofScopeEditor from './CofScopeEditor'
 import CofPlanReview from './CofPlanReview'
 import SubmitButton from './SubmitButton'
 import SignedCofConfirmation from './SignedCofConfirmation'
+import AddAccountPanel from '../../dashboard/AddAccountPanel'
+import { TICKET_SIZES } from '@/lib/ticket-size'
 
 export const ClientCreatePending = createContext(false)
 
@@ -46,7 +48,7 @@ export default function ClientCreateForm({ userId, isAdmin, members, configOptio
   isAdmin: boolean
   members: Profile[]
   configOptions: ConfigOption[]
-  prefill: Omit<ClientDetails, 'accountUrl'> | null
+  prefill: (Omit<ClientDetails, 'accountUrl'> & { mrrUsd?: number | null; ownerId?: string | null }) | null
   fromTrial?: string
   proposalUrl: string
 }) {
@@ -62,6 +64,8 @@ export default function ClientCreateForm({ userId, isAdmin, members, configOptio
   const [signedConfirmed, setSignedConfirmed] = useState(false)
   const [importBusy, setImportBusy] = useState(false)
   const [validationError, setValidationError] = useState('')
+  // A COF never blocks creating an account: "Create without COF" opens the plain account form instead.
+  const [noCof, setNoCof] = useState(false)
   const [details, setDetails] = useState<ClientDetails>({ name: prefill?.name ?? '', country: listedCountry(prefill?.country ?? ''), industry: prefill?.industry ?? '', salesSpoc: prefill?.salesSpoc ?? '', companySize: prefill?.companySize ?? '', modules: prefill?.modules ?? [], accountUrl: '' })
   const headingRef = useRef<HTMLHeadingElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
@@ -138,6 +142,16 @@ export default function ClientCreateForm({ userId, isAdmin, members, configOptio
     goTo(3)
   }
 
+  if (noCof) return (
+    <AddAccountPanel standalone open onOpenChange={() => setNoCof(false)} configOptions={configOptions} members={members} currentUserId={userId} fromTrial={fromTrial}
+      prefill={{
+        name: prefill?.name, industry: prefill?.industry, country: listedCountry(prefill?.country ?? ''), salesSpoc: prefill?.salesSpoc,
+        ownerId: prefill?.ownerId && members.some(m => m.id === prefill.ownerId) ? prefill.ownerId : undefined,
+        mrr: prefill?.mrrUsd != null ? String(prefill.mrrUsd) : undefined,
+        ticketSize: prefill?.companySize && (TICKET_SIZES as readonly string[]).includes(prefill.companySize) ? prefill.companySize : undefined,
+      }} />
+  )
+
   const warnings = scope ? scopeWarnings(scope) : []
   const stageLabel = stage === 1 ? 'Import COF' : stage === 2 ? 'Review scope' : 'Client details and plan'
 
@@ -168,6 +182,10 @@ export default function ClientCreateForm({ userId, isAdmin, members, configOptio
 
           <div hidden={stage !== 1}>
             <CofImportPanel proposalUrl={proposalUrl} onImported={importCof} onBusyChange={setImportBusy} />
+            <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-gray-300 bg-white px-4 py-3">
+              <p className="text-sm text-gray-600">No signed COF yet? Create the account now and add the COF later under Signed documents.</p>
+              <button type="button" disabled={importBusy} onClick={() => setNoCof(true)} className="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-300 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50">Create without COF<ArrowRight className="w-4 h-4" aria-hidden="true" /></button>
+            </div>
             {scope && <button type="button" disabled={importBusy} onClick={() => goTo(2)} className="mt-4 inline-flex items-center gap-2 text-sm font-medium text-blue-600">Continue with this COF<ArrowRight className="w-4 h-4" /></button>}
           </div>
 

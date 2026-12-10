@@ -7,6 +7,13 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-09',
+    version: 'v1.35',
+    changes: [
+      "New client: Create without COF. A COF no longer blocks any way of creating an account, including converting a free trial: the account form opens filled in from the trial, and saving marks the trial converted. Add the signed COF later under Signed documents.",
+    ],
+  },
+  {
+    date: '2026-12-09',
     version: 'v1.34',
     changes: [
       "Signed documents: upload the file itself (PDF, Word, Excel, CSV, PNG or JPG, up to 25 MB) instead of pasting a link. Files are kept privately in the app and open only for signed-in team members. Pasting a link still works, and removing a document deletes its file.",
