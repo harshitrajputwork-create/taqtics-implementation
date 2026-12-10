@@ -3,9 +3,9 @@
 # then emails finance@taqtics.co the list of accounts with their functional store counts.
 # Turn it on by adding repository secrets (Settings → Secrets and variables → Actions):
 #   SUPABASE_DB_URL                 already used by the backup
-#   TAQTICS_PASSWORD_OPERATION_1    master password of operations group 1
-#   TAQTICS_PASSWORD_OPERATION_2    master password of operations group 2
-#   TAQTICS_PASSWORD_OPERATION_5    master password of operations group 5
+#   TAQTICS_API_KEYS                JSON of each account's tenant API key: {"subdomain": "key", ...}
+#                                   (Operations Portal → Manage API Keys). An account without a key is
+#                                   listed in the finance email as "no API key".
 #   SMTP_USER, SMTP_PASSWORD        onboarding.gpt@taqtics.co and its Google app password, for the finance email
 name: Store counts
 on:
@@ -18,6 +18,10 @@ on:
         description: Email finance@taqtics.co the list after recording
         type: boolean
         default: false
+      snapshot_date:
+        description: Record for this date instead of today (YYYY-MM-DD), e.g. to fill in a missed 1st or 15th
+        type: string
+        required: false
 jobs:
   store-counts:
     runs-on: ubuntu-latest
@@ -31,12 +35,10 @@ jobs:
         id: check
         env:
           DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-          OP1: ${{ secrets.TAQTICS_PASSWORD_OPERATION_1 }}
-          OP2: ${{ secrets.TAQTICS_PASSWORD_OPERATION_2 }}
-          OP5: ${{ secrets.TAQTICS_PASSWORD_OPERATION_5 }}
+          KEYS: ${{ secrets.TAQTICS_API_KEYS }}
         run: |
-          if [ -z "$DB_URL" ] || { [ -z "$OP1" ] && [ -z "$OP2" ] && [ -z "$OP5" ]; }; then
-            echo "::notice::Store counts are off. Add SUPABASE_DB_URL and the TAQTICS_PASSWORD_OPERATION_* repository secrets to turn them on."
+          if [ -z "$DB_URL" ] || [ -z "$KEYS" ]; then
+            echo "::notice::Store counts are off. Add the SUPABASE_DB_URL and TAQTICS_API_KEYS repository secrets to turn them on."
             echo "ready=false" >> "$GITHUB_OUTPUT"
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
@@ -45,11 +47,10 @@ jobs:
         if: steps.check.outputs.ready == 'true'
         env:
           DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-          TAQTICS_PASSWORD_OPERATION_1: ${{ secrets.TAQTICS_PASSWORD_OPERATION_1 }}
-          TAQTICS_PASSWORD_OPERATION_2: ${{ secrets.TAQTICS_PASSWORD_OPERATION_2 }}
-          TAQTICS_PASSWORD_OPERATION_5: ${{ secrets.TAQTICS_PASSWORD_OPERATION_5 }}
+          TAQTICS_API_KEYS: ${{ secrets.TAQTICS_API_KEYS }}
           SMTP_USER: ${{ secrets.SMTP_USER }}
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          SNAPSHOT_DATE: ${{ inputs.snapshot_date }}
           SEND_FINANCE_EMAIL: ${{ github.event.schedule == '30 6 1,15 * *' || inputs.send_finance_email }}
         run: |
           npm install --no-save --no-audit --no-fund pg@8.13.1

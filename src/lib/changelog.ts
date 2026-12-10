@@ -6,6 +6,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-10',
+    version: 'v1.36',
+    changes: [
+      "Store counts for finance now read each account with its Taqtics API key, as the old master-password sign-in was retired. The finance email says why an account was not recorded (no API key, key rejected, or no account URL), and a missed 1st or 15th can be recorded later from a manual run.",
+    ],
+  },
+  {
     date: '2026-12-09',
     version: 'v1.35',
     changes: [
