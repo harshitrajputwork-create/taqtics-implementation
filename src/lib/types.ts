@@ -191,7 +191,19 @@ export interface DemoCredential {
   extra?: Record<string, string>
 }
 
+/** Live submissions counted for a trial (Taqtics webhook). Today is India time. */
+export interface SubmissionStats {
+  total: number
+  today: number
+  week: number
+  last_at: string | null
+  forms: number
+  avg_compliance: number | null
+}
+
 export interface TrialAccount {
+  /** Live submission counts, joined in by the page; absent until the webhook has sent any. */
+  submissions?: SubmissionStats | null
   id: string
   name: string
   trial_url: string | null

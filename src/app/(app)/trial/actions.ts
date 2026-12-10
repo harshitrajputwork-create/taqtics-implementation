@@ -415,3 +415,18 @@ export async function deleteTrialContactAction(contactId: string, trialId: strin
     return {}
   } catch (error) { return actionError(error) }
 }
+
+/** Counts a form seen on a shared Taqtics account (e.g. impl3) for this trial, by adding it as an in-use use case. */
+export async function assignSubmissionFormAction(trialAccountId: string, form: { title: string | null; formId: string | null }): Promise<{ error?: string }> {
+  try {
+    const { supabase } = await requireMutation()
+    const title = (form.title ?? '').trim().slice(0, 200)
+    const formId = (form.formId ?? '').trim().slice(0, 120) || null
+    if (!title && !formId) throw new Error('This form has no title or Form ID to match on.')
+    const { count } = await supabase.from('trial_use_cases').select('id', { count: 'exact', head: true }).eq('trial_account_id', trialAccountId)
+    requireSaved(await supabase.from('trial_use_cases').insert({ trial_account_id: trialAccountId, position: count ?? 0, title, form_id: formId, status: 'in_use' }).select('id').single(), 'assign the form')
+    revalidatePath(`/trial/${trialAccountId}`)
+    revalidatePath('/trial')
+    return {}
+  } catch (error) { return actionError(error) }
+}

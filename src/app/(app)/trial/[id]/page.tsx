@@ -12,6 +12,38 @@ import type { TrialAccount, ClientNoteEntry, ConfigOption, Profile, TrialUseCase
 
 import { recordTitle } from '@/lib/page-title'
 import { gmailNotice } from '@/lib/gmail'
+import { taqticsSubdomain } from '@/lib/submissions'
+import { webhookUrl } from '@/lib/submission-webhook'
+import type { LiveSubmissions, RecentSubmission, UnclaimedForm } from './TrialSubmissions'
+import type { SubmissionStats } from '@/lib/types'
+import type { SupabaseClient } from '@supabase/supabase-js'
+
+/** Live submissions for the trial page. Empty (never an error) when the webhook tables can't be read. */
+async function liveSubmissions(supabase: SupabaseClient, trialId: string, trialUrl: string | null, member: boolean): Promise<LiveSubmissions> {
+  const subdomain = taqticsSubdomain(trialUrl)
+  const empty: LiveSubmissions = { subdomain, sharedWith: 0, stats: null, recent: [], unclaimed: [], webhookUrl: null }
+  if (!subdomain) return empty
+  try {
+    const since = new Date(Date.now() - 30 * 86_400_000).toISOString()
+    const [{ data: urls }, { data: stats }, { data: recent }, { data: forms }] = await Promise.all([
+      supabase.from('trial_accounts').select('id, trial_url').ilike('trial_url', `%${subdomain}.taqtics.co%`),
+      supabase.from('trial_submission_stats').select('*').eq('trial_account_id', trialId).maybeSingle(),
+      supabase.from('trial_submissions').select('id, process_title, form_id, store_name, user_name, compliance, received_at, internal').eq('trial_account_id', trialId).order('received_at', { ascending: false }).limit(8),
+      supabase.from('account_submission_forms').select('form_id, process_title, submissions, last_at').eq('subdomain', subdomain).eq('claimed', false).gte('last_at', since).order('last_at', { ascending: false }).limit(20),
+    ])
+    const sharedWith = ((urls ?? []) as { id: string; trial_url: string | null }[]).filter(t => t.id !== trialId && taqticsSubdomain(t.trial_url) === subdomain).length
+    return {
+      subdomain, sharedWith,
+      stats: (stats as SubmissionStats | null) ?? null,
+      recent: (recent ?? []) as RecentSubmission[],
+      unclaimed: sharedWith ? (forms ?? []) as UnclaimedForm[] : [],
+      webhookUrl: member ? webhookUrl(subdomain) : null,
+    }
+  } catch (e) {
+    console.error('live submissions', e instanceof Error ? e.message : e)
+    return empty
+  }
+}
 
 export function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   return params.then(({ id }) => recordTitle('trial_accounts', id))
@@ -45,6 +77,7 @@ export default async function TrialDetailPage({ params, searchParams }: { params
   if (me?.role !== 'visitor' && trial.hubspot_deal_id) after(() => pushPendingNotes({ kind: 'trial', id }))
 
   const typedTrial = trial as TrialAccount
+  const live = await liveSubmissions(supabase, id, typedTrial.trial_url, me?.role === 'admin' || me?.role === 'member')
   const notes = (notesRows ?? []) as ClientNoteEntry[]
   const configOptions = (opts ?? []) as ConfigOption[]
   const notice = gmailNotice(gmail, reason, user.email ?? '')
@@ -70,6 +103,7 @@ export default async function TrialDetailPage({ params, searchParams }: { params
         members={(members ?? []) as Profile[]}
         isAdmin={me?.role === 'admin'}
         isVisitor={me?.role === 'visitor'}
+        live={live}
       />
     </div>
   )

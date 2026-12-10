@@ -19,6 +19,7 @@ import type { TrialAccount, TrialStatus, TrialSentiment, ClientNoteEntry, Config
 import TrialHeader from './TrialHeader'
 import TrialMilestonesCard from './TrialMilestonesCard'
 import TrialUseCases from './TrialUseCases'
+import TrialSubmissions, { type LiveSubmissions } from './TrialSubmissions'
 import TrialNotes from './TrialNotes'
 import type { SentEmailRow } from '@/components/email/SentEmails'
 import ClientSpocs from '../../clients/[id]/ClientSpocs'
@@ -61,8 +62,9 @@ function SentimentPicker({ value, onChange, labelledBy, disabled }: { value: Tri
 }
 
 export default function TrialDetailClient({
-  trial, credentials: initialCredentials, notes, useCases, contacts, emails, currentUserId, configOptions, members, isAdmin, isVisitor,
+  trial, credentials: initialCredentials, notes, useCases, contacts, emails, currentUserId, configOptions, members, isAdmin, isVisitor, live,
 }: {
+  live?: LiveSubmissions
   trial: TrialAccount
   useCases: TrialUseCase[]
   contacts: TrialContact[]
@@ -552,6 +554,7 @@ export default function TrialDetailClient({
 
       {/* Right column — working content */}
       <div className="space-y-6">
+      {live && <TrialSubmissions trialId={trial.id} live={live} canEdit={!isVisitor} />}
       <TrialUseCases trialId={trial.id} requirement={trial.use_case_notes} useCases={useCases} modules={moduleOptions} canEdit={!isVisitor} />
       <TrialNotes trialId={trial.id} trialName={trial.name} showHubspot={!isVisitor} hubspotLinked={!isVisitor && !!trial.hubspot_deal_id} emails={emails} notes={notes} members={members} currentUserId={currentUserId} canEdit={!isVisitor} flagged={!!trial.flagged} milestones={trial.milestones} />
       </div>

@@ -7,7 +7,7 @@ import {
 } from '@/lib/trials'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { differenceInCalendarDays, format, parseISO } from 'date-fns'
+import { differenceInCalendarDays, format, formatDistanceToNowStrict, parseISO } from 'date-fns'
 import { ArrowDown, ArrowUp, ChevronDown, Plus, ExternalLink, X, Search, Settings2 } from 'lucide-react'
 import { TrialIcon } from '@/components/icons'
 import { subdomainOf } from '@/lib/utils'
@@ -22,7 +22,7 @@ import AnchoredPopover from '@/components/AnchoredPopover'
 import { latestHubspotNotesAction } from '../hubspot-actions'
 import MilestoneBoxes, { MilestoneHeadings } from './MilestoneBoxes'
 import AddTrialPanel from './AddTrialPanel'
-import type { TrialAccount, ConfigOption, Profile } from '@/lib/types'
+import type { TrialAccount, ConfigOption, Profile, SubmissionStats } from '@/lib/types'
 
 interface Props {
   initialTrials: TrialAccount[]
@@ -51,6 +51,18 @@ const CARDS: { key: CardKey; label: string; dot: string; test: (t: TrialAccount)
   { key: 'converted', label: 'Converted', dot: 'bg-green-600', test: t => t.status === 'Converted' },
   { key: 'closed', label: 'Lost / stalled', dot: 'bg-gray-400', test: t => t.status === 'Lost' || t.status === 'Stalled' },
 ]
+
+/** Live submissions: total, today's in green, and when the last one came in. */
+function SubmissionCell({ stats }: { stats?: SubmissionStats | null }) {
+  if (!stats?.total) return <span className="text-sm text-gray-400" title="No submissions received yet">—</span>
+  const last = stats.last_at ? formatDistanceToNowStrict(parseISO(stats.last_at), { addSuffix: true }) : null
+  return (
+    <span suppressHydrationWarning title={`${stats.total} submissions · ${stats.week} in the last 7 days${last ? ` · last ${last}` : ''}`}>
+      <span className="text-sm"><span className="font-semibold text-gray-900">{stats.total}</span>{stats.today > 0 && <span className="font-semibold text-green-700"> +{stats.today}</span>}</span>
+      {last && <span className="block text-[11px] text-gray-500" suppressHydrationWarning>{last}</span>}
+    </span>
+  )
+}
 
 const ownerName = (t: TrialAccount) => t.owner?.full_name ?? t.owner?.email ?? null
 const shortDate = (value: string) => format(parseISO(value), 'd MMM')
@@ -84,6 +96,11 @@ const FILTERS: Record<string, ColumnFilter<TrialAccount>> = {
   sales: { label: 'Sales', values: t => [t.sales_spoc ?? 'Not set'] },
   impl: { label: 'Impl', values: t => [ownerName(t) ?? 'Unassigned'] },
   subdomain: { label: 'Subdomain', values: t => [subdomainOf(t.trial_url) ?? 'None'] },
+  submissions: {
+    label: 'Submissions',
+    values: t => [!t.submissions?.total ? 'None yet' : t.submissions.today ? 'Today' : t.submissions.week ? 'This week' : 'Earlier'],
+    order: ['Today', 'This week', 'Earlier', 'None yet'],
+  },
 }
 
 const TICKET_ORDER = ['Small', 'Medium', 'Large', 'Enterprise']
@@ -106,6 +123,7 @@ const SORTS: Record<string, (t: TrialAccount) => SortValue> = {
   sales: t => t.sales_spoc,
   impl: t => ownerName(t),
   subdomain: t => subdomainOf(t.trial_url),
+  submissions: t => t.submissions?.total ?? null,
 }
 
 /** The note behind the name: the sales remark on a Completed trial, the lost remark on a Lost one, otherwise the newest note here or in HubSpot. */
@@ -270,7 +288,7 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
         {filterOf('ticket', 'Ticket sizes', false)}
         {/* Table columns in order; null ones (flag, account) are always shown. Feedback shows only on Completed. */}
         <ColumnPicker tableClass="trial-table" storageKey="columns:trials" accentColor="purple"
-          columns={[null, null, 'Country', 'Stores', 'Ticket size', 'Trial period', 'Start', 'Progress', 'Days left', 'Milestones', 'Status', ...(showFeedback ? ['Feedback'] : []), 'Sales', 'Impl', 'Subdomain']} />
+          columns={[null, null, 'Country', 'Submissions', 'Stores', 'Ticket size', 'Trial period', 'Start', 'Progress', 'Days left', 'Milestones', 'Status', ...(showFeedback ? ['Feedback'] : []), 'Sales', 'Impl', 'Subdomain']} />
         <ListSettings quietCount={quietIds.size} showQuiet={showQuiet} onChange={changeShowQuiet} />
         {anyFilter && <button onClick={() => setPicked({})} className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700 px-2 py-1.5"><X className="w-3 h-3" />Clear filters</button>}
         <span className="text-xs text-gray-500">{filtered.length} of {trials.length} trials · sorted by {sort ? `${FILTERS[sort.key].label.toLowerCase()}${sort.dir === 1 ? '' : ', descending'}` : 'what needs attention'}</span>
@@ -291,6 +309,7 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
                   <th className={`${th} w-8`}><span className="sr-only">Flag</span></th>
                   <th className={th}>{head('account', 'Account')}</th>
                   <th className={th}>{head('country', 'Country')}</th>
+                  <th className={`${th} text-right`}>{head('submissions', <>Submis&shy;sions<span className="block font-normal normal-case tracking-normal">total / today</span></>, true)}</th>
                   <th className={`${th} text-right`}>{head('stores', <>Stores<span className="block font-normal normal-case tracking-normal">trial / total</span></>, true)}</th>
                   <th className={th}>{head('ticket', <>Ticket<span className="block">size</span></>)}</th>
                   <th className={th}>{head('period', <>Trial<span className="block">period</span></>)}</th>
@@ -325,6 +344,7 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
                         <FlagComment state={t} className="mt-0.5" />
                       </td>
                       <td className="px-3 py-3 text-sm text-gray-700 min-w-[8.5rem]">{t.country ?? '—'}</td>
+                      <td className="px-3 py-3 text-right whitespace-nowrap"><SubmissionCell stats={t.submissions} /></td>
                       <td className="px-3 py-3 text-right whitespace-nowrap">
                         {t.stores_in_trial != null || t.total_stores != null ? <>
                           <span className="text-sm"><span className="font-semibold text-gray-900">{t.stores_in_trial ?? '—'}</span><span className="text-gray-500"> / {t.total_stores ?? '—'}</span></span>

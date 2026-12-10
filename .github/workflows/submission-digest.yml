@@ -1,0 +1,37 @@
+# Morning digest of yesterday's live submissions from the Taqtics webhook, emailed to everyone in the
+# workspace (sales and implementation) at 09:00 IST. Nothing is sent on a day with no submissions.
+# Uses the repository secrets already set for store counts: SUPABASE_DB_URL, SMTP_USER, SMTP_PASSWORD.
+name: Submission digest
+on:
+  schedule:
+    - cron: '30 3 * * *' # 09:00 IST
+  workflow_dispatch:
+    inputs:
+      digest_date:
+        description: Day to report (YYYY-MM-DD, India time); default yesterday
+        type: string
+        required: false
+      dry_run:
+        description: Print the digest without emailing it
+        type: boolean
+        default: false
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Email the digest
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          DIGEST_DATE: ${{ inputs.digest_date }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ -z "$DB_URL" ]; then echo "::notice::Set SUPABASE_DB_URL to send the digest."; exit 0; fi
+          npm install --no-save --no-audit --no-fund pg@8.13.1
+          node scripts/submission-digest.cjs
