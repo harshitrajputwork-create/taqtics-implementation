@@ -6,6 +6,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-11',
+    version: 'v1.38',
+    changes: [
+      "Notes take screenshots: paste one into the note box (Ctrl+V), drop it on the box, or click Screenshot. Up to 6 per note, PNG, JPG, WebP or GIF up to 10 MB each. A screenshot on its own can be posted as a note. Click a thumbnail to see it full size. Works on free trials and implementation accounts; images are kept privately and deleting the note deletes them.",
+    ],
+  },
+  {
     date: '2026-12-10',
     version: 'v1.37',
     changes: [

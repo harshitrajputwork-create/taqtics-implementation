@@ -32,6 +32,8 @@ export type NoteForHubspot = {
   spoke_with: string | null
   deadline: string | null
   author_name: string | null
+  /** Screenshots stay in the tracker; HubSpot gets a line saying they are there. */
+  image_paths?: string[] | null
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
@@ -44,7 +46,9 @@ export function hubspotNoteBody(note: NoteForHubspot): string {
   ].filter(Boolean).join(' · ')
   const lines = [`${head} · by ${note.author_name || 'Someone'}`]
   if (note.is_blocker) lines.push('Blocker')
-  lines.push(note.content.replace(/\r\n?/g, '\n'))
+  if (note.content) lines.push(note.content.replace(/\r\n?/g, '\n'))
+  const shots = note.image_paths?.length ?? 0
+  if (shots) lines.push(`${shots === 1 ? '1 screenshot' : `${shots} screenshots`} on this note in the Implementation tracker`)
   if (note.spoke_with) lines.push(`Spoke with: ${note.spoke_with}`)
   if (note.deadline) lines.push(`Follow up: ${format(parseISO(note.deadline), 'd MMM yyyy')}`)
   return lines.map(esc).join('<br>').replace(/\n/g, '<br>')

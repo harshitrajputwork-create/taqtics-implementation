@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { checkedNoteImages, removeNoteImages } from '@/lib/note-images-server'
 import { goLiveMessage } from '@/lib/go-live-email'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
@@ -203,11 +204,13 @@ export async function deleteSpocAction(spocId: string, clientId: string) {
 
 export async function addClientNoteAction(
   clientId: string, content: string, isPersonal: boolean, deadline: string | null, mentionedIds: string[] = [],
-  options: { team?: 'sales' | 'impl'; kind?: 'note' | 'meeting' | 'call' | 'email'; spokeWith?: string | null; blocker?: boolean } = {},
+  options: { team?: 'sales' | 'impl'; kind?: 'note' | 'meeting' | 'call' | 'email'; spokeWith?: string | null; blocker?: boolean; images?: string[] } = {},
 ) {
   // Sales and implementation both write notes on any account.
   const session = await requireMutation()
-  const text = requiredText(content, 'Note')
+  const images = await checkedNoteImages(clientId, options.images)
+  // A screenshot on its own is a note too; a blocker still needs words.
+  const text = images.length && !content.trim() && !options.blocker ? '' : requiredText(content, 'Note')
   if (options.team && !['sales', 'impl'].includes(options.team)) throw new Error('Choose Sales or IMPL note.')
   if (options.kind && !['note', 'meeting', 'call', 'email'].includes(options.kind)) throw new Error('Choose a note type.')
   const spokeWith = options.spokeWith?.trim() || null
@@ -219,14 +222,14 @@ export async function addClientNoteAction(
   if (!client) throw new Error('This client could not be found. Refresh and try again.')
   const authorName = p?.full_name ?? p?.email ?? 'Someone'
   const inserted = requireSaved<{ id: string }>(await session.supabase.from('client_notes').insert({ client_id: clientId, author_id: session.user.id, content: text, is_personal: isPersonal, deadline: dateOnly(deadline, 'Deadline'), mentioned_ids: isPersonal ? [] : mentionedIds,
-    note_team: isPersonal ? null : options.team ?? null, note_kind: options.kind ?? null, spoke_with: spokeWith, is_blocker: !isPersonal && !!options.blocker }).select('id').single(), 'add the note')
+    note_team: isPersonal ? null : options.team ?? null, note_kind: options.kind ?? null, spoke_with: spokeWith, is_blocker: !isPersonal && !!options.blocker, image_paths: images }).select('id').single(), 'add the note')
   if (!isPersonal) after(() => pushPendingNotes({ kind: 'client', id: clientId }))
   // A blocker note raises the account's red flag with the same text.
   if (!isPersonal && options.blocker) {
     const { error } = await session.supabase.rpc('set_account_flag', { p_kind: 'client', p_id: clientId, p_flagged: true, p_note: text.slice(0, 1000) })
     if (error) throw new Error('The note was posted, but the flag could not be raised. Try the flag button.')
   }
-  if (!isPersonal && mentionedIds.length) await notifyMentions(session.supabase, mentionedIds, session.user.id, authorName, { clientId, clientName: client?.name ?? 'a client', context: 'Team note', preview: text, linkPath: `/clients/${clientId}#note-${inserted.id}` })
+  if (!isPersonal && mentionedIds.length) await notifyMentions(session.supabase, mentionedIds, session.user.id, authorName, { clientId, clientName: client?.name ?? 'a client', context: 'Team note', preview: text || `Shared ${images.length === 1 ? 'a screenshot' : `${images.length} screenshots`}`, linkPath: `/clients/${clientId}#note-${inserted.id}` })
   await refreshClient(session, clientId)
   revalidatePath('/planner')
 }
@@ -234,11 +237,12 @@ export async function addClientNoteAction(
 export async function deleteClientNoteAction(noteId: string, clientId: string): Promise<{ hubspotWarning?: string }> {
   const { supabase, user } = await requireMutation()
   const { data: copy } = await supabase.from('client_notes').select('hubspot_note_id').eq('id', noteId).eq('client_id', clientId).eq('author_id', user.id).maybeSingle()
-  requireSaved(await supabase.from('client_notes').delete().eq('id', noteId).eq('client_id', clientId).eq('author_id', user.id).select('id').single(), 'delete the note')
+  const removed = requireSaved<{ image_paths: string[] | null }>(await supabase.from('client_notes').delete().eq('id', noteId).eq('client_id', clientId).eq('author_id', user.id).select('image_paths').single(), 'delete the note')
+  await removeNoteImages(removed.image_paths)
   revalidatePath(`/clients/${clientId}`)
   revalidatePath('/planner')
-  const removed = await deleteHubspotNoteCopy(copy?.hubspot_note_id ?? null).catch(() => false)
-  return removed ? {} : { hubspotWarning: 'Deleted here. The copy in HubSpot could not be removed; delete it there.' }
+  const unlinked = await deleteHubspotNoteCopy(copy?.hubspot_note_id ?? null).catch(() => false)
+  return unlinked ? {} : { hubspotWarning: 'Deleted here. The copy in HubSpot could not be removed; delete it there.' }
 }
 
 export async function toggleNoteDeadlineDoneAction(noteId: string, clientId: string, done: boolean) {

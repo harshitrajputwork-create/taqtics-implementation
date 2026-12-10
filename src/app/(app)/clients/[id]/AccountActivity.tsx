@@ -8,6 +8,7 @@ import Select from '@/components/ui/Select'
 import DateInput from '@/components/ui/DateInput'
 import MentionTextarea from '@/components/MentionTextarea'
 import RichText from '@/components/RichText'
+import { AttachScreenshotButton, NoteScreenshots, PendingScreenshots, useNoteScreenshots } from '@/components/notes/NoteScreenshots'
 import HubspotLogs from '@/components/HubspotLogs'
 import SentEmails, { type SentEmailRow } from '@/components/email/SentEmails'
 import { hubspotNoteLabel } from '@/lib/hubspot-format'
@@ -55,7 +56,8 @@ function NoteCard({ note, currentUserId, flagged, canResolve, busy, hubspotLinke
           {own && <button type="button" onClick={() => { if (!confirm) { setConfirm(true); return } onDelete() }} onBlur={() => setConfirm(false)} aria-label={confirm ? 'Confirm delete note' : 'Delete note'} title={confirm ? 'Click again to confirm' : 'Delete'} className={`p-0.5 rounded sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 ${confirm ? 'sm:opacity-100 text-red-600' : 'text-gray-300 hover:text-red-600'}`}><Trash2 className="w-3.5 h-3.5" /></button>}
         </span>
       </div>
-      <RichText text={note.content} className={`text-sm mt-0.5 leading-relaxed ${openBlocker ? 'text-red-800' : 'text-gray-700'}`} />
+      {note.content && <RichText text={note.content} className={`text-sm mt-0.5 leading-relaxed ${openBlocker ? 'text-red-800' : 'text-gray-700'}`} />}
+      <NoteScreenshots noteId={note.id} paths={note.image_paths} />
     </div>
   )
 }
@@ -94,6 +96,7 @@ export default function AccountActivity({ clientId, clientName, showHubspot, hub
   const [spokeWith, setSpokeWith] = useState('')
   const [followUp, setFollowUp] = useState('')
   const [blocker, setBlocker] = useState(false)
+  const shots = useNoteScreenshots('client', clientId)
   const [hubspotCount, setHubspotCount] = useState<number | null>(null)
 
   const team_ = notes.filter(n => !n.is_personal)
@@ -117,14 +120,15 @@ export default function AccountActivity({ clientId, clientName, showHubspot, hub
     return [...groups.entries()]
   }, [shown, pinned])
 
+  const canPost = !pending && !shots.uploading && (!!content.trim() || (shots.paths.length > 0 && !blocker))
   function post() {
-    if (!content.trim() || pending) return
+    if (!canPost) return
     const personal = tab === 'private'
     setError(null)
     start(async () => {
       try {
-        await addClientNoteAction(clientId, content, personal, followUp || null, mentionedIds, personal ? { kind } : { team: tab === 'sales' || tab === 'impl' ? tab : team, kind, spokeWith, blocker })
-        setContent(''); setMentionedIds([]); setSpokeWith(''); setFollowUp(''); setBlocker(false)
+        await addClientNoteAction(clientId, content, personal, followUp || null, mentionedIds, personal ? { kind } : { team: tab === 'sales' || tab === 'impl' ? tab : team, kind, spokeWith, blocker, images: shots.paths })
+        setContent(''); setMentionedIds([]); setSpokeWith(''); setFollowUp(''); setBlocker(false); shots.clear()
         router.refresh()
         // The copy to HubSpot finishes after this response; look again so the label catches up.
         if (hubspotLinked && !personal) setTimeout(() => router.refresh(), 6000)
@@ -162,18 +166,21 @@ export default function AccountActivity({ clientId, clientName, showHubspot, hub
       </div>
 
       {isNotes && canWrite && (
-        <fieldset disabled={pending} className="px-3 py-2.5 border-b border-gray-100 space-y-2 min-w-0">
+        <fieldset disabled={pending} className="px-3 py-2.5 border-b border-gray-100 space-y-2 min-w-0" {...shots.boxHandlers}>
           <MentionTextarea value={content} onChange={setContent} members={tab === 'private' ? [] : members} mentionedIds={mentionedIds} onMentionedIdsChange={setMentionedIds} rows={2}
             placeholder={tab === 'private' ? 'A private note only you can see…' : 'Log a note, call, meeting or email… type @ to tag someone'}
             className={`w-full text-sm border rounded-lg px-3 py-2 focus:outline-none focus:ring-1 resize-y placeholder-gray-400 bg-white ${blocker ? 'border-red-300 focus:ring-red-400' : 'border-gray-200 focus:ring-blue-500'}`} />
+          <PendingScreenshots shots={shots.shots} onRemove={shots.remove} />
+          {shots.error && <p role="alert" className="text-xs text-red-600">{shots.error}</p>}
           <div className="flex flex-wrap items-center gap-2">
             {tab === 'all' && <Select aria-label="Whose note" value={team} onChange={e => setTeam(e.target.value as Team)} className={field}>{NOTE_TEAMS.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}</Select>}
             <Select aria-label="Note type" value={kind} onChange={e => setKind(e.target.value as Kind)} className={field}>{NOTE_KINDS.map(k => <option key={k.value} value={k.value}>{k.label}</option>)}</Select>
             {tab !== 'private' && <input aria-label="Client contact" value={spokeWith} onChange={e => setSpokeWith(e.target.value)} placeholder="Client contact" className={`${field} w-36`} />}
             <label className="flex items-center gap-1.5 text-xs text-gray-500">Follow up<DateInput aria-label="Follow-up date" value={followUp} min={todayIso()} onChange={e => setFollowUp(e.target.value)} className={field} /></label>
+            <AttachScreenshotButton onFiles={shots.add} />
             <span className="ml-auto flex items-center gap-2">
               {tab !== 'private' && <button type="button" aria-pressed={blocker} onClick={() => setBlocker(!blocker)} title="Post as a blocker: it raises the red flag on the account" className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border ${blocker ? 'bg-red-600 border-red-600 text-white' : 'border-red-200 text-red-700 hover:bg-red-50'}`}><Flag className="w-3.5 h-3.5" aria-hidden="true" />Blocker</button>}
-              <button type="button" onClick={post} disabled={pending || !content.trim()} className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-white text-xs font-semibold rounded-lg disabled:opacity-40 ${blocker ? 'bg-red-600 hover:bg-red-700' : 'bg-blue-600 hover:bg-blue-700'}`}><Send className="w-3.5 h-3.5" aria-hidden="true" />{pending ? 'Posting…' : blocker ? 'Post as blocker' : 'Post'}</button>
+              <button type="button" onClick={post} disabled={!canPost} title={shots.uploading ? 'Waiting for the screenshots to upload' : undefined} className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-white text-xs font-semibold rounded-lg disabled:opacity-40 ${blocker ? 'bg-red-600 hover:bg-red-700' : 'bg-blue-600 hover:bg-blue-700'}`}><Send className="w-3.5 h-3.5" aria-hidden="true" />{pending ? 'Posting…' : shots.uploading ? 'Uploading…' : blocker ? 'Post as blocker' : 'Post'}</button>
             </span>
           </div>
         </fieldset>

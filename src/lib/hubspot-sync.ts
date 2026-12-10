@@ -23,7 +23,7 @@ export async function pushPendingNotes(account: AccountRef): Promise<{ sent: num
 
   const stale = () => `hubspot_sending_at.is.null,hubspot_sending_at.lt.${new Date(Date.now() - CLAIM_MS).toISOString()}`
   const { data: notes, error } = await admin.from('client_notes')
-    .select('id, content, note_team, note_kind, is_blocker, spoke_with, deadline, author_name, created_at')
+    .select('id, content, note_team, note_kind, is_blocker, spoke_with, deadline, author_name, image_paths, created_at')
     .eq(column, account.id).eq('is_personal', false).is('hubspot_note_id', null).or(stale()).order('created_at', { ascending: true }).limit(BATCH)
   if (error || !notes?.length) return result
 
