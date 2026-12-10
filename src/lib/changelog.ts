@@ -7,6 +7,13 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-09',
+    version: 'v1.33',
+    changes: [
+      "Slack: when someone @mentions you in a note or the deviation log, you also get a Slack direct message from the Taqtics app with the note and an Open in tracker button. It uses your @taqtics.co email to find you in Slack.",
+    ],
+  },
+  {
+    date: '2026-12-09',
     version: 'v1.32',
     changes: [
       "First login guide: the app page shows the new mobile app screens (workspace name, login and create password), with the account's workspace and temporary password filled in.",

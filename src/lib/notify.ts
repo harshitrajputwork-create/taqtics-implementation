@@ -1,4 +1,7 @@
+import { after } from 'next/server'
 import { plainText } from './rich-text'
+import { sendSlackMention, slackConfigured } from './slack'
+import { APP_URL } from './email'
 // Server-side helper for creating @mention notifications. Imported only from
 // 'use server' action files — never called directly from client components.
 
@@ -40,4 +43,13 @@ export async function notifyMentions(
   // The note has already been saved. Do not turn notification failure into a
   // failed save that invites people to submit the same note twice.
   if (error) console.error('Mention notifications could not be saved:', error.message)
+
+  // Each person mentioned also gets a Slack direct message, sent after the response so saving stays fast.
+  if (!slackConfigured()) return
+  const { data: people, error: peopleError } = await supabase.from('profiles').select('id, email').in('id', targets)
+  if (peopleError) { console.error('Slack mentions: recipients could not be read:', peopleError.message); return }
+  const emails = ((people ?? []) as { email: string | null }[]).map(p => p.email).filter((e): e is string => !!e)
+  if (!emails.length) return
+  const message = { actorName, accountName: opts.clientName, context: opts.context, preview: plainText(opts.preview), url: `${APP_URL}${opts.linkPath}` }
+  after(() => Promise.all(emails.map(email => sendSlackMention({ email, ...message }))))
 }
