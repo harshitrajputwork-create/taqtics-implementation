@@ -134,7 +134,13 @@ export interface ClientDocument {
   reference: string
   signed_on: string
   title: string | null
-  url: string
+  /** A link, or null when the document is an uploaded file. */
+  url: string | null
+  /** The uploaded file in the client-documents bucket, when there is one. */
+  file_path?: string | null
+  file_name?: string | null
+  file_size?: number | null
+  file_type?: string | null
   created_by: string | null
   created_by_name: string | null
   created_at: string

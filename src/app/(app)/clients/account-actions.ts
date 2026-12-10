@@ -10,6 +10,9 @@ import { DOCUMENT_TYPES, MARKERS, SCOPE_ROW_TYPES, STANDARD_SCOPE_ROWS } from '@
 import { formatDate } from '@/lib/utils'
 import { setRolloutDateAction } from './[id]/actions'
 import type { ClientMarkerKey } from '@/lib/types'
+import { randomUUID } from 'node:crypto'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { DOCUMENT_BUCKET, DOCUMENT_MAX_BYTES, DOCUMENT_TOO_BIG, documentContentType, documentPath, isDocumentPath } from '@/lib/client-documents'
 
 type Result = { error?: string }
 
@@ -243,15 +246,48 @@ export async function setHoldStatusAction(clientId: string, status: 'on_hold' | 
   } catch (error) { return actionError(error) }
 }
 
-export async function addDocumentAction(clientId: string, fields: { docType: string; reference: string; signedOn: string; title?: string | null; url: string; phaseId?: string | null }): Promise<Result> {
+export type UploadedDocument = { path: string; name: string; size: number }
+
+/** Step 1 of an upload: a one-time link the browser sends the file to directly (the app's own request size limit is far smaller). */
+export async function documentUploadUrlAction(clientId: string, name: string, size: number): Promise<{ path: string; token: string; contentType: string } | { error: string }> {
+  try {
+    const session = await requireMutation()
+    requiredText(name, 'File name', 255)
+    const contentType = documentContentType(name)
+    if (!contentType) throw new Error('Upload a PDF, Word, Excel, CSV, PNG or JPG file.')
+    if (!Number.isInteger(size) || size <= 0) throw new Error('That file is empty.')
+    if (size > DOCUMENT_MAX_BYTES) throw new Error(DOCUMENT_TOO_BIG)
+    const { data: client } = await session.supabase.from('clients').select('id').eq('id', clientId).maybeSingle()
+    if (!client) throw new Error('This account could not be found. Refresh and try again.')
+    const { data, error } = await createAdminClient().storage.from(DOCUMENT_BUCKET).createSignedUploadUrl(documentPath(client.id, randomUUID(), name))
+    if (error || !data) throw new Error('Could not start the upload. Try again.')
+    return { path: data.path, token: data.token, contentType }
+  } catch (error) { return actionError(error) }
+}
+
+/** Saves a document with either a link or a file uploaded through documentUploadUrlAction. */
+export async function addDocumentAction(clientId: string, fields: { docType: string; reference: string; signedOn: string; title?: string | null; url?: string | null; file?: UploadedDocument | null; phaseId?: string | null }): Promise<Result> {
   try {
     const session = await requireMutation()
     if (!DOCUMENT_TYPES.some(t => t.value === fields.docType)) throw new Error('Choose a document type.')
-    const url = httpUrl(fields.url, 'Link')
-    if (!url) throw new Error('Paste the link to the document.')
+    let source: { url: string } | { file_path: string; file_name: string; file_size: number; file_type: string }
+    if (fields.file) {
+      const { path, name, size } = fields.file
+      const fileType = documentContentType(name)
+      if (!isDocumentPath(clientId, path) || !fileType) throw new Error('Upload the file again.')
+      if (!Number.isInteger(size) || size <= 0 || size > DOCUMENT_MAX_BYTES) throw new Error(DOCUMENT_TOO_BIG)
+      const folder = path.slice(0, path.indexOf('/'))
+      const { data: found, error } = await createAdminClient().storage.from(DOCUMENT_BUCKET).list(folder, { search: path.slice(folder.length + 1), limit: 1 })
+      if (error || !found?.length) throw new Error('The upload did not finish. Choose the file and save again.')
+      source = { file_path: path, file_name: requiredText(name, 'File name', 255), file_size: size, file_type: fileType }
+    } else {
+      const url = httpUrl(fields.url ?? '', 'Link')
+      if (!url) throw new Error('Upload a file or paste the link to the document.')
+      source = { url }
+    }
     requireSaved(await session.supabase.from('client_documents').insert({
       client_id: clientId, doc_type: fields.docType, reference: requiredText(fields.reference, 'Reference no.', 200),
-      signed_on: dateOnly(fields.signedOn, 'Signed on', false), title: shortText(fields.title, 'Title', 200), url, phase_id: fields.phaseId || null,
+      signed_on: dateOnly(fields.signedOn, 'Signed on', false), title: shortText(fields.title, 'Title', 200), ...source, phase_id: fields.phaseId || null,
     }).select('id').single(), 'save the document')
     await logAction(session, clientId, 'added a document', fields.reference)
     revalidatePath(`/clients/${clientId}`)
@@ -263,7 +299,12 @@ export async function addDocumentAction(clientId: string, fields: { docType: str
 export async function deleteDocumentAction(documentId: string, clientId: string): Promise<Result> {
   try {
     const session = await requireMutation()
-    requireSaved(await session.supabase.from('client_documents').delete().eq('id', documentId).eq('client_id', clientId).select('id').single(), 'remove the document')
+    const removed = requireSaved<{ file_path: string | null }>(await session.supabase.from('client_documents').delete().eq('id', documentId).eq('client_id', clientId).select('file_path').single(), 'remove the document')
+    // The row is gone either way; a file left behind is only logged.
+    if (removed.file_path) {
+      const { error } = await createAdminClient().storage.from(DOCUMENT_BUCKET).remove([removed.file_path])
+      if (error) console.error('document file not removed', error.message)
+    }
     await logAction(session, clientId, 'removed a document')
     revalidatePath(`/clients/${clientId}`)
     return {}
