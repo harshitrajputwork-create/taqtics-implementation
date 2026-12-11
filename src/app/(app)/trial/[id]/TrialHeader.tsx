@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { ExternalLink, Flag, SquarePen } from 'lucide-react'
+import Link from 'next/link'
+import { ExternalLink, FileText, Flag, SquarePen } from 'lucide-react'
 import AccountFlag from '@/components/AccountFlag'
 import FirstLoginGuideButton from '@/components/FirstLoginGuideButton'
 import { setAccountFlagAction } from '@/app/(app)/flag-actions'
@@ -77,6 +78,9 @@ export default function TrialHeader({ trial, configOptions, members, isAdmin, is
             </a>
           )}
           <FirstLoginGuideButton accountUrl={trial.trial_url} className="px-3 py-1.5 text-xs" />
+          <Link href={`/trial/${trial.id}/summary`} title="Branded summary for the closure call, as a PDF" className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50">
+            <FileText className="w-3.5 h-3.5" aria-hidden="true" />Trial summary
+          </Link>
           {!isVisitor && <ComposeEmail kind="trial" accountId={trial.id} />}
           {!isVisitor && (
             <button type="button" onClick={() => onEditingChange(!editing)} aria-expanded={editing} className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border ${editing ? 'border-purple-300 bg-purple-50 text-purple-700' : 'border-gray-200 text-gray-700 hover:bg-gray-50'}`}>
