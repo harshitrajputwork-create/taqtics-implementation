@@ -2,7 +2,7 @@
 
 import { countryList } from '@/lib/countries'
 import {
-  QUIET_DAYS, STAGE_COLOR, STAGE_LABEL, attentionRank, closureDue, formatUsd, isPlanning, isQuietFinished, isRunning, noUsageYet, sentimentOf,
+  QUIET_DAYS, STAGE_COLOR, STAGE_LABEL, attentionRank, closureDue, formatUsd, isPlanning, isQuietFinished, isRunning, noUsageYet, quietDays, sentimentOf,
   TRIAL_MILESTONES, milestoneMap, trialDays, trialDaysLeft, trialLength, trialStage, type TrialStage,
 } from '@/lib/trials'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -36,7 +36,7 @@ interface Props {
   currentUserId?: string | null
 }
 
-type CardKey = 'all' | 'running' | 'planning' | 'ending_soon' | 'overdue' | 'blocked' | 'no_usage' | 'closure_due' | 'completed' | 'converted' | 'closed'
+type CardKey = 'all' | 'running' | 'planning' | 'ending_soon' | 'overdue' | 'blocked' | 'no_usage' | 'quiet' | 'closure_due' | 'completed' | 'converted' | 'closed'
 
 const CARDS: { key: CardKey; label: string; dot: string; test: (t: TrialAccount) => boolean }[] = [
   { key: 'all', label: 'All trials', dot: 'bg-gray-400', test: () => true },
@@ -46,11 +46,19 @@ const CARDS: { key: CardKey; label: string; dot: string; test: (t: TrialAccount)
   { key: 'overdue', label: 'Overdue', dot: 'bg-red-500', test: t => trialStage(t) === 'overdue' },
   { key: 'blocked', label: 'Blocked', dot: 'bg-red-600', test: t => !!t.flagged },
   { key: 'no_usage', label: 'No usage yet', dot: 'bg-amber-500', test: t => noUsageYet(t) },
+  { key: 'quiet', label: 'Quiet', dot: 'bg-slate-500', test: t => quietDays(t, t.submissions?.last_at) !== null },
   { key: 'closure_due', label: 'Closure due', dot: 'bg-amber-500', test: t => closureDue(t) },
   { key: 'completed', label: 'Completed', dot: 'bg-blue-500', test: t => t.status === 'Completed' },
   { key: 'converted', label: 'Converted', dot: 'bg-green-600', test: t => t.status === 'Converted' },
   { key: 'closed', label: 'Lost / stalled', dot: 'bg-gray-400', test: t => t.status === 'Lost' || t.status === 'Stalled' },
 ]
+
+/** Running trials with no client submission for more than 4 days. */
+function QuietTag({ trial }: { trial: TrialAccount }) {
+  const days = quietDays(trial, trial.submissions?.last_at)
+  if (days === null) return null
+  return <span suppressHydrationWarning title={`No client submission for ${days} days`} className="block mt-1 text-[11px] font-semibold text-slate-600">Quiet · {days}d</span>
+}
 
 /** Live submissions: total, today's in green, and when the last one came in. */
 function SubmissionCell({ stats }: { stats?: SubmissionStats | null }) {
@@ -367,7 +375,7 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
                         {running && left !== null ? (left < 0 ? <span className="font-semibold text-red-600">{-left} {left === -1 ? 'day' : 'days'} over</span> : <span className={stage === 'ending_soon' ? 'font-semibold text-amber-700' : 'font-semibold text-gray-900'}>{left} {left === 1 ? 'day' : 'days'}</span>) : <span className="text-gray-400">—</span>}
                       </td>
                       <td className="px-3 py-3"><MilestoneBoxes trialId={t.id} trialName={t.name} milestones={t.milestones} canEdit={!isVisitor} /></td>
-                      <td className="px-3 py-3"><span className={`inline-flex text-[11px] font-semibold px-2 py-0.5 rounded-full border whitespace-nowrap ${STAGE_COLOR[stage]}`}>{STAGE_LABEL[stage]}</span></td>
+                      <td className="px-3 py-3"><span className={`inline-flex text-[11px] font-semibold px-2 py-0.5 rounded-full border whitespace-nowrap ${STAGE_COLOR[stage]}`}>{STAGE_LABEL[stage]}</span><QuietTag trial={t} /></td>
                       {showFeedback && <td className="px-3 py-3">{sentiment ? <span className="inline-flex items-center gap-1.5 text-sm text-gray-700 whitespace-nowrap" title={`Client was ${sentiment.label.toLowerCase()} with the trial`}><span className="text-lg leading-none" aria-hidden="true">{sentiment.face}</span>{sentiment.label}</span> : <span className="text-sm text-gray-400">—</span>}</td>}
                       <td className="px-3 py-3 text-sm text-gray-700 whitespace-nowrap">{t.sales_spoc ?? '—'}</td>
                       <td className="px-3 py-3 text-sm text-gray-700 whitespace-nowrap">{t.owner?.full_name?.split(' ')[0] ?? ownerName(t) ?? '—'}</td>

@@ -1,7 +1,7 @@
 import { after, type NextRequest } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { slackPerson, slackPermalink, verifySlackRequest } from '@/lib/slack'
+import { emailAlternatives, slackPerson, slackPermalink, verifySlackRequest } from '@/lib/slack'
 import { mentionedSlackIds, slackNoteAction, slackTextToNote, slackTsToIso, threadLinkSuffix, type SlackNoteAction } from '@/lib/slack-notes'
 
 /**
@@ -50,9 +50,10 @@ async function applySlackNote(action: Exclude<SlackNoteAction, { kind: 'ignore' 
 
   const person = await slackPerson(action.user)
   if (person.bot) return
-  const { data: profile } = person.email
-    ? await db.from('profiles').select('id, full_name, email').ilike('email', person.email.replace(/[%_\\]/g, '\\$&')).maybeSingle()
-    : { data: null }
+  // Matched on either Taqtics domain: Slack may hold name@taqtics.in for name@taqtics.co here.
+  const profile = person.email
+    ? ((await db.from('profiles').select('id, full_name, email').in('email', emailAlternatives(person.email)).limit(1)).data?.[0] ?? null) as { id: string; full_name: string | null; email: string } | null
+    : null
   const content = text || (action.hasFiles ? 'Shared a file in Slack.' : '')
   if (!content) return
   const { error } = await db.from('client_notes').insert({

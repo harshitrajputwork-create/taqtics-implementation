@@ -23,6 +23,11 @@ import PlanSection from './PlanSection'
 import PhasesCard from './PhasesCard'
 import AgreedScope from './AgreedScope'
 import AccountActivity from './AccountActivity'
+import TrialSubmissions, { type LiveSubmissions, type RecentSubmission } from '../../trial/[id]/TrialSubmissions'
+import { taqticsSubdomain } from '@/lib/submissions'
+import { webhookUrl } from '@/lib/submission-webhook'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { SubmissionStats } from '@/lib/types'
 import type { SentEmailRow } from '@/components/email/SentEmails'
 import { AccountStatusCard, DocumentsCard, GoLiveCard, JourneyCard, TodoCard } from './AccountSideCards'
 import { accountTodos, withPhases } from '@/lib/implementations'
@@ -31,6 +36,25 @@ import type { Client, PlanStep, DeviationLogEntry, RolloutConfirmation, Profile,
 
 import { recordTitle } from '@/lib/page-title'
 import { gmailNotice } from '@/lib/gmail'
+
+/**
+ * Live submissions on the account's own Taqtics subdomain, from the same webhook the free trials use: a
+ * usage signal for Customer Success after handover. Empty (never an error) when they can't be read.
+ */
+async function accountSubmissions(supabase: SupabaseClient, clientId: string, accountUrl: string | null, member: boolean): Promise<LiveSubmissions | null> {
+  const subdomain = taqticsSubdomain(accountUrl)
+  if (!subdomain) return null
+  try {
+    const [{ data: stats }, { data: recent }] = await Promise.all([
+      supabase.from('client_submission_stats').select('*').eq('client_id', clientId).maybeSingle(),
+      supabase.from('client_submissions').select('id, process_title, form_id, store_name, user_name, compliance, received_at, internal').eq('client_id', clientId).order('received_at', { ascending: false }).limit(8),
+    ])
+    return { subdomain, sharedWith: 0, stats: (stats as SubmissionStats | null) ?? null, recent: (recent ?? []) as RecentSubmission[], unclaimed: [], webhookUrl: member ? webhookUrl(subdomain) : null }
+  } catch (e) {
+    console.error('account submissions', e instanceof Error ? e.message : e)
+    return null
+  }
+}
 
 export function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   return params.then(({ id }) => recordTitle('clients', id))
@@ -206,6 +230,7 @@ export default async function ClientDetailPage({
   const dateChanges = (changes ?? []) as ClientDateChange[]
   const goLive = typedRollout?.confirmed_date ?? null
   const canWrite = profile?.role === 'admin' || profile?.role === 'member'
+  const live = activeTab === 'plan' ? await accountSubmissions(supabase, id, typedClient.account_url, canWrite) : null
   const todos = accountTodos({ client: { ...typedClient, phases, phaseMarkers }, documents, goLive, hasSignedScope: !!signedScope, phases, phaseMarkers })
   const notice = gmailNotice(gmail, reason, user.email ?? '')
   const workflow = (parts: ('setup' | 'exclusions' | 'report')[], compact = false) => signedScope
@@ -252,6 +277,7 @@ export default async function ClientDetailPage({
               deviations={<DeviationLogSection entries={typedLog} clientId={id} canEdit={canEdit} members={members} />} deviationsCount={typedLog.length}
               activity={<ActivityLog entries={activityLog} />}
             />
+            {live && <TrialSubmissions trialId={id} live={live} canEdit={false} />}
             <AgreedScope clientId={id} rows={scopeRows} modules={typedClient.modules ?? []} phases={phases} canEdit={canEdit}
               hasScopeDocument={!!signedScope || documents.some(d => d.doc_type === 'scope')}
               signedRecord={signedScope ? <ClientScope record={signedScope} canEdit={canEdit} fileStored={signedCofStored} /> : undefined}

@@ -921,6 +921,33 @@ async function main() {
       await as('admin'); await assert.rejects(db.query("DELETE FROM public.account_submissions"),/permission denied/,'only the webhook writes')
       await db.exec('RESET ROLE')
     })
+    await test('the first client submission ticks Use; accounts get live submissions; job health is read-only',async()=>{
+      await db.exec('RESET ROLE'); await db.query("SELECT set_config('request.jwt.claim.sub','',false)")
+      const t=await scalar("INSERT INTO public.trial_accounts(name,trial_url) VALUES ('Health trial','https://impl8.taqtics.co/') RETURNING id")
+      await scalar("INSERT INTO public.trial_accounts(name,trial_url) VALUES ('Health trial 2','https://impl8.taqtics.co/') RETURNING id")
+      const used=async()=>(await db.query("SELECT done_on::text,done_by,done_by_name FROM public.trial_milestones WHERE trial_account_id=$1 AND milestone='used'",[t])).rows[0]
+      await db.query("INSERT INTO public.account_submissions(subdomain,dedupe_key,form_id,user_email,received_at) VALUES ('impl8','h1','IPLFORM900','me@taqtics.co','2026-12-10T19:00:00Z'),('impl8','h2','IPLFORM900','ops@client.com','2026-12-10T19:30:00Z')")
+      assert.equal(await used(),undefined,'nothing counts for the trial until a use case names the form')
+      await as('member'); await db.query("INSERT INTO public.trial_use_cases(trial_account_id,title,form_id) VALUES ($1,'Opening','IPLFORM900')",[t])
+      assert.deepEqual(await used(),{done_on:'2026-12-11',done_by:null,done_by_name:'Live submissions'},'ticked by the client submission, dated in India time, signed Live submissions even when a member\'s edit set it off')
+      await db.exec('RESET ROLE')
+      const t3=await scalar("INSERT INTO public.trial_accounts(name,trial_url) VALUES ('Solo health','https://impl7.taqtics.co/') RETURNING id")
+      await db.query("INSERT INTO public.account_submissions(subdomain,dedupe_key,user_email) VALUES ('impl7','h3','riti@taqtics.co')")
+      assert.equal(await scalar("SELECT count(*)::int FROM public.trial_milestones WHERE trial_account_id=$1",[t3]),0,'a Taqtics team submission never ticks Use')
+      await db.query("INSERT INTO public.account_submissions(subdomain,dedupe_key,user_email) VALUES ('impl7','h4','store@client.com')")
+      assert.equal(await scalar("SELECT done_by_name FROM public.trial_milestones WHERE trial_account_id=$1 AND milestone='used'",[t3]),'Live submissions','a new client submission ticks it')
+      const c=await scalar("INSERT INTO public.clients(name,account_url) VALUES ('Live account','https://liveacct.taqtics.co/') RETURNING id")
+      await db.query("INSERT INTO public.account_submissions(subdomain,dedupe_key,form_id,user_email,compliance) VALUES ('liveacct','c1','LAFORM1','a@client.com',80),('liveacct','c2','LAFORM2','b@client.com',100),('liveacct','c3','LAFORM1','me@taqtics.co',10)")
+      const cs=(await db.query('SELECT total,forms,avg_compliance::float AS avg FROM public.client_submission_stats WHERE client_id=$1',[c])).rows[0]
+      assert.deepEqual(cs,{total:2,forms:2,avg:90},'an account counts its own subdomain, leaving out anyone@taqtics.co')
+      assert.equal(await scalar('SELECT count(*)::int FROM public.client_submissions WHERE client_id=$1',[c]),3,'the list still shows the team submission')
+      await db.query("INSERT INTO public.system_runs(job,ok,summary) VALUES ('store-counts',true,'ok')")
+      await as('member'); assert.equal(await scalar('SELECT count(*)::int FROM public.system_runs'),1)
+      await assert.rejects(db.query("INSERT INTO public.system_runs(job,ok) VALUES ('x',true)"),/permission denied/,'only the jobs write')
+      await db.exec('RESET ROLE'); await db.query("UPDATE public.profiles SET role='visitor' WHERE id=$1",[ids.visitor]) // an earlier check promoted them
+      await as('visitor'); assert.equal(await scalar('SELECT count(*)::int FROM public.system_runs'),0,'visitors do not see job health')
+      await db.exec('RESET ROLE')
+    })
     await test('an account links its Slack thread; replies there come back as notes, and only the Slack sync can say a note came from Slack',async()=>{
       await db.exec('RESET ROLE'); await db.query("SELECT set_config('request.jwt.claim.sub','',false)")
       const trial=await scalar("SELECT id FROM public.trial_accounts WHERE name='Solo trial'")

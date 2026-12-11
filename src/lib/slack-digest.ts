@@ -13,7 +13,7 @@ export function validDigestKey(given: string | null, secret: string | null): boo
 }
 
 export type DigestMention = { actor_name: string | null; client_name: string | null; preview: string | null; link_path: string; context: string | null }
-export type DigestTrial = { id: string; name: string; today: number; total: number; lastAt: string | null; sales: string | null; impl: string | null }
+export type DigestTrial = { id: string; name: string; today: number; total: number; lastAt: string | null; sales: string | null; impl: string | null; quiet?: number | null }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -51,7 +51,8 @@ export function buildSlackDigest({ dateLabel, mentions, trials, appUrl, now = ne
     const lines = sorted.map(t => {
       const team = [t.sales && `Sales ${esc(t.sales)}`, t.impl && `Impl ${esc(t.impl)}`].filter(Boolean).join(', ')
       const counts = t.today ? `*${t.today} today* · ${t.total} so far` : `none today · ${t.total} so far`
-      return `• <${appUrl}/trial/${t.id}|${esc(t.name)}>: ${counts}${t.lastAt ? ` · last ${ago(t.lastAt, now)}` : ''}${team ? ` · ${team}` : ''}`
+      const quiet = t.quiet ? ` · *Quiet ${t.quiet} days*` : ''
+      return `• <${appUrl}/trial/${t.id}|${esc(t.name)}>: ${counts}${t.lastAt ? ` · last ${ago(t.lastAt, now)}` : ''}${quiet}${team ? ` · ${team}` : ''}`
     })
     blocks.push({ type: 'divider' })
     blocks.push({ type: 'section', text: { type: 'mrkdwn', text: `*Running free trials: ${plural(todayTotal, 'submission')} in the last 24 hours*\n${lines.join('\n')}` } })
