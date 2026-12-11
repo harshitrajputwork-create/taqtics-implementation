@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { ChevronRight, Search, X, ArrowRight, CirclePlus } from 'lucide-react'
+import { ChevronRight, Search, X, ArrowRight, CirclePlus, KeyRound } from 'lucide-react'
 import { OverviewIcon, PlannerIcon, TrialIcon, UseCasesIcon, SettingsIcon } from '@/components/icons'
 import type { Profile } from '@/lib/types'
 import { getInitials } from '@/lib/utils'
@@ -25,7 +25,7 @@ export default function WorkspaceHeader({ user, clients }: { user: Profile; clie
     { name: 'Overview', href: '/dashboard', icon: OverviewIcon },
     { name: 'Free trials', href: '/trial', icon: TrialIcon },
     { name: 'Planner', href: '/planner', icon: PlannerIcon },
-    ...(user.role !== 'visitor' ? [{ name: 'New client', href: '/clients/new', icon: CirclePlus }] : []),
+    ...(user.role !== 'visitor' ? [{ name: 'New client', href: '/clients/new', icon: CirclePlus }, { name: 'Connect Claude', href: '/settings/mcp', icon: KeyRound }] : []),
     ...(user.role === 'admin' ? [{ name: 'Use case library', href: '/library', icon: UseCasesIcon }, { name: 'Settings', href: '/settings', icon: SettingsIcon }] : []),
   ]
   const matches = clients.filter(c => c.name.toLowerCase().includes(query.trim().toLowerCase()))

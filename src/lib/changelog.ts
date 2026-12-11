@@ -6,6 +6,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-15',
+    version: 'v1.42',
+    changes: [
+      "Free trials: a Trial summary for the closure call, in the Taqtics brand, with a PDF download. It shows what the prospect's team did (checklists submitted, active stores and people, compliance, on-time rate, action points), a day-by-day table, store by store and checklist results, their use cases, and next steps for going live. Built from client submissions only; no pricing.",
+      "Connect Claude: members and admins can make a personal token (Settings → Connect Claude, or search Connect Claude) and add the tracker to Claude as an MCP server. Claude can then list trials and accounts, open one, read notes, see store counts and job health, and add a note as you. Tokens can be revoked at any time.",
+    ],
+  },
+  {
     date: '2026-12-14',
     version: 'v1.41',
     changes: [

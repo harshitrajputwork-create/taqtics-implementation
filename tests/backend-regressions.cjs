@@ -971,6 +971,20 @@ async function main() {
       await as('visitor'); assert.equal(await scalar("SELECT count(*)::int FROM public.client_notes WHERE slack_message IS NOT NULL"),1,'the workspace reads Slack replies like any note')
       await db.exec('RESET ROLE')
     })
+    await test('MCP tokens: members make and revoke their own, nobody reads hashes or anyone else\'s tokens',async()=>{
+      await db.exec('RESET ROLE'); await db.query("UPDATE public.profiles SET role='visitor' WHERE id=$1",[ids.visitor])
+      const hash=c=>c.repeat(64)
+      await as('member'); await db.query("INSERT INTO public.mcp_tokens(name,token_hash,token_hint) VALUES ('Claude Code',$1,'abcd')",[hash('a')])
+      assert.equal(await scalar('SELECT user_id FROM public.mcp_tokens'),ids.member,'the token belongs to whoever made it')
+      await assert.rejects(db.query("INSERT INTO public.mcp_tokens(user_id,name,token_hash,token_hint) VALUES ($1,'x',$2,'abcd')",[ids.admin,hash('b')]),/permission denied/,'not for someone else')
+      await assert.rejects(db.query('SELECT token_hash FROM public.mcp_tokens'),/permission denied/,'hashes are never read back')
+      await as('other'); assert.equal(await scalar('SELECT count(*)::int FROM public.mcp_tokens'),0,'nobody sees another person\'s tokens')
+      assert.equal((await db.query("UPDATE public.mcp_tokens SET revoked_at=now()")).rowCount,0,'or revokes them')
+      await as('visitor'); await assert.rejects(db.query("INSERT INTO public.mcp_tokens(name,token_hash,token_hint) VALUES ('v',$1,'abcd')",[hash('c')]),/row-level security/,'visitors cannot make tokens')
+      await as('member'); await assert.rejects(db.query("UPDATE public.mcp_tokens SET name='renamed'"),/permission denied/,'only revoking is allowed')
+      assert.equal((await db.query("UPDATE public.mcp_tokens SET revoked_at=now()")).rowCount,1)
+      await db.exec('RESET ROLE')
+    })
   } finally { await db.close() }
   console.log(`\n${passed} backend regression checks passed.`)
 }

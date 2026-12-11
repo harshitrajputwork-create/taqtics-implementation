@@ -12,6 +12,8 @@ export async function proxy(request: NextRequest) {
   if (request.nextUrl.pathname.startsWith('/api/webhooks/')) return NextResponse.next({ request })
   // Slack's events and the scheduled digest have no sign-in either; each route checks its own signature or key.
   if (request.nextUrl.pathname === '/api/slack/events' || request.nextUrl.pathname === '/api/cron/slack-digest') return NextResponse.next({ request })
+  // The MCP endpoint signs in with its own personal access tokens.
+  if (request.nextUrl.pathname === '/api/mcp') return NextResponse.next({ request })
 
   let supabaseResponse = NextResponse.next({ request })
 
