@@ -908,10 +908,11 @@ async function main() {
       await assert.rejects(put('jfk','k1','x','y',1),/duplicate key/,'a repeat delivery is stored once')
       await assert.rejects(put('Bad Sub','k9',null,null,null),/account_submissions_subdomain_check/)
       const stats=Object.fromEntries((await db.query('SELECT trial_account_id,total,today,forms,avg_compliance::float AS avg FROM public.trial_submission_stats')).rows.map(r=>[r.trial_account_id,r]))
-      assert.equal(stats[solo].total,3,'internal submissions still count'); assert.equal(stats[solo].today,3); assert.equal(stats[solo].forms,2); assert.equal(stats[solo].avg,85)
+      assert.equal(stats[solo].total,2,'submissions by anyone@taqtics.co are not counted'); assert.equal(stats[solo].today,2); assert.equal(stats[solo].forms,2); assert.equal(stats[solo].avg,85)
       assert.equal(stats[a].total,1,'shared: only the form named by Form ID'); assert.equal(stats[b].total,1,'shared: only the form named by title')
       const forms=(await db.query("SELECT form_id,claimed FROM public.account_submission_forms WHERE subdomain='impl9' ORDER BY form_id")).rows
       assert.deepEqual(forms.map(f=>[f.form_id,f.claimed]),[['IPLFORM1',true],['IPLFORM2',false],['IPLFORM680',true]])
+      assert.equal(await scalar("SELECT submissions FROM public.account_submission_forms WHERE subdomain='jfk' AND form_id='JFKFORM1'"),1,'form counts leave out anyone@taqtics.co too')
       await db.query("UPDATE public.trial_use_cases SET status='dropped' WHERE trial_account_id=$1",[a])
       assert.equal(await scalar('SELECT count(*)::int FROM public.trial_submissions WHERE trial_account_id=$1',[a]),0,'a dropped use case stops counting')
       assert.equal(await scalar('SELECT count(*)::int FROM public.trial_submissions WHERE trial_account_id=$1 AND NOT internal',[solo]),2,'the Slack digest counts the client submissions, leaving out anyone@taqtics.co')

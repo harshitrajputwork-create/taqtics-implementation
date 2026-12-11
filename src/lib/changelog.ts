@@ -6,6 +6,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-13',
+    version: 'v1.40',
+    changes: [
+      "Free trials: a new use case starts with the module Tasks & Checklists. Type the checklist's Form ID on the row and its live submissions count for that trial straight away.",
+      "Live submissions by anyone@taqtics.co (our own test runs) are no longer counted: the trial's totals, today, last 7 days, the Free trials Submissions column, the forms list and the digest cover the client's submissions only. They are still listed on the trial, marked Taqtics team · not counted.",
+    ],
+  },
+  {
     date: '2026-12-12',
     version: 'v1.39',
     changes: [
