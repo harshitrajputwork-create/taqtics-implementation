@@ -15,6 +15,9 @@ export function validDigestKey(given: string | null, secret: string | null): boo
 export type DigestMention = { actor_name: string | null; client_name: string | null; preview: string | null; link_path: string; context: string | null }
 export type DigestTrial = { id: string; name: string; today: number; total: number; lastAt: string | null; sales: string | null; impl: string | null; quiet?: number | null }
 
+/** Trial cards in one digest; Slack caps a message at 50 blocks. */
+export const MAX_TRIAL_CARDS = 20
+
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -28,7 +31,7 @@ function ago(iso: string, now: Date): string {
 
 /**
  * One person's digest. Null when there is nothing to tell them: no mentions and no running trial.
- * Running trials are listed busiest first, including those with none today, so a quiet trial shows.
+ * Running trials are shown as a grid, busiest first, including those with none today, so a quiet trial shows.
  */
 export function buildSlackDigest({ dateLabel, mentions, trials, appUrl, now = new Date() }: { dateLabel: string; mentions: DigestMention[]; trials: DigestTrial[]; appUrl: string; now?: Date }) {
   if (!mentions.length && !trials.length) return null
@@ -48,14 +51,27 @@ export function buildSlackDigest({ dateLabel, mentions, trials, appUrl, now = ne
   if (trials.length) {
     const sorted = [...trials].sort((a, b) => b.today - a.today || b.total - a.total || a.name.localeCompare(b.name))
     const todayTotal = trials.reduce((n, t) => n + t.today, 0)
-    const lines = sorted.map(t => {
-      const team = [t.sales && `Sales ${esc(t.sales)}`, t.impl && `Impl ${esc(t.impl)}`].filter(Boolean).join(', ')
-      const counts = t.today ? `*${t.today} today* · ${t.total} so far` : `none today · ${t.total} so far`
-      const quiet = t.quiet ? ` · *Quiet ${t.quiet} days*` : ''
-      return `• <${appUrl}/trial/${t.id}|${esc(t.name)}>: ${counts}${t.lastAt ? ` · last ${ago(t.lastAt, now)}` : ''}${quiet}${team ? ` · ${team}` : ''}`
-    })
+    const quiet = trials.filter(t => t.quiet).length
+    // A grid: a summary row, then one card per trial with four cells (Slack shows fields two to a row).
     blocks.push({ type: 'divider' })
-    blocks.push({ type: 'section', text: { type: 'mrkdwn', text: `*Running free trials: ${plural(todayTotal, 'submission')} in the last 24 hours*\n${lines.join('\n')}` } })
+    blocks.push({ type: 'section', text: { type: 'mrkdwn', text: '*Running free trials*' }, fields: [
+      { type: 'mrkdwn', text: `*Running*\n${trials.length}` },
+      { type: 'mrkdwn', text: `*Submissions, last 24 h*\n${todayTotal}` },
+      { type: 'mrkdwn', text: `*With none in 24 h*\n${trials.filter(t => !t.today).length}` },
+      { type: 'mrkdwn', text: `*Quiet (over 4 days)*\n${quiet}` },
+    ] })
+    // Slack allows 50 blocks a message; past 20 trials the rest are counted, not listed.
+    for (const t of sorted.slice(0, MAX_TRIAL_CARDS)) {
+      const team = [t.sales && `Sales ${esc(t.sales)}`, t.impl && `Impl ${esc(t.impl)}`].filter(Boolean).join('\n') || '—'
+      blocks.push({ type: 'divider' })
+      blocks.push({ type: 'section', text: { type: 'mrkdwn', text: `*<${appUrl}/trial/${t.id}|${esc(t.name)}>*${t.quiet ? `  ·  *Quiet ${t.quiet} days*` : ''}` }, fields: [
+        { type: 'mrkdwn', text: `*Last 24 h*\n${t.today ? `*${t.today}*` : 'None'}` },
+        { type: 'mrkdwn', text: `*So far*\n${t.total}` },
+        { type: 'mrkdwn', text: `*Last submission*\n${t.lastAt ? ago(t.lastAt, now) : 'None yet'}` },
+        { type: 'mrkdwn', text: `*Team*\n${team}` },
+      ] })
+    }
+    if (sorted.length > MAX_TRIAL_CARDS) blocks.push({ type: 'section', text: { type: 'mrkdwn', text: `…and ${sorted.length - MAX_TRIAL_CARDS} more running trials. <${appUrl}/trial|See them all>` } })
     text.push(`${plural(todayTotal, 'submission')} on ${plural(trials.length, 'running trial')}`)
   }
   blocks.push({ type: 'context', elements: [{ type: 'mrkdwn', text: `Submissions by @taqtics.co users aren't counted. <${appUrl}/trial|Open free trials>` }] })
