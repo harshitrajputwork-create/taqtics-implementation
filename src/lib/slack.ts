@@ -1,6 +1,6 @@
 // Server-only Slack calls for the "Taqtics Accounts Tracker" app:
 // - an @mention in an account's notes is posted in the account's Slack thread (or DMed when it has none);
-// - the evening digest is a direct message to each person;
+// - the morning digest is a direct message to each person;
 // - replies in a linked thread come back as notes (see /api/slack/events).
 // Needs SLACK_BOT_TOKEN (bot scopes chat:write, users:read, users:read.email, channels:history,
 // groups:history). Without it nothing is sent. Failures never surface to the person who wrote the note.
@@ -126,7 +126,7 @@ export async function postThreadMention(thread: SlackThread, m: ThreadMention): 
   }
 }
 
-/** A direct message from the app (the evening digest). */
+/** A direct message from the app (the morning digest). */
 export async function sendSlackDm(slackId: string, message: { text: string; blocks?: unknown[] }): Promise<boolean> {
   if (!slackConfigured()) return false
   try {

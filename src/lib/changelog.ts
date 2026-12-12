@@ -10,7 +10,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: 'v1.42',
     changes: [
       "Free trials: a Trial summary for the closure call, in the Taqtics brand, with a PDF download. It shows what the prospect's team did (checklists submitted, active stores and people, compliance, on-time rate, action points), a day-by-day table, store by store and checklist results, their use cases, and next steps for going live. Built from client submissions only; no pricing.",
-      "Slack digest: running trials are laid out as a grid (a summary row, then a card per trial with last 24 h, so far, last submission and team). It goes out once each evening from 19:00 IST through Vercel Cron, with GitHub as the backup; a run that starts hours late no longer sends a stale digest the next morning.",
+      "Slack digest moves to the morning, 09:00 IST: Tuesday to Friday it covers yesterday, and on Monday it is a weekly summary of last week (submissions compared with the week before, and the trials ending this week). Nothing at the weekend. Running trials are a compact grid, two to a row, so the whole digest fits on one screen. It goes out through Vercel Cron, with GitHub as the backup.",
       "Connect Claude: members and admins can make a personal token (Settings → Connect Claude, or search Connect Claude) and add the tracker to Claude as an MCP server. Claude can then list trials and accounts, open one, read notes, see store counts and job health, and add a note as you. Tokens can be revoked at any time.",
     ],
   },
@@ -20,10 +20,10 @@ export const CHANGELOG: ChangelogEntry[] = [
     changes: [
       "Note times are India time everywhere. A reloaded page showed UTC (17:11 instead of 22:41), and notes after midnight were grouped under the day before.",
       "Free trials: the Use box ticks itself when the first client submission counts for the trial, dated that day and signed Live submissions. Submissions by anyone@taqtics.co don't tick it.",
-      "Free trials: a running trial with no client submission for more than 4 days is marked Quiet, on the list (with a Quiet card), on the trial page and in the evening digest.",
+      "Free trials: a running trial with no client submission for more than 4 days is marked Quiet, on the list (with a Quiet card), on the trial page and in the Slack digest.",
       "Implementation accounts get live submissions too: the same Taqtics webhook on the account's own subdomain. The account page shows the counts, the latest submissions and the webhook URL to copy, for Customer Success after handover.",
       "Store count tab: a Change column shows functional stores gained or lost since the previous snapshot.",
-      "Settings → Health (admins): the last webhook submission per account, the last evening digest and who isn't found in Slack, the last store-count run and what wasn't recorded, the Monday API key check, accounts without a Taqtics URL, and whether the Vercel settings are present.",
+      "Settings → Health (admins): the last webhook submission per account, the last Slack digest and who isn't found in Slack, the last store-count run and what wasn't recorded, the Monday API key check, accounts without a Taqtics URL, and whether the Vercel settings are present.",
       "Store counts: a scheduled run that GitHub starts late still records the 1st or 15th it was meant for, instead of a new date. Every Monday each account's API key is checked so a rotated key shows up before the 1st.",
       "Slack: people whose Slack email is name@taqtics.in while the tracker has name@taqtics.co (or the other way round) now get mentions and the digest, and their thread replies are signed with their name.",
     ],
