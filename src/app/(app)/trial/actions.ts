@@ -358,6 +358,43 @@ export async function addTrialUseCaseAction(trialAccountId: string): Promise<{ e
   } catch (error) { return actionError(error) }
 }
 
+/** Most use cases one paste can add. */
+const MAX_PASTED_USE_CASES = 50
+
+/**
+ * Rows pasted from Taqtics into a use case row: the first form fills that row, and each other form
+ * gets a row of its own after the existing ones, with the same module. A Form ID the trial already
+ * has elsewhere is skipped, so pasting the same list twice adds nothing.
+ */
+export async function pasteUseCasesAction(trialAccountId: string, intoId: string, rows: { formId: string; title: string }[], module?: string | null): Promise<{ error?: string; added?: number; skipped?: number }> {
+  try {
+    const { supabase } = await requireMutation()
+    if (!Array.isArray(rows) || !rows.length) throw new Error('No Form IDs found in what was pasted.')
+    if (rows.length > MAX_PASTED_USE_CASES) throw new Error(`Paste up to ${MAX_PASTED_USE_CASES} forms at a time.`)
+    const moduleName = module?.trim().slice(0, 120) || DEFAULT_USE_CASE_MODULE
+    const { data: existing, error } = await supabase.from('trial_use_cases').select('id, form_id, position').eq('trial_account_id', trialAccountId)
+    if (error) throw new Error('Could not read the use cases.')
+    if (!(existing ?? []).some(u => u.id === intoId)) throw new Error('That use case is no longer on this trial. Refresh the page.')
+    const have = new Set((existing ?? []).filter(u => u.id !== intoId).map(u => (u.form_id ?? '').trim().toUpperCase()).filter(Boolean))
+    const clean: { form_id: string; title: string }[] = []
+    for (const r of rows) {
+      const formId = String(r?.formId ?? '').trim().toUpperCase()
+      if (!/^[A-Z][A-Z_-]*\d+$/.test(formId) || formId.length > 120) throw new Error(`"${formId.slice(0, 40)}" is not a Form ID.`)
+      if (have.has(formId)) continue
+      have.add(formId)
+      clean.push({ form_id: formId, title: String(r?.title ?? '').trim().slice(0, 200) })
+    }
+    if (clean.length) {
+      const [first, ...rest] = clean
+      requireSaved(await supabase.from('trial_use_cases').update({ ...first, module: moduleName }).eq('id', intoId).eq('trial_account_id', trialAccountId).select('id').single(), 'save the use case')
+      let position = Math.max(-1, ...(existing ?? []).map(u => u.position ?? 0)) + 1
+      if (rest.length) requireSaved(await supabase.from('trial_use_cases').insert(rest.map(r => ({ ...r, trial_account_id: trialAccountId, module: moduleName, position: position++ }))).select('id'), 'add the use cases')
+    }
+    revalidatePath(`/trial/${trialAccountId}`)
+    return { added: clean.length, skipped: rows.length - clean.length }
+  } catch (error) { return actionError(error) }
+}
+
 export async function updateTrialUseCaseAction(id: string, trialAccountId: string, fields: {
   title?: string; module?: string | null; formId?: string | null; assignedTo?: string | null; status?: UseCaseStatus; details?: string | null
 }): Promise<{ error?: string }> {
