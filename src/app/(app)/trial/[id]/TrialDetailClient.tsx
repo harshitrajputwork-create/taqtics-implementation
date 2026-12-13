@@ -313,7 +313,7 @@ export default function TrialDetailClient({
         )}
       </div>
 
-      <TrialHeader trial={trial} configOptions={configOptions} members={members} isAdmin={isAdmin} isVisitor={isVisitor} currentUserId={currentUserId} editing={editing} onEditingChange={setEditing} />
+      <TrialHeader trial={trial} formIds={useCases.filter(u => u.form_id?.trim() && u.status !== 'dropped').length} configOptions={configOptions} members={members} isAdmin={isAdmin} isVisitor={isVisitor} currentUserId={currentUserId} editing={editing} onEditingChange={setEditing} />
 
       {/* Left column: milestones, outcome, user IDs */}
       <div className="space-y-6">

@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { checkedNoteImages, removeNoteImages } from '@/lib/note-images-server'
 import { goLiveMessage } from '@/lib/go-live-email'
+import { handoverBlockedReason } from '@/lib/handover'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { pushPendingNotes, deleteHubspotNoteCopy } from '@/lib/hubspot-sync'
@@ -132,6 +133,8 @@ async function emailGoLive(session: MutationSession, clientId: string, date: str
 export async function markHandedOverAction(clientId: string, kamName: string, handoverDate: string) {
   const session = await clientSession(clientId)
   const name = requiredText(kamName, 'Account manager name', 200)
+  const blocked = await handoverBlockedReason(session.supabase, clientId)
+  if (blocked) throw new Error(blocked)
   requireSaved(await session.supabase.from('clients').update({ is_handed_over: true, status_override: 'handed_over', handed_over_to_kam: name, handover_date: dateOnly(handoverDate, 'Handover date', false) }).eq('id', clientId).select('id').single(), 'save the handover')
   await logAction(session, clientId, 'handed over to account manager', name)
   await refreshClient(session, clientId)

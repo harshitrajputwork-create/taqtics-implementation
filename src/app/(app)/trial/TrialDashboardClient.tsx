@@ -2,7 +2,7 @@
 
 import { countryList } from '@/lib/countries'
 import {
-  QUIET_DAYS, STAGE_COLOR, STAGE_LABEL, attentionRank, closureDue, formatUsd, isPlanning, isQuietFinished, isRunning, noUsageYet, quietDays, sentimentOf,
+  QUIET_DAYS, STAGE_COLOR, STAGE_LABEL, attentionRank, closureDue, trialSetupGaps, formatUsd, isPlanning, isQuietFinished, isRunning, noUsageYet, quietDays, sentimentOf,
   TRIAL_MILESTONES, milestoneMap, trialDays, trialDaysLeft, trialLength, trialStage, type TrialStage,
 } from '@/lib/trials'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -58,6 +58,14 @@ function QuietTag({ trial }: { trial: TrialAccount }) {
   const days = quietDays(trial, trial.submissions?.last_at)
   if (days === null) return null
   return <span suppressHydrationWarning title={`No client submission for ${days} days`} className="block mt-1 text-[11px] font-semibold text-slate-600">Quiet · {days}d</span>
+}
+
+/** What an active trial still needs set up, in one small line; hover for what to do. */
+function SetupTag({ trial }: { trial: TrialAccount }) {
+  if (trial.form_id_count == null) return null
+  const gaps = trialSetupGaps(trial, trial.form_id_count)
+  if (!gaps.length) return null
+  return <span title={gaps.map(g => `${g.label}: ${g.hint}`).join('\n')} className="block mt-1 text-[11px] font-medium text-amber-700 whitespace-nowrap">Pending · {gaps.map(g => g.label).join(', ')}</span>
 }
 
 /** Live submissions: total, today's in green, and when the last one came in. */
@@ -375,7 +383,7 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
                         {running && left !== null ? (left < 0 ? <span className="font-semibold text-red-600">{-left} {left === -1 ? 'day' : 'days'} over</span> : <span className={stage === 'ending_soon' ? 'font-semibold text-amber-700' : 'font-semibold text-gray-900'}>{left} {left === 1 ? 'day' : 'days'}</span>) : <span className="text-gray-400">—</span>}
                       </td>
                       <td className="px-3 py-3"><MilestoneBoxes trialId={t.id} trialName={t.name} milestones={t.milestones} canEdit={!isVisitor} /></td>
-                      <td className="px-3 py-3"><span className={`inline-flex text-[11px] font-semibold px-2 py-0.5 rounded-full border whitespace-nowrap ${STAGE_COLOR[stage]}`}>{STAGE_LABEL[stage]}</span><QuietTag trial={t} /></td>
+                      <td className="px-3 py-3"><span className={`inline-flex text-[11px] font-semibold px-2 py-0.5 rounded-full border whitespace-nowrap ${STAGE_COLOR[stage]}`}>{STAGE_LABEL[stage]}</span><QuietTag trial={t} /><SetupTag trial={t} /></td>
                       {showFeedback && <td className="px-3 py-3">{sentiment ? <span className="inline-flex items-center gap-1.5 text-sm text-gray-700 whitespace-nowrap" title={`Client was ${sentiment.label.toLowerCase()} with the trial`}><span className="text-lg leading-none" aria-hidden="true">{sentiment.face}</span>{sentiment.label}</span> : <span className="text-sm text-gray-400">—</span>}</td>}
                       <td className="px-3 py-3 text-sm text-gray-700 whitespace-nowrap">{t.sales_spoc ?? '—'}</td>
                       <td className="px-3 py-3 text-sm text-gray-700 whitespace-nowrap">{t.owner?.full_name?.split(' ')[0] ?? ownerName(t) ?? '—'}</td>

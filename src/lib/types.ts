@@ -206,6 +206,8 @@ export interface SubmissionStats {
 export interface TrialAccount {
   /** Live submission counts, joined in by the page; absent until the webhook has sent any. */
   submissions?: SubmissionStats | null
+  /** Use cases with a Form ID (list page only); null when it couldn't be read. */
+  form_id_count?: number | null
   id: string
   name: string
   trial_url: string | null

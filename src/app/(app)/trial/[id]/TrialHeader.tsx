@@ -8,7 +8,7 @@ import AccountFlag from '@/components/AccountFlag'
 import FirstLoginGuideButton from '@/components/FirstLoginGuideButton'
 import { setAccountFlagAction } from '@/app/(app)/flag-actions'
 import { TICKET_SIZE_COLOR, TRIAL_TICKET_BANDS } from '@/lib/ticket-size'
-import { STAGE_COLOR, STAGE_LABEL, formatUsd, trialDays, trialDaysLeft, trialLength, trialStage } from '@/lib/trials'
+import { STAGE_COLOR, STAGE_LABEL, formatUsd, trialDays, trialDaysLeft, trialLength, trialSetupGaps, trialStage } from '@/lib/trials'
 import { formatDate, subdomainOf } from '@/lib/utils'
 import MilestoneBoxes, { MilestoneHeadings } from '../MilestoneBoxes'
 import TrialDetailsForm from './TrialDetailsForm'
@@ -25,8 +25,10 @@ function Stat({ label, children }: { label: string; children: React.ReactNode })
 }
 
 /** The trial's name, status and figures at a glance, its edit form, and the blocker banner. */
-export default function TrialHeader({ trial, configOptions, members, isAdmin, isVisitor, currentUserId, editing, onEditingChange }: {
+export default function TrialHeader({ trial, formIds, configOptions, members, isAdmin, isVisitor, currentUserId, editing, onEditingChange }: {
   trial: TrialAccount
+  /** Use cases with a Form ID, for the "still to set up" line. */
+  formIds: number
   configOptions: ConfigOption[]
   members: Profile[]
   isAdmin: boolean
@@ -39,6 +41,7 @@ export default function TrialHeader({ trial, configOptions, members, isAdmin, is
   const [resolving, startResolve] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const stage = trialStage(trial)
+  const gaps = trialSetupGaps(trial, formIds)
   const days = trialDays(trial)
   const length = trialLength(trial)
   const left = trialDaysLeft(trial)
@@ -65,6 +68,9 @@ export default function TrialHeader({ trial, configOptions, members, isAdmin, is
             <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${STAGE_COLOR[stage]}`}>{STAGE_LABEL[stage]}</span>
           </div>
           <p className="text-xs text-gray-500 mt-0.5">{[trial.industry, trial.country, `Added ${formatDate(trial.created_at)}`].filter(Boolean).join(' · ')}</p>
+          {gaps.length > 0 && (
+            <p className="text-xs text-amber-800 mt-1"><span className="font-semibold">Pending:</span> {gaps.map((g, i) => <span key={g.key} title={g.hint}>{i > 0 && ' · '}{g.label}</span>)}</p>
+          )}
           {trial.modules && trial.modules.length > 0 && (
             <div className="flex items-center gap-1.5 flex-wrap mt-2">
               {trial.modules.map(m => <span key={m} className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200">{m}</span>)}

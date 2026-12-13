@@ -6,6 +6,7 @@ import { requiredText, dateOnly, httpUrl } from '@/lib/validation'
 import { formatUsd, ticketForMrr } from '@/lib/trials'
 import { sendEmail, FINANCE_EMAIL, APP_URL } from '@/lib/email'
 import { goLiveMessage } from '@/lib/go-live-email'
+import { handoverBlockedReason } from '@/lib/handover'
 import { DOCUMENT_TYPES, MARKERS, SCOPE_ROW_TYPES, STANDARD_SCOPE_ROWS } from '@/lib/implementations'
 import { formatDate } from '@/lib/utils'
 import { setRolloutDateAction } from './[id]/actions'
@@ -209,6 +210,10 @@ export async function setMarkerAction(clientId: string, marker: string, done: bo
           const open = phases.filter(p => !onboarded?.some(m => m.phase_id === p.id)).length
           if (open) throw new Error(`${open} of ${phases.length} phases are still onboarding.`)
         }
+      }
+      if (key === 'handed_over' && !phase) {
+        const blocked = await handoverBlockedReason(session.supabase, clientId)
+        if (blocked) throw new Error(blocked)
       }
       const date = dateOnly(doneOn, 'Marker date') ?? new Date().toISOString().slice(0, 10)
       const updated = await scoped(session.supabase.from('client_markers').update({ done_on: date }).eq('client_id', clientId).eq('marker', key)).select('id')
