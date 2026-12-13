@@ -80,7 +80,7 @@ export default async function HealthPage() {
           {webhooks.map(([sub, at]) => <p key={sub}><span className="font-medium text-gray-800">{sub}</span> · last {ago(at, now)}</p>)}
         </Card>
 
-        <Card title="Morning Slack digest (09:00 IST, weekly on Monday)" tone={!digest ? 'off' : now - Date.parse(digest.ran_at) > 4 * DAY ? 'warn' : digestMissing.length ? 'warn' : 'ok'}
+        <Card title="Morning Slack digest (9:45 IST, weekly on Monday)" tone={!digest ? 'off' : now - Date.parse(digest.ran_at) > 4 * DAY ? 'warn' : digestMissing.length ? 'warn' : 'ok'}
           status={digest ? `Last sent ${istDateTime(digest.ran_at)}. ${digest.summary ?? ''}` : 'Not sent yet.'}>
           {digestMissing.length > 0 && <p>Not found in Slack (their tracker email differs from their Slack email): {digestMissing.join(', ')}</p>}
         </Card>

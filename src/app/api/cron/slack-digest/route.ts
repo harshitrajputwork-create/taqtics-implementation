@@ -7,14 +7,14 @@ import { webhookSecret } from '@/lib/submission-webhook'
 import { buildSlackDigest, validDigestKey, type DigestKind, type DigestMention, type DigestTrial } from '@/lib/slack-digest'
 import { isRunning, quietDays, trialEndsOn } from '@/lib/trials'
 
-/** The digest goes out from 08:00 IST (Vercel Cron calls at 09:00); a run that starts late still sends that day's. */
-const DIGEST_FROM_HOUR_IST = 8
+/** The digest goes out from 09:00 IST (Vercel Cron calls at 09:45); a run that starts late still sends that day's. */
+const DIGEST_FROM_HOUR_IST = 9
 const DAY = 864e5
 const istNow = (now: Date) => new Date(now.getTime() + 330 * 60_000)
 /** Midnight in India, as a real instant. */
 const istMidnight = (now: Date) => { const ist = istNow(now); return new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()) - 330 * 60_000) }
 
-/** Vercel Cron calls this with GET and `Authorization: Bearer <CRON_SECRET>` (vercel.json, 09:00 IST, Monday to Friday). */
+/** Vercel Cron calls this with GET and `Authorization: Bearer <CRON_SECRET>` (vercel.json, 09:45 IST, Monday to Friday). */
 export async function GET(request: NextRequest) {
   const secret = process.env.CRON_SECRET
   if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) return Response.json({ error: 'Unknown key' }, { status: 401 })
@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
  * on every running free trial. Monday is a weekly summary of last week (Monday to Sunday); Tuesday to
  * Friday cover yesterday. Nothing at the weekend. Nobody gets one with nothing in it.
  * Vercel Cron (GET) is the main trigger; .github/workflows/slack-digest.yml (POST) is the backup.
- * Either way it goes out once an IST day, from 08:00. ?dry=1 reports without sending; ?force=1
+ * Either way it goes out once an IST day, from 09:00. ?dry=1 reports without sending; ?force=1
  * (a manual run) sends at any hour or day, even if today's went out; ?kind=daily|weekly picks one.
  */
 export async function POST(request: NextRequest) {
@@ -47,7 +47,7 @@ async function sendDigest({ dry, force, kind: asked }: { dry: boolean; force: bo
     if (ist.getUTCHours() < DIGEST_FROM_HOUR_IST) return Response.json({ skipped: `Not sent: it is ${ist.toISOString().slice(11, 16)} IST and the digest goes out from ${DIGEST_FROM_HOUR_IST}:00.` })
     const { data: last } = await db.from('system_runs').select('ran_at').eq('job', 'slack-digest').maybeSingle()
     const lastAt = (last as { ran_at: string } | null)?.ran_at
-    // Only a morning send counts: a manual one before 08:00 doesn't stop the day's digest.
+    // Only a morning send counts: a manual one before 09:00 doesn't stop the day's digest.
     const lastIst = lastAt ? istNow(new Date(lastAt)) : null
     if (lastIst && lastIst.toISOString().slice(0, 10) === ist.toISOString().slice(0, 10) && lastIst.getUTCHours() >= DIGEST_FROM_HOUR_IST) return Response.json({ skipped: 'Not sent: today\'s digest already went out.' })
   }

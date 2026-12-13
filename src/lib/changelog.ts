@@ -10,7 +10,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: 'v1.42',
     changes: [
       "Free trials: a Trial summary for the closure call, in the Taqtics brand, with a PDF download. It shows what the prospect's team did (checklists submitted, active stores and people, compliance, on-time rate, action points), a day-by-day table, store by store and checklist results, their use cases, and next steps for going live. Built from client submissions only; no pricing.",
-      "Slack digest moves to the morning, 09:00 IST: Tuesday to Friday it covers yesterday, and on Monday it is a weekly summary of last week (submissions compared with the week before, and the trials ending this week). Nothing at the weekend. Running trials are a compact grid, two to a row, so the whole digest fits on one screen. It goes out through Vercel Cron, with GitHub as the backup.",
+      "Slack digest moves to the morning, 9:45 IST: Tuesday to Friday it covers yesterday, and on Monday it is a weekly summary of last week (submissions compared with the week before, and the trials ending this week). Nothing at the weekend. Running trials are a compact grid, two to a row, so the whole digest fits on one screen. It goes out through Vercel Cron, with GitHub as the backup.",
       "Connect Claude: members and admins can make a personal token (Settings → Connect Claude, or search Connect Claude) and add the tracker to Claude as an MCP server. Claude can then list trials and accounts, open one, read notes, see store counts and job health, and add a note as you. Tokens can be revoked at any time.",
     ],
   },
