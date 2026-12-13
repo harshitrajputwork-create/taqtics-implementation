@@ -1,5 +1,6 @@
 // Server-only Slack calls for the "Taqtics Accounts Tracker" app:
 // - an @mention in an account's notes is posted in the account's Slack thread (or DMed when it has none);
+// - each client submission on an active free trial is posted in the trial's Slack thread;
 // - the morning digest is a direct message to each person;
 // - replies in a linked thread come back as notes (see /api/slack/events).
 // Needs SLACK_BOT_TOKEN (bot scopes chat:write, users:read, users:read.email, channels:history,
@@ -116,12 +117,51 @@ export function threadMentionMessage(m: ThreadMention) {
 
 /** Replies in the account's thread. Returns false (and logs why) if it could not, e.g. the app is not in the channel. */
 export async function postThreadMention(thread: SlackThread, m: ThreadMention): Promise<boolean> {
+  return postInThread(thread, threadMentionMessage(m), 'slack_thread_mention_failed')
+}
+
+export type ThreadSubmission = {
+  trialName: string; url: string; number: number; processTitle: string | null; storeName: string | null; userName: string | null
+  compliance: number | string | null; nonCompliances: number | string | null; actionPoints: number | string | null
+}
+
+const ordinal = (n: number) => `${n}${[11, 12, 13].includes(n % 100) ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th'}`
+const count = (v: number | string | null) => { const n = Number(v); return v === null || v === '' || !Number.isFinite(n) ? null : n }
+
+/** A client submission on a free trial, as a reply in the trial's thread: what, where, who, and how it scored. */
+export function threadSubmissionMessage(s: ThreadSubmission) {
+  const link = `<${s.url}|${slackEscape(s.trialName)}>`
+  const head = s.number <= 1 ? `*First submission on ${link}*` : `*New submission on ${link}* · ${ordinal(s.number)} so far`
+  const what = [s.processTitle ? `*${slackEscape(s.processTitle)}*` : 'A checklist', s.storeName && slackEscape(s.storeName), s.userName && `by ${slackEscape(s.userName)}`].filter(Boolean).join(' · ')
+  const compliance = count(s.compliance), nc = count(s.nonCompliances), ap = count(s.actionPoints)
+  const scores = [
+    compliance !== null && `Compliance ${Math.round(compliance)}%`,
+    nc ? `${nc} non-compliance${nc === 1 ? '' : 's'}` : null,
+    ap ? `${ap} action point${ap === 1 ? '' : 's'}` : null,
+  ].filter(Boolean).join(' · ')
+  return {
+    text: `${s.number <= 1 ? 'First' : 'New'} submission on ${s.trialName}: ${s.processTitle ?? 'a checklist'}${s.storeName ? `, ${s.storeName}` : ''}`,
+    blocks: [
+      { type: 'section', text: { type: 'mrkdwn', text: [head, what, scores].filter(Boolean).join('\n') } },
+      { type: 'context', elements: [{ type: 'mrkdwn', text: `Submissions by @taqtics.co users aren't posted · <${s.url}|Open in tracker>` }] },
+    ],
+    unfurl_links: false,
+    unfurl_media: false,
+  }
+}
+
+/** Posts a submission in the trial's thread. Returns false (and logs why) if it could not. */
+export async function postThreadSubmission(thread: SlackThread, s: ThreadSubmission): Promise<boolean> {
+  return postInThread(thread, threadSubmissionMessage(s), 'slack_thread_submission_failed')
+}
+
+async function postInThread(thread: SlackThread, message: object, failure: string): Promise<boolean> {
   if (!slackConfigured()) return false
   try {
-    await call('chat.postMessage', { body: { channel: thread.channel, thread_ts: thread.ts, ...threadMentionMessage(m) } })
+    await call('chat.postMessage', { body: { channel: thread.channel, thread_ts: thread.ts, ...message } })
     return true
   } catch (e) {
-    console.error('slack_thread_mention_failed', e instanceof Error ? e.message : 'unknown')
+    console.error(failure, e instanceof Error ? e.message : 'unknown')
     return false
   }
 }

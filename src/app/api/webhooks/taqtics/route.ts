@@ -1,11 +1,13 @@
-import type { NextRequest } from 'next/server'
+import { after, type NextRequest } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { SUBMISSION_MAX_BYTES, dedupeKey, isSubdomain, readSubmission, validWebhookKey } from '@/lib/submissions'
 import { webhookSecret } from '@/lib/submission-webhook'
+import { postSubmissionToThreads } from '@/lib/submission-slack'
 
 /**
  * Taqtics process webhook: one URL per Taqtics account, ?account={subdomain}&key={that account's key}.
- * Stores each submission once and answers at once. Submissions reach the team in the evening Slack digest.
+ * Stores each submission once and answers at once. A new client submission on an active free trial is
+ * then posted in the trial's Slack thread (if linked); all of them reach the team in the morning digest.
  * Public (no sign-in): the key is the only access check, so the URL is treated like a password.
  */
 function check(request: NextRequest): { subdomain: string } | Response {
@@ -36,7 +38,8 @@ export async function POST(request: NextRequest) {
   if (!payload || typeof payload !== 'object') return Response.json({ error: 'Send the submission as a JSON object' }, { status: 400 })
 
   const f = readSubmission(payload)
-  const { data, error } = await createAdminClient().from('account_submissions').upsert({
+  const db = createAdminClient()
+  const { data, error } = await db.from('account_submissions').upsert({
     subdomain: ok.subdomain, dedupe_key: dedupeKey(f, raw),
     form_id: f.formId, process_title: f.processTitle, store_name: f.storeName, user_name: f.userName, user_email: f.userEmail,
     submitted_on: f.submittedOn, status: f.status, compliance: f.compliance, score: f.score, max_score: f.maxScore,
@@ -46,5 +49,7 @@ export async function POST(request: NextRequest) {
   if (error) { console.error('webhook store failed', ok.subdomain, error.message); return Response.json({ error: 'Could not store the submission' }, { status: 500 }) }
 
   const id = data?.[0]?.id as string | undefined
+  // After the answer, so Taqtics never waits on Slack. A duplicate delivery posts nothing.
+  if (id) after(() => postSubmissionToThreads(db, id))
   return Response.json({ received: true, duplicate: !id })
 }
