@@ -13,6 +13,7 @@ import { setRolloutDateAction } from './[id]/actions'
 import type { ClientMarkerKey } from '@/lib/types'
 import { randomUUID } from 'node:crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { contactFields, type ContactInput } from '@/lib/contacts'
 import { DOCUMENT_BUCKET, DOCUMENT_MAX_BYTES, DOCUMENT_TOO_BIG, documentContentType, documentPath, isDocumentPath } from '@/lib/client-documents'
 
 type Result = { error?: string }
@@ -51,6 +52,8 @@ async function touch(session: MutationSession, clientId: string) {
 
 export interface AccountFields {
   name?: string
+  /** Registered company name from the COF; finance knows the account by this. */
+  businessName?: string | null
   industry?: string | null
   country?: string | null
   salesSpoc?: string | null
@@ -72,6 +75,7 @@ export interface AccountFields {
 function accountPayload(fields: AccountFields): Record<string, unknown> {
   const payload: Record<string, unknown> = {}
   if (fields.name !== undefined) payload.name = requiredText(fields.name, 'Account name', 200)
+  if (fields.businessName !== undefined) payload.business_name = shortText(fields.businessName, 'Business name', 200)
   if (fields.industry !== undefined) payload.industry = shortText(fields.industry, 'Sector', 120)
   if (fields.country !== undefined) payload.country = shortText(fields.country, 'Country', 500)
   if (fields.salesSpoc !== undefined) payload.sales_spoc = shortText(fields.salesSpoc, 'Sales SPOC', 120)
@@ -118,7 +122,7 @@ async function linkConvertedTrial(session: MutationSession, trialId: string, cli
 }
 
 /** Creates an account with no COF needed. A COF and scope can be attached later as documents. From a trial, the trial is marked converted. */
-export async function createAccountAction(fields: AccountFields & { paidOn?: string | null; firstNote?: string | null; fromTrial?: string | null }): Promise<Result & { id?: string }> {
+export async function createAccountAction(fields: AccountFields & { paidOn?: string | null; firstNote?: string | null; fromTrial?: string | null; contact?: ContactInput | null }): Promise<Result & { id?: string }> {
   try {
     const session = await requireMutation()
     const fromTrial = fields.fromTrial || null
@@ -132,9 +136,21 @@ export async function createAccountAction(fields: AccountFields & { paidOn?: str
     if (!payload.name) throw new Error('Account name is required.')
     const ownerId = fields.ownerId || session.user.id
     if (ownerId !== session.user.id) await requireEligibleOwner(session, ownerId)
-    const { id } = requireSaved<{ id: string }>(await session.supabase.from('clients').insert({
-      ...payload, owner_id: ownerId, created_by: session.user.id, billing_type: 'Store-wise', last_activity_at: new Date().toISOString(),
-    }).select('id').single(), 'create the account')
+    // Checked before the account exists, so a bad phone number is fixed first.
+    const contact = fields.contact?.name?.trim() ? contactFields(fields.contact) : null
+    const row = { ...payload, owner_id: ownerId, created_by: session.user.id, billing_type: 'Store-wise', last_activity_at: new Date().toISOString() }
+    let inserted = await session.supabase.from('clients').insert(row).select('id').single()
+    // Until the business-name migration runs, save the account without it rather than fail.
+    if (inserted.error && 'business_name' in row && /business_name/.test(inserted.error.message)) {
+      console.error('business_name not saved: apply 20261216120000_client_business_name.sql')
+      const { business_name: _skipped, ...rest } = row
+      inserted = await session.supabase.from('clients').insert(rest).select('id').single()
+    }
+    const { id } = requireSaved<{ id: string }>(inserted, 'create the account')
+    if (contact) {
+      const { error } = await session.supabase.from('client_spocs').insert({ client_id: id, ...contact, sort_order: 1 })
+      if (error) console.error('Client contact could not be saved:', error.message)
+    }
     // Paid is the first marker; only the SPOC or an admin can tick markers, so this may wait for them.
     const paidOn = dateOnly(fields.paidOn, 'Paid on')
     if (paidOn) {
@@ -438,7 +454,7 @@ type Person = { full_name: string | null; email: string } | null
 async function emailPhaseGoLive(session: MutationSession, clientId: string, phaseId: string, date: string, previousDate: string | null, reason: string | null): Promise<boolean> {
   const [{ data: phase }, { data: client }, { data: paos }, { data: me }] = await Promise.all([
     session.supabase.from('client_phases').select('name, mrr_usd, additional_stores, modules, scope_label, owner:profiles!owner_id(full_name, email)').eq('id', phaseId).eq('client_id', clientId).single(),
-    session.supabase.from('clients').select('name, billing_type, country, sales_spoc, owner:profiles!owner_id(full_name, email)').eq('id', clientId).single(),
+    session.supabase.from('clients').select('*, owner:profiles!owner_id(full_name, email)').eq('id', clientId).single(),
     session.supabase.from('client_documents').select('reference, signed_on').eq('client_id', clientId).eq('phase_id', phaseId).eq('doc_type', 'pao').order('signed_on', { ascending: false }).limit(1),
     session.supabase.from('profiles').select('full_name, email').eq('id', session.user.id).single(),
   ])
@@ -447,6 +463,8 @@ async function emailPhaseGoLive(session: MutationSession, clientId: string, phas
   const pao = paos?.[0]
   const rows: [string, string][] = [
     ['Client', client.name],
+    ['Business name (COF)', client.business_name || '—'],
+    ['Account', client.account_url || '—'],
     ['Phase', phase.name],
     ['Go-live date', formatDate(date) + (previousDate ? ` (changed from ${formatDate(previousDate)})` : '')],
     ['MRR in this phase', formatUsd(phase.mrr_usd) ?? '—'],

@@ -52,6 +52,8 @@ export interface Client {
   /** The planned start; kickoff_date is the actual start (Day 1). */
   tentative_start?: string | null
   rollout?: 'single' | 'phased'
+  /** Registered company name from the COF (Part A); finance knows the account by this. */
+  business_name?: string | null
   cof_number?: string | null
   payment_reference?: string | null
   /** Customer Success Manager the account is handed to. */

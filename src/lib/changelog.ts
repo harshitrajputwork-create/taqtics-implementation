@@ -9,6 +9,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-15',
     version: 'v1.42',
     changes: [
+      "Add an implementation: upload the signed COF right in the form. It fills in what the COF says (account name from the subdomain, business name, country, Sales SPOC, Implementation SPOC from the project manager, stores, MRR, onboarding period, COF number, platform URL, the client contact and the signed date) and lists what you still fill in. When you add the account the COF is saved under Signed documents and the contact under Client contacts. Works with the older COF layout too; a scanned COF is saved but not read.",
+      "Accounts have a Business name: the registered company name on the COF, which finance knows the client by. It is shown under the account name, can be edited in Account details, and is in the go-live emails to finance.",
       "Free trials: a Trial summary for the closure call, in the Taqtics brand, with a PDF download. It shows what the prospect's team did (checklists submitted, active stores and people, compliance, on-time rate, action points), a day-by-day table, store by store and checklist results, their use cases, and next steps for going live. Built from client submissions only; no pricing.",
       "Search (Ctrl K) finds every account: implementation accounts and free trials, whatever their stage (handed over, converted, lost). Each result says which it is; words can be typed in any order.",
       "Free trials: an active trial shows what is still pending in one small line, on the list and on the trial page: its Taqtics URL, Form IDs on its use cases, or its Slack thread. Hover for what to do.",

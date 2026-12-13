@@ -5,6 +5,7 @@ import { buildScopePlan, scopeItemId, scopeWarnings } from './cof-plan'
 import { validateScope } from './cof-validation'
 import { parseCofConditions } from './cof-conditions'
 import type { CofContact, CofImportResult, CofScope, ScopeGroup } from './cof-types'
+import { cofDetails, type CofDetails } from './cof-details'
 
 export const MAX_COF_BYTES = 8 * 1024 * 1024
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
@@ -343,4 +344,26 @@ export async function parseCofFile(file: File, kind: 'upload' | 'proposal' = 'up
   if (lines.join('').length > MAX_TEXT) throw new Error('This COF contains too much text. Upload a smaller document.')
   const parsed = parseScopeLines(lines)
   return { scope: parsed.scope, source: { kind, fileName: clean(file.name).slice(0, 240), mimeType: pdf ? 'application/pdf' : DOCX_MIME, sha256, annexure: parsed.annexure, excerpt: parsed.excerpt }, warnings: parsed.warnings, plan: buildScopePlan(parsed.scope), contact: parseClientContact(lines, parsed.scope.contacts.clientSpoc) }
+}
+
+/**
+ * Reads only the account details (client, contact, subdomain, stores, MRR…) for prefilling
+ * "Add an implementation". Unlike parseCofFile it needs no scope sheet, so older COFs work too.
+ * A scanned COF has no text to read: it returns `unreadable` instead of throwing.
+ */
+export async function readCofDetails(file: File): Promise<{ details: CofDetails | null; unreadable?: string }> {
+  if (!file.size || file.size > MAX_COF_BYTES) throw new Error('Choose a COF file between 1 byte and 8 MB.')
+  const extension = file.name.split('.').pop()?.toLowerCase()
+  if (extension !== 'pdf' && extension !== 'docx') return { details: null, unreadable: 'Only PDF and Word COFs can be read.' }
+  const data = new Uint8Array(await file.arrayBuffer())
+  const pdf = extension === 'pdf'
+  if (pdf ? new TextDecoder().decode(data.slice(0, 5)) !== '%PDF-' : data[0] !== 0x50 || data[1] !== 0x4b) throw new Error('The file content does not match its extension. Upload the original COF export.')
+  let lines: string[]
+  try { lines = pdf ? await pdfLines(data) : docxLines(data) }
+  catch (error) {
+    if (error instanceof Error && /no readable text/i.test(error.message)) return { details: null, unreadable: 'This COF is a scanned image, so there is no text to read.' }
+    if (error instanceof Error && /password/i.test(error.message)) return { details: null, unreadable: 'This PDF is password protected.' }
+    return { details: null, unreadable: 'This COF could not be read.' }
+  }
+  return { details: cofDetails(withoutSignatureStamps(lines).concat(lines.filter(line => /^Completed:/i.test(line)))) }
 }

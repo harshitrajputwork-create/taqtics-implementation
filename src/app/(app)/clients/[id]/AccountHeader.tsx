@@ -99,7 +99,7 @@ export default function AccountHeader({ client, phases, phaseMarkers, goLive, li
             <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${STAGE_COLOR[stage]}`}>{status.phase ? `${status.phase.name} · ` : ''}{STAGE_LABEL[stage]}</span>
             {laterDue.map(p => <span key={p.id} className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800">{p.name} payment due</span>)}
           </div>
-          <p className="text-xs text-gray-500 mt-0.5">{[client.industry, client.country, client.cof_number && `COF ${client.cof_number}`, client.payment_reference && `Payment ref ${client.payment_reference}`].filter(Boolean).join(' · ')}{countryClock(client.country) && <span className="ml-2 text-indigo-600" suppressHydrationWarning>{countryClock(client.country)?.replace(' local time', '')}</span>}</p>
+          <p className="text-xs text-gray-500 mt-0.5">{[client.business_name && client.business_name.toLowerCase() !== client.name.toLowerCase() && client.business_name, client.industry, client.country, client.cof_number && `COF ${client.cof_number}`, client.payment_reference && `Payment ref ${client.payment_reference}`].filter(Boolean).join(' · ')}{countryClock(client.country) && <span className="ml-2 text-indigo-600" suppressHydrationWarning>{countryClock(client.country)?.replace(' local time', '')}</span>}</p>
           {client.modules && client.modules.length > 0 && <div className="flex flex-wrap gap-1 mt-1.5">{client.modules.map(m => <span key={m} className="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">{m}</span>)}</div>}
         </div>
         <div className="flex items-center gap-2 flex-wrap">
