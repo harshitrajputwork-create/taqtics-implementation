@@ -204,7 +204,7 @@ export function accountTodos({ client, documents, goLive, hasSignedScope, phases
   const start = startOf(client)
   const stage = accountStage(client, today)
   if (stage === 'cancelled' || stage === 'handed_over') return todos
-  if (!documents.some(d => d.doc_type === 'cof') && !hasSignedScope) todos.push({ key: 'cof', text: 'Attach the signed COF', detail: 'Add it under Signed documents', due: start, overdue: !!start && start < now, href: '#documents' })
+  if (!documents.some(d => d.doc_type === 'cof') && !hasSignedScope) todos.push({ key: 'cof', text: 'Attach the signed COF', detail: 'Add it under Signed documents; it can fill in the account details', due: start, overdue: !!start && start < now, href: '#documents' })
   if (!documents.some(d => d.doc_type === 'scope') && !hasSignedScope) todos.push({ key: 'scope', text: 'Upload the signed scope document', detail: 'The scope governs what this onboarding covers', due: start, overdue: !!start && start < now, href: '#documents' })
   for (const p of phases) {
     if (phaseStage(p, phaseMarkers[p.id] ?? [], today) === 'payment_due') {

@@ -17,6 +17,7 @@ import { createClient } from '@/lib/supabase/client'
 import { DOCUMENT_BUCKET, DOCUMENT_MAX_BYTES, DOCUMENT_TOO_BIG } from '@/lib/client-documents'
 import { MAX_COF_UPLOAD_BYTES } from '@/lib/cof-upload'
 import { accountNameFor, type CofDetails } from '@/lib/cof-details'
+import { matchMember, matchSpoc } from '@/lib/cof-fill'
 import type { ConfigOption, Profile } from '@/lib/types'
 
 const inputCls = 'w-full text-sm border border-gray-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white'
@@ -30,13 +31,6 @@ export type AccountPrefill = Partial<Record<'name' | 'industry' | 'country' | 's
 
 /** The COF chosen in the form: read to prefill it, then saved under Signed documents once the account exists. */
 type AttachedCof = { file: File; reading: boolean; details: CofDetails | null; note: string | null }
-
-/** The Sales SPOC option for the COF's sales executive: the same name, or the same first name. */
-function matchSpoc(name: string, labels: string[]): string {
-  const want = name.trim().toLowerCase()
-  if (!want) return ''
-  return labels.find(l => l.toLowerCase() === want) ?? labels.find(l => l.toLowerCase().split(/\s+/)[0] === want.split(/\s+/)[0]) ?? ''
-}
 
 /**
  * Add an implementation without a COF. Uploading a COF to prefill is still available.
@@ -95,7 +89,7 @@ const AddAccountPanel = forwardRef<HTMLDivElement, {
     if (details?.salesExecutive && !spoc) details = { ...details, salesExecutive: '', missing: [...details.missing, `Sales SPOC (the COF says ${details.salesExecutive})`] }
     // The project manager becomes the Implementation SPOC when they are a member: by email, else by name.
     const pm = details?.projectManager
-    const owner = pm ? members.find(m => pm.email && m.email.toLowerCase() === pm.email) ?? members.find(m => pm.name && (m.full_name ?? '').toLowerCase() === pm.name.toLowerCase()) : undefined
+    const owner = matchMember(pm ?? null, members)
     if (pm && !owner) details = { ...details!, missing: [...details!.missing, `Implementation SPOC (the COF says ${pm.name || pm.email})`] }
     setCof(current => current?.file === file ? { file, reading: false, details, note } : current)
     if (!details) return

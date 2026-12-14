@@ -86,6 +86,32 @@ const tests = [
     assert.equal(accountNameFor({ subdomain: '', businessName: 'Family Food Centre WLL' }), 'Family Food Centre')
     assert.equal(accountNameFor({ subdomain: '', businessName: 'AHG Flavours (pvt) Limited' }), 'AHG Flavours')
   }],
+  ['an existing account: the COF fills empty fields, lists different ones unticked, and skips matching ones', () => {
+    const { cofAccountChanges } = loadTs('src/lib/cof-fill.ts')
+    const d = cofDetails(current)
+    const members = [{ id: 'lak', email: 'lakshmi.s@taqtics.co', full_name: 'Lakshmi Sharma' }, { id: 'har', email: 'harshit.rajput@taqtics.co', full_name: 'Harshit Rajput' }]
+    // Like Baskin Robbins: created in a hurry with a sector, country, Sales SPOC and owner only.
+    const now = { business_name: null, country: 'Pakistan', sales_spoc: 'Shivangee', owner_id: 'lak', stores_subscribed: null, mrr_usd: 450, onboarding_period_days: 30, cof_number: null, account_url: 'https://ahg-flavors.taqtics.co/', modules: [] }
+    const changes = cofAccountChanges(d, now, { spocLabels: ['Shivangee', 'Riti Mishra'], members })
+    const byKey = Object.fromEntries(changes.map(c => [c.key, c]))
+    assert.deepEqual(Object.keys(byKey).sort(), ['businessName', 'cofNumber', 'modules', 'mrrUsd', 'ownerId', 'storesSubscribed'])
+    assert.equal(byKey.businessName.empty, true)
+    assert.equal(byKey.storesSubscribed.value, 30)
+    assert.equal(byKey.mrrUsd.empty, false, 'an MRR already entered is listed, not ticked')
+    assert.equal(byKey.mrrUsd.current, '450')
+    assert.equal(byKey.ownerId.value, 'har')
+    assert.equal(byKey.ownerId.empty, false, 'someone already owns it')
+    assert.deepEqual(byKey.modules.value, ['Checklists & Forms', 'Operational Audit', 'Noticeboard'])
+    assert.ok(!byKey.onboardingPeriodDays, 'a set onboarding period is never offered: changing it needs a reason')
+  }],
+  ['the Signed documents card reads a COF and fills the account on save', () => {
+    const card = read('src/app/(app)/clients/[id]/AccountSideCards.tsx')
+    assert.match(card, /if \(f\.docType === 'cof'\) void readCof\(next\)/)
+    assert.match(card, /setPicked\(new Set\(found\.filter\(c => c\.empty\)/, 'only empty fields are ticked by default')
+    assert.match(card, /updateAccountAction\(clientId, fields, null\)/)
+    assert.match(card, /addSpocAction\(clientId/)
+    assert.match(read('src/app/(app)/clients/[id]/page.tsx'), /fill=\{\{ client: typedClient/)
+  }],
   ['dates in words and ISO are read', () => {
     assert.equal(isoDate('18 November 2026'), '2026-11-18')
     assert.equal(isoDate('4 Nov 2026'), '2026-11-04')
