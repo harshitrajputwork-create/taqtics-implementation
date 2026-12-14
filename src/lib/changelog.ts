@@ -6,15 +6,33 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-15',
+    version: 'v1.42',
+    changes: [
+      "Add an implementation: upload the signed COF right in the form. It fills in what the COF says (account name from the subdomain, business name, country, Sales SPOC, Implementation SPOC from the project manager, stores, MRR, onboarding period, COF number, platform URL, the client contact and the signed date) and lists what you still fill in. When you add the account the COF is saved under Signed documents and the contact under Client contacts. Works with the older COF layout too; a scanned COF is saved but not read.",
+      "Existing accounts: choose a COF under Signed documents (type COF) and it is read too. It lists what it would fill in, the empty fields ticked and anything the account already has shown crossed out (tick to replace), plus the client contact if it is new. Save and fill details saves the COF and fills the ticked fields.",
+      "Signed documents has an Invoice type. An invoice uploaded there is read: its number, date and total fill the document, a paid invoice offers to tick Paid, and it can fill the account's empty details (business name, country, stores, a USD MRR, modules, payment reference). Once payment is in, the To-do asks for the first billing-cycle invoice.",
+      "Accounts have a Business name: the registered company name on the COF, which finance knows the client by. It is shown under the account name, can be edited in Account details, and is in the go-live emails to finance.",
+      "Free trials: a Trial summary for the closure call, in the Taqtics brand, with a PDF download. It shows what the prospect's team did (checklists submitted, active stores and people, compliance, on-time rate, action points), a day-by-day table, store by store and checklist results, their use cases, and next steps for going live. Built from client submissions only; no pricing.",
+      "Search (Ctrl K) finds every account: implementation accounts and free trials, whatever their stage (handed over, converted, lost). Each result says which it is; words can be typed in any order.",
+      "Free trials: an active trial shows what is still pending in one small line, on the list and on the trial page: its Taqtics URL, Form IDs on its use cases, or its Slack thread. Hover for what to do.",
+      "Implementation accounts can't be handed over until the go-live date is logged (on a phased account, every phase's), since billing starts from go-live.",
+      "Free trials: add many use cases at once. In Taqtics, select the rows in the Process (or Audit) list and copy them, click Add use case and paste into the new row: each Form ID becomes its own row with its name. The other columns are ignored, and Form IDs already on the trial are skipped.",
+      "Free trials: each client submission is posted in the trial's linked Slack thread as it comes in (checklist, store, who, compliance, non-compliances, action points, and which number it is; the first is called out). Submissions by anyone@taqtics.co, and trials that are no longer Active, are not posted.",
+      "Slack digest moves to the morning, 9:45 IST: Tuesday to Friday it covers yesterday, and on Monday it is a weekly summary of last week (submissions compared with the week before, and the trials ending this week). Nothing at the weekend. Running trials are a compact grid, two to a row, so the whole digest fits on one screen. It goes out through Vercel Cron, with GitHub as the backup.",
+      "Connect Claude: members and admins can make a personal token (Settings → Connect Claude, or search Connect Claude) and add the tracker to Claude as an MCP server. Claude can then list trials and accounts, open one, read notes, see store counts and job health, and add a note as you. Tokens can be revoked at any time.",
+    ],
+  },
+  {
     date: '2026-12-14',
     version: 'v1.41',
     changes: [
       "Note times are India time everywhere. A reloaded page showed UTC (17:11 instead of 22:41), and notes after midnight were grouped under the day before.",
       "Free trials: the Use box ticks itself when the first client submission counts for the trial, dated that day and signed Live submissions. Submissions by anyone@taqtics.co don't tick it.",
-      "Free trials: a running trial with no client submission for more than 4 days is marked Quiet, on the list (with a Quiet card), on the trial page and in the evening digest.",
+      "Free trials: a running trial with no client submission for more than 4 days is marked Quiet, on the list (with a Quiet card), on the trial page and in the Slack digest.",
       "Implementation accounts get live submissions too: the same Taqtics webhook on the account's own subdomain. The account page shows the counts, the latest submissions and the webhook URL to copy, for Customer Success after handover.",
       "Store count tab: a Change column shows functional stores gained or lost since the previous snapshot.",
-      "Settings → Health (admins): the last webhook submission per account, the last evening digest and who isn't found in Slack, the last store-count run and what wasn't recorded, the Monday API key check, accounts without a Taqtics URL, and whether the Vercel settings are present.",
+      "Settings → Health (admins): the last webhook submission per account, the last Slack digest and who isn't found in Slack, the last store-count run and what wasn't recorded, the Monday API key check, accounts without a Taqtics URL, and whether the Vercel settings are present.",
       "Store counts: a scheduled run that GitHub starts late still records the 1st or 15th it was meant for, instead of a new date. Every Monday each account's API key is checked so a rotated key shows up before the 1st.",
       "Slack: people whose Slack email is name@taqtics.in while the tracker has name@taqtics.co (or the other way round) now get mentions and the digest, and their thread replies are signed with their name.",
     ],

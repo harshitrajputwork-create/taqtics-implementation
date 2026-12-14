@@ -1,5 +1,5 @@
 // Slack threads on accounts: reading pasted links, mentions posted in the thread, thread replies saved
-// as notes, Slack's request signature, and the evening digest DM.
+// as notes, Slack's request signature, and the morning digest DM.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -71,17 +71,29 @@ const pass = name => { console.log(`PASS ${name}`); passed++ }
   const key = d.digestKey('secret')
   assert.match(key, /^[0-9a-f]{40}$/); assert.notEqual(key, d.digestKey('other'))
   assert.equal(d.validDigestKey(key, 'secret'), true); assert.equal(d.validDigestKey(key, 'other'), false); assert.equal(d.validDigestKey(null, 'secret'), false); assert.equal(d.validDigestKey(key, null), false)
-  const at = new Date('2026-12-10T13:30:00Z')
+  const at = new Date('2026-12-10T04:00:00Z')
   const trials = [
-    { id: 't2', name: 'Quiet trial', today: 0, total: 4, lastAt: '2026-12-08T10:00:00Z', sales: 'Riti', impl: null },
-    { id: 't1', name: 'Petromin', today: 5, total: 23, lastAt: '2026-12-10T11:30:00Z', sales: 'Shivangee', impl: 'Lakshmi Sharma' },
+    { id: 't2', name: 'Quiet trial', count: 0, total: 4, lastAt: '2026-12-08T10:00:00Z', sales: 'Riti', impl: null, quiet: 6 },
+    { id: 't1', name: 'Petromin', count: 5, total: 23, lastAt: '2026-12-09T11:30:00Z', sales: 'Shivangee', impl: 'Lakshmi Sharma' },
   ]
   const mentions = [{ actor_name: 'CEO', client_name: 'Family Food Centre WLL', preview: 'why is this happening?', link_path: '/clients/c1#note-n1', context: 'Team note' }]
-  const dm = d.buildSlackDigest({ dateLabel: 'Thu 10 Dec', mentions, trials, appUrl: 'https://app.example', now: at })
-  const all = dm.blocks.map(b => b.text?.text ?? '').join('\n')
-  assert.match(all, /\*Mentions \(1\)\*\n• \*CEO\* on <https:\/\/app\.example\/clients\/c1#note-n1\|Family Food Centre WLL>: why is this happening\?/)
-  assert.match(all, /\*Running free trials: 5 submissions in the last 24 hours\*\n• <https:\/\/app\.example\/trial\/t1\|Petromin>: \*5 today\* · 23 so far · last 2 h ago · Sales Shivangee, Impl Lakshmi Sharma\n• <https:\/\/app\.example\/trial\/t2\|Quiet trial>: none today · 4 so far · last 2 days ago · Sales Riti/)
-  assert.equal(dm.text, 'Your tracker digest · Thu 10 Dec · 1 mention · 5 submissions on 2 running trials')
+  const dm = d.buildSlackDigest({ dateLabel: 'Thu 10 Dec', mentionsLabel: 'Mentions yesterday', mentions, trials, appUrl: 'https://app.example', now: at })
+  const all = dm.blocks.map(b => [b.text?.text ?? '', ...(b.fields ?? []).map(f => f.text)].join(' | ')).join('\n')
+  assert.match(all, /\*Mentions yesterday \(1\)\*\n• \*CEO\* on <https:\/\/app\.example\/clients\/c1#note-n1\|Family Food Centre WLL>: why is this happening\?/)
+  assert.match(all, /\*2 running free trials\*  ·  \*5\* submissions yesterday  ·  1 with none  ·  1 quiet over 4 days/, 'one summary line')
+  assert.match(all, / \| \*<https:\/\/app\.example\/trial\/t1\|Petromin>\*\n\*5\* yesterday · 23 so far\nSales Shivangee · Impl Lakshmi Sharma \| \*<https:\/\/app\.example\/trial\/t2\|Quiet trial>\*  ·  \*Quiet 6 days\*\nNone yesterday · 4 so far · last 42 h ago\nSales Riti/, 'then a compact grid, two trials to a row, busiest first')
+  const gridSections = dm.blocks.filter(b => b.type === 'section' && b.fields)
+  assert.equal(gridSections.length, 1); assert.equal(gridSections[0].fields.length, 2)
+  const many = d.buildSlackDigest({ dateLabel: 'x', mentions, trials: Array.from({ length: 30 }, (_, i) => ({ id: `t${i}`, name: `T${i}`, count: 0, total: 0, lastAt: null, sales: null, impl: null })), appUrl: 'https://app.example', now: at })
+  assert.ok(many.blocks.every(b => !b.fields || b.fields.length <= 10), 'at most 10 fields per section (Slack\'s limit)')
+  assert.equal(many.blocks.filter(b => b.fields).length, 2, '20 trials make two grid sections'); assert.match(JSON.stringify(many.blocks), /…and 10 more running trials/)
+  assert.equal(dm.text, 'Your tracker digest · Thu 10 Dec · 1 mention · 5 submissions yesterday on 2 running trials')
+  const wk = d.buildSlackDigest({ kind: 'weekly', dateLabel: '30 Nov – 6 Dec', mentionsLabel: 'Mentions since Friday', mentions: [], trials: [{ ...trials[1], count: 40, before: 25, endsOn: 'Wed 9 Dec' }, { ...trials[0], before: 3 }], appUrl: 'https://app.example', now: at })
+  const wkAll = wk.blocks.map(b => [b.text?.text ?? '', ...(b.fields ?? []).map(f => f.text)].join(' | ')).join('\n')
+  assert.equal(wk.text, 'Your weekly summary · 30 Nov – 6 Dec · 40 submissions last week on 2 running trials')
+  assert.match(wkAll, /\*40\* submissions last week \(week before 28\)/, 'the week compared with the week before')
+  assert.match(wkAll, /\*Ending this week:\* Petromin \(Wed 9 Dec\)/, 'trials ending this week, for the closure call')
+  assert.match(wkAll, /\*40\* last week \(week before 25\) · 23 so far/)
   assert.equal(d.buildSlackDigest({ dateLabel: 'x', mentions: [], trials: [], appUrl: 'https://app.example' }), null, 'nothing to say, nothing sent')
   assert.ok(d.buildSlackDigest({ dateLabel: 'x', mentions, trials: [], appUrl: 'https://app.example' }), 'mentions alone still send a digest')
   const cron = read('src/app/api/cron/slack-digest/route.ts')
@@ -89,11 +101,18 @@ const pass = name => { console.log(`PASS ${name}`); passed++ }
   assert.match(cron, /\.in\('role', \['admin', 'member'\]\)/, 'admins and members get it, visitors do not')
   assert.match(cron, /filter\(t => isRunning\(/, 'only running trials are listed')
   assert.match(cron, /\.eq\('internal', false\)/, 'submissions by @taqtics.co users are not counted')
+  assert.match(cron, /process\.env\.CRON_SECRET/); assert.match(cron, /if \(!secret \|\|/, 'Vercel Cron needs CRON_SECRET; without it GET is refused')
+  assert.match(cron, /const DIGEST_FROM_HOUR_IST = 9/); assert.match(cron, /getUTCHours\(\) < DIGEST_FROM_HOUR_IST/)
+  assert.match(cron, /weekday === 0 \|\| weekday === 6/, 'nothing at the weekend')
+  assert.match(cron, /weekday === 1 \? 'weekly' : 'daily'/, 'Monday is the weekly summary')
+  assert.match(cron, /today\\'s digest already went out/, 'once a day')
+  assert.deepEqual(JSON.parse(read('vercel.json')).crons, [{ path: '/api/cron/slack-digest', schedule: '15 4 * * 1-5' }])
   const wf = read('.github/workflows/slack-digest.yml')
-  assert.match(wf, /cron: '30 13 \* \* \*'/); assert.match(wf, /x-digest-key: \$KEY/)
+  assert.match(wf, /workflow_dispatch' && '\?force=1'/, 'a manual run sends now')
+  assert.match(wf, /cron: '15 4 \* \* 1-5'/); assert.match(wf, /x-digest-key: \$KEY/); assert.match(wf, /options: \[auto, daily, weekly\]/)
   assert.ok(!fs.existsSync(path.join(root, 'scripts/submission-digest.cjs')), 'the email digest is gone')
   assert.ok(!/alertFirstSubmission/.test(read('src/app/api/webhooks/taqtics/route.ts')), 'and so is the first-submission email')
-  pass('the 19:00 IST digest DMs each admin and member their mentions and the running trials, busiest first')
+  pass('the 09:45 IST digest (weekly on Monday, yesterday Tuesday to Friday) DMs each admin and member a compact grid of the running trials')
 
   console.log(`\n${passed} Slack thread checks passed.`)
 })().catch(e => { console.error('FAIL', e.message); process.exit(1) })

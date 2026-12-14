@@ -64,7 +64,7 @@ function footerLine(font: string, label: string, pageText: string, widthMm: numb
   return canvas.toDataURL('image/png')
 }
 
-export default function ReportDownloadButton({ clientName, report }: { clientName: string; report: 'client-update' | 'go-live-report' | 'go-live-confirmation' }) {
+export default function ReportDownloadButton({ clientName, report }: { clientName: string; report: 'client-update' | 'go-live-report' | 'go-live-confirmation' | 'trial-summary' }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 

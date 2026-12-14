@@ -35,7 +35,12 @@ export function useMarkers(target: MarkerTarget) {
     setError(null)
     start(async () => {
       const result = await setMarkerAction(target.clientId, key, done, date, target.phaseId ?? null, csmName ?? null)
-      if (result.error) { setItems(previous); setError(result.error); return }
+      if (result.error) {
+        setItems(previous); setError(result.error)
+        // The boxes only have room for "Not saved"; a blocked handover says what to do.
+        if (key === 'handed_over') window.alert(result.error)
+        return
+      }
       router.refresh()
     })
   }

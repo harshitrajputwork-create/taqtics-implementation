@@ -40,8 +40,10 @@ const pass = name => { console.log(`PASS ${name}`); passed++ }
   let duplicate = false
   const admin = { from: () => ({ upsert: (row, opts) => { stored.push({ row, opts }); return { select: async () => ({ data: duplicate ? [] : [{ id: 'sub-1' }], error: null }) } } }) }
   const webhook = loadTs('src/lib/submission-webhook.ts', { 'server-only': {}, '@/lib/email': { APP_URL: 'https://app.example' } })
+  const afterQueue = [], threadPosts = []
   const route = loadTs('src/app/api/webhooks/taqtics/route.ts', {
-    'next/server': {},
+    'next/server': { after: fn => afterQueue.push(fn) },
+    '@/lib/submission-slack': { postSubmissionToThreads: async (db, id) => { threadPosts.push(id); return 1 } },
     '@/lib/supabase/admin': { createAdminClient: () => admin },
     '@/lib/submission-webhook': webhook,
   })
@@ -59,8 +61,11 @@ const pass = name => { console.log(`PASS ${name}`); passed++ }
   assert.deepEqual(ok, { status: 200, body: { received: true, duplicate: false } })
   assert.equal(stored[0].row.subdomain, 'impl3'); assert.equal(stored[0].row.dedupe_key, 'form:F1#3'); assert.equal(stored[0].row.process_title, 'Opening')
   assert.deepEqual(stored[0].opts, { onConflict: 'subdomain,dedupe_key', ignoreDuplicates: true })
+  assert.equal(afterQueue.length, 1, 'the Slack thread post runs after the answer'); await afterQueue[0]()
+  assert.deepEqual(threadPosts, ['sub-1'])
   duplicate = true
   assert.deepEqual((await post(`account=impl3&key=${key}`, JSON.stringify({ Title: 'Opening', 'Form Id': 'F1', 'Submission Index': 3 }))).body, { received: true, duplicate: true })
+  assert.equal(afterQueue.length, 1, 'a duplicate delivery posts nothing')
   const ping = await route.GET(req(`account=impl3&key=${key}`, '', 'GET'))
   assert.equal(ping.status, 200); assert.equal((await ping.json()).account, 'impl3')
   pass('the webhook checks the account key and stores each submission once')

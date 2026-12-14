@@ -227,3 +227,21 @@ export const USE_CASE_STATUSES: { value: string; label: string }[] = [
 
 export const NOTE_TEAMS = [{ value: 'impl', label: 'IMPL note' }, { value: 'sales', label: 'Sales note' }] as const
 export const NOTE_KINDS = [{ value: 'note', label: 'Note' }, { value: 'meeting', label: 'Meeting' }, { value: 'call', label: 'Call' }, { value: 'email', label: 'Email' }] as const
+
+/** Setup a trial still needs so its submissions are counted and posted. */
+export type SetupGap = { key: 'url' | 'form_ids' | 'thread'; label: string; hint: string }
+
+/**
+ * What is still missing on an Active trial (planning or running): its Taqtics account URL, at least
+ * one use case with a Form ID, and a linked Slack thread. Empty once it's all there, or when the trial has ended.
+ */
+export function trialSetupGaps(trial: Pick<TrialAccount, 'status' | 'trial_url' | 'slack_thread_url'>, formIds: number): SetupGap[] {
+  if (trial.status !== 'Active') return []
+  const gaps: SetupGap[] = []
+  let host = ''
+  try { host = trial.trial_url ? new URL(trial.trial_url).hostname.toLowerCase() : '' } catch { /* not a URL */ }
+  if (!/^[a-z0-9-]{1,63}\.taqtics\.co$/.test(host)) gaps.push({ key: 'url', label: 'Taqtics URL', hint: "Add the trial's Taqtics account URL (Edit details), or its submissions can't be counted." })
+  if (!formIds) gaps.push({ key: 'form_ids', label: 'Form IDs', hint: 'Add the checklists as use cases with their Form IDs: click Add use case and paste the rows copied from Taqtics.' })
+  if (!trial.slack_thread_url) gaps.push({ key: 'thread', label: 'Slack thread', hint: 'Link the Slack thread (above the notes) so mentions and submissions are posted there.' })
+  return gaps
+}

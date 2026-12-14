@@ -293,7 +293,9 @@ export default async function ClientDetailPage({
             <JourneyCard client={typedClient} />
             <ClientSpocs spocs={clientSpocs} clientId={id} canEdit={canEdit} />
             <AccountStatusCard client={typedClient} canEdit={canEdit} />
-            <DocumentsCard clientId={id} documents={documents} currentUserId={currentUserId} canEdit={canEdit} canAdd={canWrite} phases={phases} />
+            <DocumentsCard clientId={id} documents={documents} currentUserId={currentUserId} canEdit={canEdit} canAdd={canWrite} phases={phases}
+              fill={{ client: typedClient, spocLabels: configOptions.filter(o => o.config_key === 'sales_spoc').map(o => o.label), moduleLabels: configOptions.filter(o => o.config_key === 'module').map(o => o.label), members, contacts: clientSpocs,
+                paidMarked: (typedClient.markers ?? []).some(m => m.marker === 'paid' && !m.phase_id), phased: phases.length > 0 || typedClient.rollout === 'phased' }} />
           </div>
         </div>
       )}

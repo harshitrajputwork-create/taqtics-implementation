@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { checkedNoteImages, removeNoteImages } from '@/lib/note-images-server'
 import { goLiveMessage } from '@/lib/go-live-email'
+import { handoverBlockedReason } from '@/lib/handover'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { pushPendingNotes, deleteHubspotNoteCopy } from '@/lib/hubspot-sync'
@@ -102,7 +103,7 @@ export async function setRolloutDateAction(clientId: string, confirmedDate: stri
 
 async function emailGoLive(session: MutationSession, clientId: string, date: string, previousDate: string | null, notes: string | null) {
   const [{ data: client }, { data: counts }, { data: me }] = await Promise.all([
-    session.supabase.from('clients').select('name, account_url, sales_spoc, modules, ticket_size, billing_type, country, owner:profiles!owner_id(full_name, email)').eq('id', clientId).single(),
+    session.supabase.from('clients').select('*, owner:profiles!owner_id(full_name, email)').eq('id', clientId).single(),
     session.supabase.from('store_counts').select('snapshot_date, functional').eq('client_id', clientId).order('snapshot_date', { ascending: false }).limit(1),
     session.supabase.from('profiles').select('full_name, email').eq('id', session.user.id).single(),
   ])
@@ -111,6 +112,7 @@ async function emailGoLive(session: MutationSession, clientId: string, date: str
   const stores = counts?.[0]
   const rows: [string, string][] = [
     ['Client', client.name],
+    ['Business name (COF)', client.business_name || '—'],
     ['Go-live date', formatDate(date) + (previousDate ? ` (changed from ${formatDate(previousDate)})` : '')],
     ['Functional stores', stores ? `${stores.functional} (as of ${formatDate(stores.snapshot_date)})` : 'Not recorded yet'],
     ['Billing type', client.billing_type || '—'],
@@ -132,6 +134,8 @@ async function emailGoLive(session: MutationSession, clientId: string, date: str
 export async function markHandedOverAction(clientId: string, kamName: string, handoverDate: string) {
   const session = await clientSession(clientId)
   const name = requiredText(kamName, 'Account manager name', 200)
+  const blocked = await handoverBlockedReason(session.supabase, clientId)
+  if (blocked) throw new Error(blocked)
   requireSaved(await session.supabase.from('clients').update({ is_handed_over: true, status_override: 'handed_over', handed_over_to_kam: name, handover_date: dateOnly(handoverDate, 'Handover date', false) }).eq('id', clientId).select('id').single(), 'save the handover')
   await logAction(session, clientId, 'handed over to account manager', name)
   await refreshClient(session, clientId)

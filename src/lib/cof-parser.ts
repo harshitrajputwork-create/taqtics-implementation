@@ -5,6 +5,8 @@ import { buildScopePlan, scopeItemId, scopeWarnings } from './cof-plan'
 import { validateScope } from './cof-validation'
 import { parseCofConditions } from './cof-conditions'
 import type { CofContact, CofImportResult, CofScope, ScopeGroup } from './cof-types'
+import { cofDetails, type CofDetails } from './cof-details'
+import { invoiceDetails, type InvoiceDetails } from './invoice-details'
 
 export const MAX_COF_BYTES = 8 * 1024 * 1024
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
@@ -343,4 +345,43 @@ export async function parseCofFile(file: File, kind: 'upload' | 'proposal' = 'up
   if (lines.join('').length > MAX_TEXT) throw new Error('This COF contains too much text. Upload a smaller document.')
   const parsed = parseScopeLines(lines)
   return { scope: parsed.scope, source: { kind, fileName: clean(file.name).slice(0, 240), mimeType: pdf ? 'application/pdf' : DOCX_MIME, sha256, annexure: parsed.annexure, excerpt: parsed.excerpt }, warnings: parsed.warnings, plan: buildScopePlan(parsed.scope), contact: parseClientContact(lines, parsed.scope.contacts.clientSpoc) }
+}
+
+/**
+ * Reads only the account details (client, contact, subdomain, stores, MRR…) for prefilling
+ * "Add an implementation". Unlike parseCofFile it needs no scope sheet, so older COFs work too.
+ * A scanned COF has no text to read: it returns `unreadable` instead of throwing.
+ */
+/** The text lines of a PDF or Word document, or why there are none (a scan, a password). */
+export async function documentLines(file: File): Promise<{ lines: string[] } | { unreadable: string }> {
+  if (!file.size || file.size > MAX_COF_BYTES) throw new Error('Choose a file between 1 byte and 8 MB.')
+  const extension = file.name.split('.').pop()?.toLowerCase()
+  if (extension !== 'pdf' && extension !== 'docx') return { unreadable: 'Only PDF and Word files can be read.' }
+  const data = new Uint8Array(await file.arrayBuffer())
+  const pdf = extension === 'pdf'
+  if (pdf ? new TextDecoder().decode(data.slice(0, 5)) !== '%PDF-' : data[0] !== 0x50 || data[1] !== 0x4b) throw new Error('The file content does not match its extension. Upload the original export.')
+  try { return { lines: pdf ? await pdfLines(data) : docxLines(data) } }
+  catch (error) {
+    if (error instanceof Error && /no readable text/i.test(error.message)) return { unreadable: 'It is a scanned image, so there is no text to read.' }
+    if (error instanceof Error && /password/i.test(error.message)) return { unreadable: 'This PDF is password protected.' }
+    return { unreadable: 'It could not be read.' }
+  }
+}
+
+/**
+ * Reads only the account details (client, contact, subdomain, stores, MRR…) for prefilling
+ * "Add an implementation". Unlike parseCofFile it needs no scope sheet, so older COFs work too.
+ * A scanned COF has no text to read: it returns `unreadable` instead of throwing.
+ */
+export async function readCofDetails(file: File): Promise<{ details: CofDetails | null; unreadable?: string }> {
+  const read = await documentLines(file)
+  if ('unreadable' in read) return { details: null, unreadable: `This COF: ${read.unreadable}`.replace('This COF: It', 'This COF') }
+  return { details: cofDetails(withoutSignatureStamps(read.lines).concat(read.lines.filter(line => /^Completed:/i.test(line)))) }
+}
+
+/** Reads an invoice for the Signed documents card: number, date, paid or not, and what it bills. */
+export async function readInvoiceDetails(file: File): Promise<{ details: InvoiceDetails | null; unreadable?: string }> {
+  const read = await documentLines(file)
+  if ('unreadable' in read) return { details: null, unreadable: `This invoice: ${read.unreadable}`.replace('This invoice: It', 'This invoice') }
+  return { details: invoiceDetails(read.lines) }
 }

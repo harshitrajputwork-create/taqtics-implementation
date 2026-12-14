@@ -6,7 +6,8 @@ import { Plus, X } from 'lucide-react'
 import Select from '@/components/ui/Select'
 import { USE_CASE_STATUSES } from '@/lib/trials'
 import { actionErrorMessage } from '@/lib/action-error'
-import { addTrialUseCaseAction, deleteTrialUseCaseAction, updateTrialAccountAction, updateTrialUseCaseAction } from '../actions'
+import { addTrialUseCaseAction, deleteTrialUseCaseAction, pasteUseCasesAction, updateTrialAccountAction, updateTrialUseCaseAction } from '../actions'
+import { pastedModule, pastedRows } from '@/lib/use-case-paste'
 import type { TrialUseCase, UseCaseStatus } from '@/lib/types'
 
 const cell = 'w-full text-sm bg-transparent border border-transparent rounded-md px-2 py-1 hover:border-gray-200 focus:border-purple-300 focus:outline-none focus:ring-1 focus:ring-purple-400 disabled:hover:border-transparent'
@@ -34,6 +35,23 @@ function UseCaseRow({ index, useCase, trialId, modules, canEdit, onRemoved }: { 
   const blur = (field: Field) => () => { if (row[field] !== saved[field]) save({ [field]: row[field] }) }
   const edit = (field: Field) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setRow(prev => ({ ...prev, [field]: e.target.value }))
 
+  // Rows copied from Taqtics and pasted into the Use case or Form ID box: this row takes the first form
+  // and each other form gets its own row. Only the Form ID and the name are read.
+  function paste(e: React.ClipboardEvent<HTMLInputElement>) {
+    if (!canEdit) return
+    const rows = pastedRows(e.clipboardData.getData('text'))
+    if (!rows) return
+    e.preventDefault()
+    setError(null)
+    setRow(prev => ({ ...prev, title: rows[0].title, formId: rows[0].formId }))
+    start(async () => {
+      const result = await pasteUseCasesAction(trialId, useCase.id, rows, pastedModule(rows, modules, row.module || 'Tasks & Checklists'))
+      if (result.error) { setError(result.error); return }
+      if (result.skipped) setError(`${result.skipped} already on this trial, skipped.`)
+      router.refresh()
+    })
+  }
+
   function remove() {
     if (!window.confirm(`Remove the use case "${row.title || 'Untitled'}"?`)) return
     start(async () => {
@@ -48,14 +66,14 @@ function UseCaseRow({ index, useCase, trialId, modules, canEdit, onRemoved }: { 
     <tbody className="border-b border-gray-100 last:border-b-0">
       <tr className="align-top">
         <td className="pl-4 pr-1 pt-2.5 text-xs text-gray-400 w-6">{index + 1}</td>
-        <td className="px-1 py-1.5 min-w-[200px]"><input value={row.title} onChange={edit('title')} onBlur={blur('title')} disabled={!canEdit || pending} placeholder="e.g. Daily store opening checklist" aria-label="Use case" className={`${cell} font-medium text-gray-900`} /></td>
+        <td className="px-1 py-1.5 min-w-[200px]"><input value={row.title} onChange={edit('title')} onBlur={blur('title')} onPaste={paste} disabled={!canEdit || pending} placeholder="Name, or paste rows copied from Taqtics" aria-label="Use case" className={`${cell} font-medium text-gray-900`} /></td>
         <td className="px-1 py-1.5 min-w-[160px]">
           <Select value={row.module} disabled={!canEdit || pending} aria-label="Module" onChange={e => { setRow(prev => ({ ...prev, module: e.target.value })); save({ module: e.target.value }) }} className={cell}>
             <option value="">Module…</option>
             {moduleOptions.map(m => <option key={m} value={m}>{m}</option>)}
           </Select>
         </td>
-        <td className="px-1 py-1.5 min-w-[120px]"><input value={row.formId} onChange={edit('formId')} onBlur={blur('formId')} disabled={!canEdit || pending} placeholder="FORM000" aria-label="Form or template ID" className={`${cell} font-mono text-xs`} /></td>
+        <td className="px-1 py-1.5 min-w-[120px]"><input value={row.formId} onChange={edit('formId')} onBlur={blur('formId')} onPaste={paste} disabled={!canEdit || pending} placeholder="FORM000" aria-label="Form or template ID" className={`${cell} font-mono text-xs`} /></td>
         <td className="px-1 py-1.5 min-w-[140px]"><input value={row.assignedTo} onChange={edit('assignedTo')} onBlur={blur('assignedTo')} disabled={!canEdit || pending} placeholder="Store managers" aria-label="Assigned to (client)" className={cell} /></td>
         <td className="px-1 py-1.5 min-w-[120px]">
           <Select value={row.status} disabled={!canEdit || pending} aria-label="Status" onChange={e => { const status = e.target.value as UseCaseStatus; setRow(prev => ({ ...prev, status })); save({ status }) }} className={`${cell} ${STATUS_TONE[row.status] ?? ''}`}>
@@ -148,7 +166,7 @@ export default function TrialUseCases({ trialId, requirement, useCases: initial,
             {useCases.map((u, i) => <UseCaseRow key={u.id} index={i} useCase={u} trialId={trialId} modules={modules} canEdit={canEdit} onRemoved={() => setUseCases(prev => prev.filter(x => x.id !== u.id))} />)}
           </table>
         </div>
-      ) : <p className="border-t border-gray-100 px-4 py-4 text-xs text-gray-400">No use cases yet.{canEdit ? ' Add one for each checklist, audit or form you build for them.' : ''}</p>}
+      ) : <p className="border-t border-gray-100 px-4 py-4 text-xs text-gray-400">No use cases yet.{canEdit ? ' Add one for each checklist, audit or form you build for them. To add many at once, copy the rows from Taqtics, click Add use case and paste them into the row.' : ''}</p>}
     </div>
   )
 }

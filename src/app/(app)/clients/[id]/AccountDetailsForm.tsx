@@ -41,7 +41,7 @@ export default function AccountDetailsForm({ client, configOptions, members, isA
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const initial = {
-    name: client.name, industry: client.industry ?? '', country: client.country ?? '', salesSpoc: client.sales_spoc ?? '', ownerId: client.owner_id ?? '',
+    name: client.name, businessName: client.business_name ?? '', industry: client.industry ?? '', country: client.country ?? '', salesSpoc: client.sales_spoc ?? '', ownerId: client.owner_id ?? '',
     stores: str(client.stores_subscribed), mrr: str(client.mrr_usd), ticketSize: client.ticket_size ?? '', period: String(periodOf(client)),
     tentativeStart: client.tentative_start ?? '', actualStart: client.kickoff_date ?? '', rollout: client.rollout ?? 'single',
     cofNumber: client.cof_number ?? '', paymentReference: client.payment_reference ?? '', accountUrl: client.account_url ?? '', csmName: client.csm_name ?? '',
@@ -67,7 +67,7 @@ export default function AccountDetailsForm({ client, configOptions, members, isA
     start(async () => {
       try {
         const result = await updateAccountAction(client.id, {
-          name: f.name, industry: f.industry, country: f.country, salesSpoc: f.salesSpoc,
+          name: f.name, ...(f.businessName !== initial.businessName ? { businessName: f.businessName } : {}), industry: f.industry, country: f.country, salesSpoc: f.salesSpoc,
           ...(f.ownerId !== initial.ownerId ? { ownerId: f.ownerId || null } : {}),
           storesSubscribed: f.stores, mrrUsd: f.mrr, ticketSize: mrrSize ?? (f.ticketSize || null), onboardingPeriodDays: f.period,
           tentativeStart: f.tentativeStart || null, actualStart: f.actualStart || null, rollout: f.rollout as 'single' | 'phased',
@@ -84,6 +84,7 @@ export default function AccountDetailsForm({ client, configOptions, members, isA
     <fieldset disabled={pending} className="border-t border-gray-100 bg-gray-50/60 px-5 py-3 min-w-0">
       <Section title="Account">
         <label className="tracker-field sm:col-span-2"><span>Account name</span><input value={f.name} onChange={e => set('name')(e.target.value)} className={inputCls} /></label>
+        <label className="tracker-field sm:col-span-2"><span>Business name (as on the COF)</span><input value={f.businessName} onChange={e => set('businessName')(e.target.value)} placeholder="Registered company name" title="What finance knows the client by" className={inputCls} /></label>
         <label className="tracker-field"><span>Sector</span><Select value={f.industry} onChange={e => set('industry')(e.target.value)} className={inputCls}><option value="">Select…</option>{f.industry && !INDUSTRIES.includes(f.industry) && <option value={f.industry}>{f.industry}</option>}{INDUSTRIES.map(i => <option key={i} value={i}>{i}</option>)}</Select></label>
         <div className="tracker-field"><span id="account-countries">Country</span><CountryMultiSelect value={f.country} onChange={set('country')} aria-labelledby="account-countries" className={inputCls} /></div>
       </Section>

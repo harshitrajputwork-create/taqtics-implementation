@@ -52,6 +52,8 @@ export interface Client {
   /** The planned start; kickoff_date is the actual start (Day 1). */
   tentative_start?: string | null
   rollout?: 'single' | 'phased'
+  /** Registered company name from the COF (Part A); finance knows the account by this. */
+  business_name?: string | null
   cof_number?: string | null
   payment_reference?: string | null
   /** Customer Success Manager the account is handed to. */
@@ -206,6 +208,8 @@ export interface SubmissionStats {
 export interface TrialAccount {
   /** Live submission counts, joined in by the page; absent until the webhook has sent any. */
   submissions?: SubmissionStats | null
+  /** Use cases with a Form ID (list page only); null when it couldn't be read. */
+  form_id_count?: number | null
   id: string
   name: string
   trial_url: string | null

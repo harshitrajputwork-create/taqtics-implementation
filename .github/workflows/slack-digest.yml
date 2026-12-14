@@ -1,17 +1,25 @@
-# Evening Slack digest at 19:00 IST: each admin and member gets a direct message from the Taqtics
-# Accounts Tracker app with their mentions from the last 24 hours and the submissions on every running
-# free trial. The app does the work (/api/cron/slack-digest); this only calls it.
+# BACKUP for the morning Slack digest (Vercel Cron in vercel.json is the main trigger; the app sends it
+# once a day from 09:00 IST, so a late or second call does nothing).
+# Morning Slack digest at 09:45 IST, Monday to Friday: each admin and member gets a direct message from
+# the Taqtics Accounts Tracker app with their mentions and the submissions on every running free trial.
+# Monday is a weekly summary of last week; Tuesday to Friday cover yesterday.
+# The app does the work (/api/cron/slack-digest); this only calls it.
 # Secret: SLACK_DIGEST_KEY (made from the app's TAQTICS_WEBHOOK_SECRET).
 name: Slack digest
 on:
   schedule:
-    - cron: '30 13 * * *' # 19:00 IST
+    - cron: '15 4 * * 1-5' # 09:45 IST, Monday to Friday
   workflow_dispatch:
     inputs:
       dry_run:
         description: Count what would be sent without sending it
         type: boolean
         default: false
+      kind:
+        description: Which digest (auto = weekly on Monday, daily otherwise)
+        type: choice
+        options: [auto, daily, weekly]
+        default: auto
 jobs:
   digest:
     runs-on: ubuntu-latest
@@ -20,8 +28,12 @@ jobs:
       - name: Send the digest
         env:
           KEY: ${{ secrets.SLACK_DIGEST_KEY }}
-          DRY: ${{ inputs.dry_run && '?dry=1' || '' }}
+          # A manual run sends now, at any hour or day, even if today's went out; dry run only counts.
+          DRY: ${{ inputs.dry_run && '?dry=1' || (github.event_name == 'workflow_dispatch' && '?force=1' || '') }}
+          KIND: ${{ inputs.kind && inputs.kind != 'auto' && inputs.kind || '' }}
         run: |
           if [ -z "$KEY" ]; then echo "::error::SLACK_DIGEST_KEY is not set"; exit 1; fi
-          curl -sS --fail-with-body --max-time 120 -X POST -H "x-digest-key: $KEY" "https://implementation.taqtics.in/api/cron/slack-digest$DRY"
+          Q="$DRY"
+          if [ -n "$KIND" ]; then if [ -n "$Q" ]; then Q="$Q&kind=$KIND"; else Q="?kind=$KIND"; fi; fi
+          curl -sS --fail-with-body --max-time 120 -X POST -H "x-digest-key: $KEY" "https://implementation.taqtics.in/api/cron/slack-digest$Q"
           echo

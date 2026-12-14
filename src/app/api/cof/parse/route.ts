@@ -1,5 +1,5 @@
 import { requireMutation } from '@/lib/mutations'
-import { parseCofFile } from '@/lib/cof-parser'
+import { parseCofFile, readCofDetails, readInvoiceDetails } from '@/lib/cof-parser'
 import { COF_UPLOAD_SIZE_ERROR, MAX_COF_UPLOAD_BYTES, validateCofUploadSize } from '@/lib/cof-upload'
 
 export const runtime = 'nodejs'
@@ -36,6 +36,9 @@ export async function POST(request: Request) {
     if (!(file instanceof File)) return Response.json({ error: 'Choose a COF file to upload.' }, { status: 400 })
     if (file.size > MAX_COF_UPLOAD_BYTES) return Response.json({ error: COF_UPLOAD_SIZE_ERROR }, { status: 413 })
     validateCofUploadSize(file)
+    // "Add an implementation" only prefills account details, so an older COF without a scope sheet still works.
+    if (form.get('mode') === 'invoice') return Response.json(await readInvoiceDetails(file), { headers: { 'Cache-Control': 'no-store' } })
+    if (form.get('mode') === 'details') return Response.json(await readCofDetails(file), { headers: { 'Cache-Control': 'no-store' } })
     const result = await parseCofFile(file, form.get('origin') === 'proposal' ? 'proposal' : 'upload')
     return Response.json(result, { headers: { 'Cache-Control': 'no-store' } })
   } catch (error) {

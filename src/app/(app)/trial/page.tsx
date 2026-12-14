@@ -49,13 +49,20 @@ export default async function TrialDashboardPage() {
     supabase.from('latest_account_notes').select('account_id, content, author_name, created_at').eq('kind', 'trial'),
   ])
   // Live submission counts; the column stays empty rather than failing the page (e.g. before the migration).
-  const { data: statsRows, error: statsError } = await supabase.from('trial_submission_stats').select('*')
+  const [{ data: statsRows, error: statsError }, { data: idRows, error: idsError }] = await Promise.all([
+    supabase.from('trial_submission_stats').select('*'),
+    // Use cases with a Form ID, for the "still to set up" tag on active trials.
+    supabase.from('trial_use_cases').select('trial_account_id').not('form_id', 'is', null).neq('form_id', '').neq('status', 'dropped'),
+  ])
+  if (idsError) console.error('trial_use_cases', idsError.message)
+  const formIds = new Map<string, number>()
+  for (const r of idRows ?? []) formIds.set(r.trial_account_id, (formIds.get(r.trial_account_id) ?? 0) + 1)
   if (statsError) console.error('trial_submission_stats', statsError.message)
   const stats = new Map(((statsRows ?? []) as (SubmissionStats & { trial_account_id: string })[]).map(r => [r.trial_account_id, r]))
   const edits = await editsRead
   if (trialsError || optionsError || membersError || profileError) throw new Error('Could not load trial accounts. Try again.')
 
-  trials = ((t ?? []) as TrialAccount[]).map(trial => ({ ...trial, submissions: stats.get(trial.id) ?? null }))
+  trials = ((t ?? []) as TrialAccount[]).map(trial => ({ ...trial, submissions: stats.get(trial.id) ?? null, form_id_count: idsError ? null : formIds.get(trial.id) ?? 0 }))
   configOptions = (opts ?? []) as ConfigOption[]
   members = (m ?? []) as Profile[]
   isVisitor = me?.role === 'visitor'
