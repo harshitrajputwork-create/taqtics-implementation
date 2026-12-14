@@ -78,7 +78,7 @@ export function isoDate(text: string): string {
   return `${words[3]}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 
-function countryIn(text: string): string {
+export function countryIn(text: string): string {
   let best = '', at = -1
   for (const country of COUNTRIES) {
     const index = text.search(new RegExp(`\\b${country.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i'))

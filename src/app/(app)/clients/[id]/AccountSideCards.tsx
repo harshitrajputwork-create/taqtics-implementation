@@ -10,11 +10,12 @@ import { DOCUMENT_TYPES, STAGE_LABEL, accountStage, formatShort, markerMap, type
 import { formatDate, todayIso } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
 import { DOCUMENT_ACCEPT, DOCUMENT_BUCKET, DOCUMENT_MAX_BYTES, DOCUMENT_TOO_BIG, documentContentType, documentHref, formatFileSize } from '@/lib/client-documents'
-import { addDocumentAction, deleteDocumentAction, documentUploadUrlAction, setGoLiveDateAction, setHoldStatusAction, setPhaseGoLiveAction, updateAccountAction } from '../account-actions'
+import { addDocumentAction, deleteDocumentAction, documentUploadUrlAction, setGoLiveDateAction, setHoldStatusAction, setMarkerAction, setPhaseGoLiveAction, updateAccountAction } from '../account-actions'
 import { addSpocAction } from './actions'
 import { MAX_COF_UPLOAD_BYTES } from '@/lib/cof-upload'
 import type { CofDetails } from '@/lib/cof-details'
-import { cofAccountChanges, type CofChange } from '@/lib/cof-fill'
+import { cofAccountChanges, invoiceAccountChanges, type CofChange } from '@/lib/cof-fill'
+import type { InvoiceDetails } from '@/lib/invoice-details'
 import type { AccountFields } from '../account-actions'
 import type { Client, ClientDateChange, ClientDocument, ClientPhase, ClientSpoc, Profile } from '@/lib/types'
 
@@ -226,8 +227,13 @@ export function AccountStatusCard({ client, canEdit }: { client: Client; canEdit
 }
 
 /** Signed documents: uploaded files (kept privately in the app) or links (Drive, HubSpot, DocuSign…). */
-/** For filling the account from a COF uploaded here: what the account has now and whom the COF's names match. */
-export type CofFillContext = { client: Client; spocLabels: string[]; members: Profile[]; contacts: ClientSpoc[] }
+/** For filling the account from a COF or invoice uploaded here: what the account has now and whom the names match. */
+export type CofFillContext = { client: Client; spocLabels: string[]; moduleLabels: string[]; members: Profile[]; contacts: ClientSpoc[]; paidMarked: boolean; phased: boolean }
+
+/** A COF or invoice chosen in the card, read so the account can be filled from it on save. */
+type ReadDocument = { kind: 'cof' | 'invoice'; reading: boolean; cof: CofDetails | null; invoice: InvoiceDetails | null; note: string | null }
+const READABLE: Record<ReadDocument['kind'], { mode: string; noun: string }> = { cof: { mode: 'details', noun: 'COF' }, invoice: { mode: 'invoice', noun: 'invoice' } }
+const isReadable = (type: string): type is ReadDocument['kind'] => type === 'cof' || type === 'invoice'
 
 export function DocumentsCard({ clientId, documents, currentUserId, canEdit, canAdd, children, phases = [], fill }: {
   clientId: string; documents: ClientDocument[]; currentUserId: string | null; canEdit: boolean; canAdd: boolean; children?: React.ReactNode; phases?: ClientPhase[]; fill?: CofFillContext
@@ -246,38 +252,51 @@ export function DocumentsCard({ clientId, documents, currentUserId, canEdit, can
   const [file, setFile] = useState<File | null>(null)
   const [picker, setPicker] = useState(0) // remounts the file input so the same file can be picked again
   const [uploading, setUploading] = useState(false)
-  // A COF chosen here is read too, so the account's empty details can be filled from it on save.
-  const [cof, setCof] = useState<{ reading: boolean; details: CofDetails | null; note: string | null } | null>(null)
+  // A COF or invoice chosen here is read too, so the account's empty details can be filled from it on save.
+  const [doc, setDoc] = useState<ReadDocument | null>(null)
   const [changes, setChanges] = useState<CofChange[]>([])
   const [picked, setPicked] = useState<Set<CofChange['key']>>(new Set())
   const [addContact, setAddContact] = useState(false)
-  const newContact = cof?.details?.contact && fill && !fill.contacts.some(c => c.name.trim().toLowerCase() === cof.details!.contact!.name.toLowerCase() || (!!c.email && c.email.toLowerCase() === cof.details!.contact!.email.toLowerCase())) ? cof.details.contact : null
+  const [markPaid, setMarkPaid] = useState(false)
+  const [paidOn, setPaidOn] = useState('')
+  const found = doc?.cof?.contact
+  const newContact = found && fill && !fill.contacts.some(c => c.name.trim().toLowerCase() === found.name.toLowerCase() || (!!c.email && !!found.email && c.email.toLowerCase() === found.email.toLowerCase())) ? found : null
+  // A paid invoice ticks Paid, once, on a single go-live account; phases are paid for one by one on the plan.
+  const offerPaid = !!doc?.invoice?.paid && !!fill && !fill.paidMarked && !fill.phased
 
-  async function readCof(next: File) {
+  async function readDocument(next: File, kind: ReadDocument['kind']) {
     if (!fill || !canEdit || !/\.(pdf|docx)$/i.test(next.name)) return
-    setChanges([]); setPicked(new Set())
-    if (next.size > MAX_COF_UPLOAD_BYTES) { setCof({ reading: false, details: null, note: 'Too big to read here; it is still saved.' }); return }
-    setCof({ reading: true, details: null, note: null })
-    let details: CofDetails | null = null, note: string | null = null
+    const { mode: readMode, noun } = READABLE[kind]
+    setChanges([]); setPicked(new Set()); setMarkPaid(false)
+    if (next.size > MAX_COF_UPLOAD_BYTES) { setDoc({ kind, reading: false, cof: null, invoice: null, note: 'Too big to read here; it is still saved.' }); return }
+    setDoc({ kind, reading: true, cof: null, invoice: null, note: null })
+    let cof: CofDetails | null = null, invoice: InvoiceDetails | null = null, note: string | null = null
     try {
       const body = new FormData()
       body.append('file', next)
-      body.append('mode', 'details')
+      body.append('mode', readMode)
       const response = await fetch('/api/cof/parse', { method: 'POST', body })
-      const result = await response.json() as { details?: CofDetails | null; unreadable?: string; error?: string }
-      if (!response.ok || result.error) note = result.error ?? 'The COF could not be read.'
-      else if (!result.details) note = result.unreadable ?? 'The COF could not be read.'
-      else details = result.details
-    } catch { note = 'The COF could not be read.' }
-    setCof({ reading: false, details, note })
-    if (!details) return
-    const d = details
-    const found = cofAccountChanges(d, fill.client, { spocLabels: fill.spocLabels, members: fill.members })
-    setChanges(found)
+      const result = await response.json() as { details?: CofDetails | InvoiceDetails | null; unreadable?: string; error?: string }
+      if (!response.ok || result.error) note = result.error ?? `The ${noun} could not be read.`
+      else if (!result.details) note = result.unreadable ?? `The ${noun} could not be read.`
+      else if (kind === 'cof') cof = result.details as CofDetails
+      else invoice = result.details as InvoiceDetails
+    } catch { note = `The ${noun} could not be read.` }
+    if (invoice && !invoice.invoiceNumber && invoice.total === null) { invoice = null; note = 'This does not look like a Taqtics invoice, so nothing was read from it.' }
+    setDoc({ kind, reading: false, cof, invoice, note })
+    const options = { spocLabels: fill.spocLabels, members: fill.members, moduleLabels: fill.moduleLabels }
+    const list = cof ? cofAccountChanges(cof, fill.client, options) : invoice ? invoiceAccountChanges(invoice, fill.client, options) : []
+    setChanges(list)
     // Empty account fields are ticked; values someone already entered are only replaced if they tick them.
-    setPicked(new Set(found.filter(c => c.empty).map(c => c.key)))
+    setPicked(new Set(list.filter(c => c.empty).map(c => c.key)))
     setAddContact(true)
-    setF(prev => ({ ...prev, reference: prev.reference.trim() || d.cofNumber, signedOn: prev.signedOn || d.signedOn }))
+    if (cof) { const d = cof; setF(prev => ({ ...prev, reference: prev.reference.trim() || d.cofNumber, signedOn: prev.signedOn || d.signedOn })) }
+    if (invoice) {
+      const v = invoice
+      const status = v.paid ? 'Paid' : v.balanceDue ? `${v.currency} ${v.balanceDue.toLocaleString('en-US', { minimumFractionDigits: 2 })} due` : ''
+      setF(prev => ({ ...prev, reference: prev.reference.trim() || v.invoiceNumber, signedOn: prev.signedOn || v.invoiceDate, title: prev.title.trim() || ['Invoice', v.totalWritten, status].filter(Boolean).join(' · ') }))
+      setMarkPaid(v.paid); setPaidOn(v.invoiceDate || todayIso())
+    }
   }
 
   function choose(next: File | null | undefined) {
@@ -286,13 +305,14 @@ export function DocumentsCard({ clientId, documents, currentUserId, canEdit, can
     if (!documentContentType(next.name)) { setError('Upload a PDF, Word, Excel, CSV, PNG or JPG file.'); return }
     if (next.size > DOCUMENT_MAX_BYTES) { setError(DOCUMENT_TOO_BIG); return }
     setFile(next)
-    if (f.docType === 'cof') void readCof(next)
+    if (isReadable(f.docType)) void readDocument(next, f.docType)
   }
-  function clearCof() { setCof(null); setChanges([]); setPicked(new Set()) }
-  function clear() { setF(blank); setFile(null); setPicker(n => n + 1); setError(null); clearCof() }
+  function clearRead() { setDoc(null); setChanges([]); setPicked(new Set()); setMarkPaid(false) }
+  function clear() { setF(blank); setFile(null); setPicker(n => n + 1); setError(null); clearRead() }
+  const filling = mode === 'file' && !!doc && doc.kind === f.docType && (!!doc.cof || !!doc.invoice) && (picked.size > 0 || (!!newContact && addContact) || (offerPaid && markPaid))
 
-  /** Fills the ticked account details and adds the COF's contact. The document is already saved. */
-  async function applyCof(): Promise<string | null> {
+  /** Fills the ticked account details, adds the COF's contact and ticks Paid. The document is already saved. */
+  async function applyRead(): Promise<string | null> {
     const chosen = changes.filter(c => picked.has(c.key))
     if (chosen.length) {
       const fields = Object.fromEntries(chosen.map(c => [c.key, c.value])) as AccountFields
@@ -302,6 +322,10 @@ export function DocumentsCard({ clientId, documents, currentUserId, canEdit, can
     if (newContact && addContact) {
       try { await addSpocAction(clientId, { name: newContact.name, department: newContact.role, email: newContact.email, phone: newContact.phone }) }
       catch (reason) { return `The document was saved, but the contact was not added: ${reason instanceof Error ? reason.message : 'try again'}` }
+    }
+    if (offerPaid && markPaid) {
+      const r = await setMarkerAction(clientId, 'paid', true, paidOn || null)
+      if (r.error) return `The document was saved, but Paid was not ticked: ${r.error}`
     }
     return null
   }
@@ -324,7 +348,7 @@ export function DocumentsCard({ clientId, documents, currentUserId, canEdit, can
       }
       const r = await addDocumentAction(clientId, { ...f, url: mode === 'link' ? f.url : null, file: uploaded })
       if (r.error) { setError(r.error); return }
-      const filled = mode === 'file' && f.docType === 'cof' && cof?.details ? await applyCof() : null
+      const filled = filling ? await applyRead() : null
       clear()
       if (filled) setError(filled)
       router.refresh()
@@ -365,7 +389,7 @@ export function DocumentsCard({ clientId, documents, currentUserId, canEdit, can
         <fieldset disabled={pending} className="border-t border-gray-100 px-4 py-3 space-y-2">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">Add a document</p>
           <div className="grid grid-cols-2 gap-2">
-            <label className="text-[11px] text-gray-600">Type<Select value={f.docType} onChange={e => { set('docType')(e.target.value); if (e.target.value !== 'cof') clearCof(); else if (file) void readCof(file) }} className={`${inputCls} mt-0.5`}>{DOCUMENT_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}</Select></label>
+            <label className="text-[11px] text-gray-600">Type<Select value={f.docType} onChange={e => { const type = e.target.value; set('docType')(type); if (!isReadable(type)) clearRead(); else if (file && mode === 'file') void readDocument(file, type) }} className={`${inputCls} mt-0.5`}>{DOCUMENT_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}</Select></label>
             {phases.length > 0 && <label className="text-[11px] text-gray-600 col-span-2">Applies to<Select value={f.phaseId} onChange={e => set('phaseId')(e.target.value)} className={`${inputCls} mt-0.5`}><option value="">Account (all phases)</option>{phases.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></label>}
             <label className="text-[11px] text-gray-600">Reference no. *<input value={f.reference} onChange={e => set('reference')(e.target.value)} placeholder="TQ-COF-ACME-2026" className={`${inputCls} mt-0.5`} /></label>
             <label className="text-[11px] text-gray-600">Signed on *<DateInput value={f.signedOn} max={todayIso()} onChange={e => set('signedOn')(e.target.value)} className={`${inputCls} mt-0.5`} /></label>
@@ -396,15 +420,26 @@ export function DocumentsCard({ clientId, documents, currentUserId, canEdit, can
           ) : (
             <label className="block text-[11px] text-gray-600">Link (Drive, HubSpot, DocuSign…) *<input value={f.url} onChange={e => set('url')(e.target.value)} placeholder="https://" className={`${inputCls} mt-0.5`} /></label>
           )}
-          {mode === 'file' && f.docType === 'cof' && cof && (
+          {mode === 'file' && doc && doc.kind === f.docType && (
             <div className="rounded-md border border-blue-100 bg-blue-50/50 px-2.5 py-2 text-[11px] text-gray-700 space-y-1.5">
-              {cof.reading && <p className="flex items-center gap-1.5 text-gray-500"><Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />Reading the COF…</p>}
-              {cof.note && <p className="text-amber-700">{cof.note} Fill the account in Edit details.</p>}
-              {cof.details && (changes.length === 0 && !newContact
-                ? <p className="text-gray-500">The account already has everything this COF says.</p>
+              {doc.reading && <p className="flex items-center gap-1.5 text-gray-500"><Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />Reading the {READABLE[doc.kind].noun}…</p>}
+              {doc.note && <p className="text-amber-700">{doc.note} Fill the account in Edit details.</p>}
+              {doc.invoice && <p className="text-gray-600">
+                {[doc.invoice.stores !== null && `${doc.invoice.stores} stores`,
+                  doc.invoice.monthlyAmount !== null && `${doc.invoice.currency} ${doc.invoice.monthlyAmount.toLocaleString('en-US')}/month${doc.invoice.monthsBilled ? ` × ${doc.invoice.monthsBilled} months` : ''}`,
+                  doc.invoice.onboardingFee !== null && `onboarding ${doc.invoice.currency} ${doc.invoice.onboardingFee.toLocaleString('en-US')}`].filter(Boolean).join(' · ')}
+                {' · '}<b className={doc.invoice.paid ? 'text-green-700' : 'text-amber-700'}>{doc.invoice.paid ? 'Paid' : doc.invoice.balanceDue ? `${doc.invoice.currency} ${doc.invoice.balanceDue.toLocaleString('en-US')} due` : 'Payment not shown'}</b>
+                {doc.invoice.currency && doc.invoice.currency !== 'USD' && doc.invoice.monthlyAmount !== null && <span className="text-gray-500"> · MRR is in USD, so enter it yourself</span>}
+              </p>}
+              {(doc.cof || doc.invoice) && (changes.length === 0 && !newContact && !offerPaid
+                ? <p className="text-gray-500">The account already has everything this {READABLE[doc.kind].noun} says.</p>
                 : <>
-                  <p className="font-semibold text-gray-800">Fill the account from this COF on save</p>
+                  <p className="font-semibold text-gray-800">Fill the account from this {READABLE[doc.kind].noun} on save</p>
                   <ul className="space-y-1">
+                    {offerPaid && <li><div className="flex items-center gap-1.5 flex-wrap">
+                      <label className="flex items-center gap-1.5"><input type="checkbox" checked={markPaid} onChange={e => setMarkPaid(e.target.checked)} /><span><span className="text-gray-500">Tick</span> <b className="font-medium text-gray-900">Paid</b> <span className="text-gray-500">on</span></span></label>
+                      <span className="w-32"><DateInput value={paidOn} max={todayIso()} onChange={e => setPaidOn(e.target.value)} aria-label="Paid on" className={inputCls} /></span>
+                    </div></li>}
                     {changes.map(c => (
                       <li key={c.key}><label className="flex items-start gap-1.5">
                         <input type="checkbox" checked={picked.has(c.key)} onChange={e => setPicked(prev => { const next = new Set(prev); if (e.target.checked) next.add(c.key); else next.delete(c.key); return next })} className="mt-0.5" />
@@ -417,14 +452,15 @@ export function DocumentsCard({ clientId, documents, currentUserId, canEdit, can
                     </label></li>}
                   </ul>
                   {changes.some(c => !c.empty) && <p className="text-gray-500">Crossed-out values are what the account has now; tick them only to replace them.</p>}
-                  {cof.details.missing.length > 0 && <p className="text-gray-500">Not in the COF: {cof.details.missing.join(', ')}.</p>}
+                  {offerPaid && <p className="text-gray-500">The invoice shows no payment date, so Paid defaults to the invoice date.</p>}
+                  {doc.cof && doc.cof.missing.length > 0 && <p className="text-gray-500">Not in the COF: {doc.cof.missing.join(', ')}.</p>}
                 </>)}
             </div>
           )}
           {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
           <div className="flex justify-end gap-2">
             <button type="button" onClick={clear} className="px-2.5 py-1 text-xs border border-gray-200 rounded-md">Clear</button>
-            <button type="button" onClick={save} disabled={!f.reference.trim() || !f.signedOn || (mode === 'file' ? !file : !f.url.trim())} className="px-3 py-1 text-xs font-semibold text-white bg-blue-600 rounded-md disabled:opacity-40">{uploading ? 'Uploading…' : pending ? 'Saving…' : mode === 'file' && f.docType === 'cof' && cof?.details && (picked.size > 0 || (newContact && addContact)) ? 'Save and fill details' : 'Save document'}</button>
+            <button type="button" onClick={save} disabled={!f.reference.trim() || !f.signedOn || (mode === 'file' ? !file : !f.url.trim())} className="px-3 py-1 text-xs font-semibold text-white bg-blue-600 rounded-md disabled:opacity-40">{uploading ? 'Uploading…' : pending ? 'Saving…' : filling ? 'Save and fill details' : 'Save document'}</button>
           </div>
         </fieldset>
       )}

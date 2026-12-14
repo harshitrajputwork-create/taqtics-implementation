@@ -31,6 +31,7 @@ export const DOCUMENT_TYPES: { value: string; label: string; short: string }[] =
   { value: 'scope', label: 'Scope document', short: 'Scope' },
   { value: 'pao', label: 'Phase Activation Order (PAO)', short: 'PAO' },
   { value: 'msa', label: 'MSA', short: 'MSA' },
+  { value: 'invoice', label: 'Invoice', short: 'Invoice' },
   { value: 'payment_receipt', label: 'Payment receipt', short: 'Receipt' },
   { value: 'purchase_order', label: 'Purchase order', short: 'PO' },
   { value: 'nda', label: 'NDA', short: 'NDA' },
@@ -205,6 +206,9 @@ export function accountTodos({ client, documents, goLive, hasSignedScope, phases
   const stage = accountStage(client, today)
   if (stage === 'cancelled' || stage === 'handed_over') return todos
   if (!documents.some(d => d.doc_type === 'cof') && !hasSignedScope) todos.push({ key: 'cof', text: 'Attach the signed COF', detail: 'Add it under Signed documents; it can fill in the account details', due: start, overdue: !!start && start < now, href: '#documents' })
+  // Once payment is in, finance's first billing-cycle invoice belongs with the account.
+  const paid = (client.markers ?? []).find(m => m.marker === 'paid' && !m.phase_id)
+  if (paid && !documents.some(d => d.doc_type === 'invoice' || d.doc_type === 'payment_receipt')) todos.push({ key: 'invoice', text: 'Attach the first billing-cycle invoice', detail: 'Add it under Signed documents as Invoice', due: null, overdue: false, href: '#documents' })
   if (!documents.some(d => d.doc_type === 'scope') && !hasSignedScope) todos.push({ key: 'scope', text: 'Upload the signed scope document', detail: 'The scope governs what this onboarding covers', due: start, overdue: !!start && start < now, href: '#documents' })
   for (const p of phases) {
     if (phaseStage(p, phaseMarkers[p.id] ?? [], today) === 'payment_due') {

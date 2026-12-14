@@ -1,4 +1,4 @@
-// Prefilling "Add an implementation" from a COF: account details read from the current and the older COF,
+// Prefilling "Add an implementation" (and Signed documents) from a COF or invoice: account details read from the current and the older COF,
 // with no scope sheet needed, and the form saving the file under Signed documents.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
@@ -8,6 +8,36 @@ const { loadTs } = require('./cof-regressions.cjs')
 const root = path.resolve(__dirname, '..')
 const read = file => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n')
 const { cofDetails, isoDate, accountNameFor } = loadTs('src/lib/cof-details.ts')
+const { invoiceDetails } = loadTs('src/lib/invoice-details.ts')
+
+// Invoices as the PDF reader lays them out (bank details left out).
+const fzeInvoice = [
+  'Peachy Technologies FZE', 'TAX INVOICE', 'Invoice# \t: PTF/2026/141', 'Invoice Date \t: 02 Dec 2026', 'Terms \t: Due on Receipt', 'Due Date \t: 02 Dec 2026',
+  'Bill To', 'AHG Flavours (pvt) Limited', '181 Abubakar Block New Garden Town Lahore', 'Pakistan',
+  '# \tItem & Description \tQty \tRate \tTax % \tTax \tAmount',
+  '1 \tOnboarding Fee \t1.00 \t150.00 \t0.00 \t0.00 \t150.00',
+  '2 \tMulti Product License Fees \t30.00 \t13.30 \t0.00 \t0.00 \t399.00', 'Task & Checklist, Audit & Reports, Noticeboard \tStores', 'Month 1 (Effective License Commencement Date)',
+  '3 \tMulti Product License Fees \t30.00 \t13.30 \t0.00 \t0.00 \t399.00', 'Task & Checklist, Audit & Reports, Noticeboard \tStores', 'Month 2 (Effective License Commencement Date)',
+  '4 \tMulti Product License Fees \t30.00 \t13.30 \t0.00 \t0.00 \t399.00', 'Task & Checklist, Audit & Reports, Noticeboard \tStores', 'Month 3 (Effective License Commencement Date)',
+  'Sub Total \t1,347.00', 'Account Name : Peachy Technologies FZE \tTotal \t1,347.00$', 'Payment Made \t(-) 1,347.00', 'BIC Code : X \tBalance Due \t0.00$',
+]
+const indiaInvoice = [
+  'Peachy Technologies Private', 'Limited', 'TAX INVOICE', 'Invoice Number \t: PTPL/26-27/0416 \tPlace Of Supply \t: Rajasthan (08)', 'Invoice Date \t: 05/11/2026', 'Terms \t: Due on Receipt',
+  'Bill To', 'SHHA RESTAURANTS PRIVATE LIMITED', 'Plot No.27 Hari Niwas', 'JAIPUR', '302006 Rajasthan', 'India', 'GSTIN 08AAWCS7850H1ZK', 'IGST',
+  '# \tItem & Description \tHSN/SAC \tQty \tRate \t% \tAmt \tAmount',
+  '1 \tOne-time Onboarding Fees \t998319 \t1.00 \t15,000.00 \t18% \t2,700.00 \t15,000.00',
+  '2 \tMulti Product License Fees \t998319 \t2.00 \t1,060.00 \t18% \t381.60 \t2,120.00', 'Task & Checklist \tstores', 'Month 1 (Effective License', 'Commencement Date)',
+  '3 \tMulti Product License Fees \t998319 \t2.00 \t1,060.00 \t18% \t381.60 \t2,120.00', 'Task & Checklist \tstores', 'Month 2 (Effective License', 'Commencement Date)',
+  'Sub Total \t27,720.00', 'Indian Rupee Thirty-Two Thousand Seven Hundred Ten Only', 'Notes \tTotal \t\u20b932,710.00', 'Payment Made \t(-) 30,208.00', 'Credits Applied \t(-) 2,502.00', 'Account Number - X \tBalance Due \t\u20b90.00',
+]
+const unpaidInvoice = [
+  'INVOICE', '# PTS/2026/003', 'Peachy Technologies Subsidiary FZE LLC', 'Balance Due', 'Business Centre \t$972.00', 'Sharjah', 'U.A.E',
+  'Bill To', 'Hundred Coffee', 'Invoice Date : \t18 Nov 2026', 'Room 4603, Floor 46, Palm Tower B', 'West Bay \tTerms : \tDue on Receipt', 'Box 38221 Doha', 'Due Date : \t18 Nov 2026', 'Qatar',
+  '# \tItem & Description \tQty \tRate \tAmount',
+  '1 \tOne-time Onboarding Fees \t1.00 \t300.00 \t300.00',
+  '2 \tMulti Product License fee \t8.00 \t14.00 \t112.00', 'Task & Checklists', 'Month 1 (Effective License Commencement Date)',
+  'Sub Total \t972.00', 'Total \t$972.00', 'Balance Due \t$972.00',
+]
 
 // The current COF as the PDF reader lays it out: label and value split by a tab.
 const current = [
@@ -104,13 +134,87 @@ const tests = [
     assert.deepEqual(byKey.modules.value, ['Checklists & Forms', 'Operational Audit', 'Noticeboard'])
     assert.ok(!byKey.onboardingPeriodDays, 'a set onboarding period is never offered: changing it needs a reason')
   }],
-  ['the Signed documents card reads a COF and fills the account on save', () => {
+  ['the Signed documents card reads a COF or invoice and fills the account on save', () => {
     const card = read('src/app/(app)/clients/[id]/AccountSideCards.tsx')
-    assert.match(card, /if \(f\.docType === 'cof'\) void readCof\(next\)/)
-    assert.match(card, /setPicked\(new Set\(found\.filter\(c => c\.empty\)/, 'only empty fields are ticked by default')
+    assert.match(card, /if \(isReadable\(f\.docType\)\) void readDocument\(next, f\.docType\)/)
+    assert.match(card, /setPicked\(new Set\(list\.filter\(c => c\.empty\)/, 'only empty fields are ticked by default')
     assert.match(card, /updateAccountAction\(clientId, fields, null\)/)
     assert.match(card, /addSpocAction\(clientId/)
-    assert.match(read('src/app/(app)/clients/[id]/page.tsx'), /fill=\{\{ client: typedClient/)
+    assert.match(card, /setMarkerAction\(clientId, 'paid', true, paidOn \|\| null\)/, 'a paid invoice ticks Paid')
+    assert.match(card, /!fill\.paidMarked && !fill\.phased/, 'Paid is offered once, and not on phased accounts')
+    const page = read('src/app/(app)/clients/[id]/page.tsx')
+    assert.match(page, /fill=\{\{ client: typedClient/)
+    assert.match(page, /moduleLabels: configOptions\.filter\(o => o\.config_key === 'module'\)/)
+    assert.match(read('src/app/api/cof/parse/route.ts'), /form\.get\('mode'\) === 'invoice'\) return Response\.json\(await readInvoiceDetails\(file\)/)
+    assert.match(read('src/lib/implementations.ts'), /\{ value: 'invoice', label: 'Invoice'/)
+    assert.match(read('supabase/migrations/20261216120000_business_name_and_invoices.sql'), /'msa', 'invoice', 'payment_receipt'/)
+    assert.match(read('src/app/(app)/clients/account-actions.ts'), /doc_type: 'payment_receipt' \}\)/, 'an invoice saved before the migration is kept as a receipt')
+  }],
+  ['an FZE invoice (paid, USD, quarterly) is read', () => {
+    const v = invoiceDetails(fzeInvoice)
+    assert.equal(v.invoiceNumber, 'PTF/2026/141')
+    assert.equal(v.invoiceDate, '2026-12-02')
+    assert.equal(v.billTo, 'AHG Flavours (pvt) Limited')
+    assert.equal(v.country, 'Pakistan')
+    assert.equal(v.currency, 'USD')
+    assert.equal(v.total, 1347)
+    assert.equal(v.balanceDue, 0)
+    assert.equal(v.paid, true)
+    assert.equal(v.stores, 30)
+    assert.equal(v.mrrUsd, 399)
+    assert.equal(v.monthsBilled, 3)
+    assert.equal(v.onboardingFee, 150)
+    assert.deepEqual(v.modules, ['Task & Checklist', 'Audit & Reports', 'Noticeboard'])
+    assert.equal(v.totalWritten, 'USD 1,347.00')
+  }],
+  ['an Indian GST invoice (INR, day-first date, HSN column) is read without a USD MRR', () => {
+    const v = invoiceDetails(indiaInvoice)
+    assert.equal(v.invoiceNumber, 'PTPL/26-27/0416')
+    assert.equal(v.invoiceDate, '2026-11-05')
+    assert.equal(v.billTo, 'SHHA RESTAURANTS PRIVATE LIMITED')
+    assert.equal(v.country, 'India')
+    assert.equal(v.currency, 'INR')
+    assert.equal(v.total, 32710)
+    assert.equal(v.paid, true)
+    assert.equal(v.stores, 2, 'the HSN code is not the quantity')
+    assert.equal(v.monthlyAmount, 2120)
+    assert.equal(v.mrrUsd, null)
+    assert.equal(v.monthsBilled, 2)
+  }],
+  ['an unpaid invoice with the date beside the address is read', () => {
+    const v = invoiceDetails(unpaidInvoice)
+    assert.equal(v.invoiceNumber, 'PTS/2026/003')
+    assert.equal(v.invoiceDate, '2026-11-18')
+    assert.equal(v.billTo, 'Hundred Coffee')
+    assert.equal(v.country, 'Qatar')
+    assert.equal(v.paid, false)
+    assert.equal(v.balanceDue, 972)
+    assert.equal(v.stores, 8)
+    assert.equal(v.mrrUsd, 112)
+  }],
+  ['an invoice fills only what the account lacks, and the payment reference', () => {
+    const { invoiceAccountChanges, matchModules } = loadTs('src/lib/cof-fill.ts')
+    const labels = ['Tasks & Checklists', 'Operational Audit', 'Noticeboard', 'Issue Tickets']
+    assert.deepEqual(matchModules(['Task & Checklist', 'Audit & Reports', 'Noticeboard', 'Rostering'], labels), ['Tasks & Checklists', 'Operational Audit', 'Noticeboard', 'Rostering'])
+    const now = { name: 'Ahg', business_name: null, country: 'Pakistan', sales_spoc: null, owner_id: null, stores_subscribed: 25, mrr_usd: null, onboarding_period_days: null, cof_number: 'X', account_url: null, modules: [], payment_reference: null }
+    const changes = invoiceAccountChanges(invoiceDetails(fzeInvoice), now, { spocLabels: [], members: [], moduleLabels: labels })
+    const by = Object.fromEntries(changes.map(c => [c.key, c]))
+    assert.equal(by.businessName.next, 'AHG Flavours (pvt) Limited')
+    assert.equal(by.country, undefined, 'the same country is not offered')
+    assert.equal(by.storesSubscribed.empty, false, '25 → 30 is offered unticked')
+    assert.equal(by.mrrUsd.value, 399)
+    assert.deepEqual(by.modules.value, ['Tasks & Checklists', 'Operational Audit', 'Noticeboard'])
+    assert.equal(by.paymentReference.value, 'PTF/2026/141')
+    assert.equal(by.cofNumber, undefined)
+    assert.equal(invoiceAccountChanges(invoiceDetails(fzeInvoice), { ...now, payment_reference: 'TT 123' }, { spocLabels: [], members: [] }).some(c => c.key === 'paymentReference'), false)
+  }],
+  ['the To-do asks for the invoice once payment is in', () => {
+    const { accountTodos } = loadTs('src/lib/implementations.ts')
+    const client = { tentative_start: '2026-12-01', onboarding_period_days: 30, hold_status: null, is_handed_over: false, markers: [{ marker: 'paid', done_on: '2026-12-02', phase_id: null }] }
+    const keys = docs => accountTodos({ client, documents: docs, goLive: null, hasSignedScope: true, today: new Date('2026-12-14') }).map(t => t.key)
+    assert.ok(keys([]).includes('invoice'))
+    assert.ok(!keys([{ doc_type: 'invoice' }]).includes('invoice'))
+    assert.ok(!accountTodos({ client: { ...client, markers: [] }, documents: [], goLive: null, hasSignedScope: true, today: new Date('2026-12-14') }).some(t => t.key === 'invoice'))
   }],
   ['dates in words and ISO are read', () => {
     assert.equal(isoDate('18 November 2026'), '2026-11-18')
@@ -132,7 +236,7 @@ const tests = [
     assert.match(actions, /from\('client_spocs'\)\.insert\(\{ client_id: id, \.\.\.contact/)
     assert.match(actions, /\['Business name \(COF\)', client\.business_name/)
     assert.match(read('src/app/(app)/clients/[id]/actions.ts'), /\['Business name \(COF\)', client\.business_name/)
-    assert.match(read('supabase/migrations/20261216120000_client_business_name.sql'), /ADD COLUMN IF NOT EXISTS business_name text/)
+    assert.match(read('supabase/migrations/20261216120000_business_name_and_invoices.sql'), /ADD COLUMN IF NOT EXISTS business_name text/)
   }],
 ]
 

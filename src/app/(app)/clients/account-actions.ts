@@ -142,7 +142,7 @@ export async function createAccountAction(fields: AccountFields & { paidOn?: str
     let inserted = await session.supabase.from('clients').insert(row).select('id').single()
     // Until the business-name migration runs, save the account without it rather than fail.
     if (inserted.error && 'business_name' in row && /business_name/.test(inserted.error.message)) {
-      console.error('business_name not saved: apply 20261216120000_client_business_name.sql')
+      console.error('business_name not saved: apply 20261216120000_business_name_and_invoices.sql')
       const { business_name: _skipped, ...rest } = row
       inserted = await session.supabase.from('clients').insert(rest).select('id').single()
     }
@@ -327,10 +327,17 @@ export async function addDocumentAction(clientId: string, fields: { docType: str
       if (!url) throw new Error('Upload a file or paste the link to the document.')
       source = { url }
     }
-    requireSaved(await session.supabase.from('client_documents').insert({
+    const row: Record<string, unknown> = {
       client_id: clientId, doc_type: fields.docType, reference: requiredText(fields.reference, 'Reference no.', 200),
       signed_on: dateOnly(fields.signedOn, 'Signed on', false), title: shortText(fields.title, 'Title', 200), ...source, phase_id: fields.phaseId || null,
-    }).select('id').single(), 'save the document')
+    }
+    let saved = await session.supabase.from('client_documents').insert(row).select('id').single()
+    // Until the invoice migration runs, an invoice is filed as a payment receipt rather than lost.
+    if (saved.error && row.doc_type === 'invoice' && /doc_type_check/.test(saved.error.message)) {
+      console.error('invoice type missing: apply 20261216120000_business_name_and_invoices.sql')
+      saved = await session.supabase.from('client_documents').insert({ ...row, doc_type: 'payment_receipt' }).select('id').single()
+    }
+    requireSaved(saved, 'save the document')
     await logAction(session, clientId, 'added a document', fields.reference)
     revalidatePath(`/clients/${clientId}`)
     revalidatePath('/dashboard')

@@ -400,7 +400,7 @@ async function main() {
       const doc=await scalar("INSERT INTO public.client_documents(client_id,doc_type,reference,signed_on,url,created_by) VALUES ($1,'cof','TQ-COF-1','2026-09-28','https://drive.example.com/cof',$2) RETURNING id",[acct,ids.admin])
       assert.equal(await scalar('SELECT created_by FROM public.client_documents WHERE id=$1',[doc]),ids.member)
       await assert.rejects(db.query("INSERT INTO public.client_documents(client_id,doc_type,reference,signed_on,url) VALUES ($1,'cof','X','2026-09-28','javascript:alert(1)')",[acct]), e => e.code === '23514')
-      await assert.rejects(db.query("INSERT INTO public.client_documents(client_id,doc_type,reference,signed_on,url) VALUES ($1,'invoice','X','2026-09-28','https://x.example')",[acct]), e => e.code === '23514')
+      await assert.rejects(db.query("INSERT INTO public.client_documents(client_id,doc_type,reference,signed_on,url) VALUES ($1,'quotation','X','2026-09-28','https://x.example')",[acct]), e => e.code === '23514')
       // Date changes keep a reason and who made them.
       await db.query("INSERT INTO public.client_date_changes(client_id,field,old_value,new_value,reason) VALUES ($1,'go_live','2026-10-14','2026-10-21','Client asked for a week to retrain staff')",[acct])
       await assert.rejects(db.query("INSERT INTO public.client_date_changes(client_id,field,new_value,reason) VALUES ($1,'go_live','2026-10-22','  ')",[acct]), e => e.code === '23514')
