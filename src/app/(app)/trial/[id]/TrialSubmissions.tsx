@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { format, formatDistanceToNowStrict, parseISO } from 'date-fns'
+import { formatDistanceToNowStrict, parseISO } from 'date-fns'
+import { istDateTime } from '@/lib/ist'
 import { Activity, Check, Copy, Link2 } from 'lucide-react'
 import { actionErrorMessage } from '@/lib/action-error'
 import { assignSubmissionFormAction } from '../actions'
@@ -16,7 +17,7 @@ export interface RecentSubmission {
   user_name: string | null
   compliance: number | null
   received_at: string
-  /** Submitted by anyone@taqtics.co: counted, but never emailed about. */
+  /** Submitted by anyone@taqtics.co: listed, never counted. */
   internal?: boolean
 }
 
@@ -50,7 +51,7 @@ function CopyUrl({ url }: { url: string }) {
 }
 
 /** Live checklist submissions from the trial's Taqtics account, sent by the Taqtics webhook. */
-export default function TrialSubmissions({ trialId, live, canEdit }: { trialId: string; live: LiveSubmissions; canEdit: boolean }) {
+export default function TrialSubmissions({ trialId, live, canEdit, quiet = null }: { trialId: string; live: LiveSubmissions; canEdit: boolean; quiet?: number | null }) {
   const router = useRouter()
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
@@ -87,6 +88,7 @@ export default function TrialSubmissions({ trialId, live, canEdit }: { trialId: 
             <Stat value={s?.forms ?? 0} label="Forms used" />
             <Stat value={s?.avg_compliance != null ? `${s.avg_compliance}%` : '—'} label="Avg compliance" />
           </div>
+          {quiet !== null && <p role="status" suppressHydrationWarning className="mt-2 text-xs font-medium text-slate-700 bg-slate-100 rounded-md px-2 py-1 inline-block">Quiet: no client submission for {quiet} days. Worth a nudge.</p>}
           <p className="mt-2 text-xs text-gray-500" suppressHydrationWarning>{s?.last_at ? `Last submission ${ago(s.last_at)}.` : 'No submissions yet.'}{shared ? ' On a shared account only the forms listed in this trial’s use cases (by Form ID or title) count here.' : ''}</p>
 
           {live.recent.length > 0 && (
@@ -97,7 +99,7 @@ export default function TrialSubmissions({ trialId, live, canEdit }: { trialId: 
                   <span className="text-gray-600">{[r.store_name, r.user_name].filter(Boolean).join(' · ')}</span>
                   {r.compliance != null && <span className="text-gray-600">{r.compliance}%</span>}
                   {r.internal && <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-gray-100 text-gray-600" title="Submitted by someone @taqtics.co, so it is not counted anywhere">Taqtics team · not counted</span>}
-                  <span className="ml-auto text-xs text-gray-500" title={format(parseISO(r.received_at), 'd MMM yyyy, HH:mm')} suppressHydrationWarning>{ago(r.received_at)}</span>
+                  <span className="ml-auto text-xs text-gray-500" title={istDateTime(r.received_at)} suppressHydrationWarning>{ago(r.received_at)}</span>
                 </li>
               ))}
             </ul>
@@ -127,7 +129,7 @@ export default function TrialSubmissions({ trialId, live, canEdit }: { trialId: 
                 <li>Open https://{live.subdomain}.taqtics.co/admin-config → Webhook Configurations → PROCESS Settings.</li>
                 <li>Version v1. Paste the copied webhook URL. API Key: None. Add your email as the alert email, then Update Webhook.</li>
                 <li>In each checklist, switch on webhook under Process → Properties.</li>
-                <li>One URL covers every trial on {live.subdomain}. Keep it internal: it works like a password.</li>
+                <li>One URL covers everything submitted on {live.subdomain}. Keep it internal: it works like a password.</li>
               </ol>
             </details>
           )}

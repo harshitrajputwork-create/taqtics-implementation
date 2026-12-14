@@ -52,6 +52,16 @@ function todayIst(now = new Date()) {
   return new Date(now.getTime() + 330 * 60000).toISOString().slice(0, 10)
 }
 
+/**
+ * The snapshot a scheduled run belongs to: the 1st or the 15th, whichever most recently passed in India.
+ * GitHub can start a scheduled run hours late (the 1 Dec 12:00 run started at 21:51 and again the next
+ * morning), so a late run still fills in the 1st or 15th instead of starting a new date.
+ */
+function scheduledSnapshotDate(now = new Date()) {
+  const today = todayIst(now)
+  return `${today.slice(0, 8)}${Number(today.slice(8, 10)) >= 15 ? '15' : '01'}`
+}
+
 /** Tenant API keys from TAQTICS_API_KEYS: {"subdomain": "key"} or {"subdomain": {"key": "..."}}. */
 function parseApiKeys(raw) {
   if (!raw || !raw.trim()) return {}
@@ -100,7 +110,8 @@ async function main() {
 
   const db = new Client({ connectionString: process.env.DB_URL, ssl: { rejectUnauthorized: false } })
   await db.connect()
-  const date = process.env.SNAPSHOT_DATE || todayIst()
+  if (process.argv.includes('--check-keys')) { await checkKeys(db, apiKeys); await db.end(); return }
+  const date = process.env.SNAPSHOT_DATE || (process.env.SCHEDULED === 'true' ? scheduledSnapshotDate() : todayIst())
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) throw new Error('SNAPSHOT_DATE must be YYYY-MM-DD.')
   const { rows: clients } = await db.query(`
     SELECT c.id, c.name, c.account_url
@@ -126,9 +137,39 @@ async function main() {
     }
   }
   if (process.env.SEND_FINANCE_EMAIL === 'true') await emailFinance(db, date, reasons)
+  await recordRun(db, 'store-counts', !failed, `${date}: ${clients.length - Object.keys(reasons).length} of ${clients.length} recorded`, { snapshot_date: date, not_recorded: reasons })
   await db.end()
   console.log(`${date}: ${clients.length} clients to record, ${failed} failed.`)
   if (failed) process.exitCode = 1
+}
+
+/** Saves how a job went, for the Health card in Settings. Never fails the job itself. */
+async function recordRun(db, job, ok, summary, details) {
+  try {
+    await db.query(`INSERT INTO public.system_runs (job, ran_at, ok, summary, details) VALUES ($1, now(), $2, $3, $4)
+      ON CONFLICT (job) DO UPDATE SET ran_at = now(), ok = EXCLUDED.ok, summary = EXCLUDED.summary, details = EXCLUDED.details`, [job, ok, summary, JSON.stringify(details)])
+  } catch (e) { console.log(`Could not record the ${job} run: ${e.message}`) }
+}
+
+/**
+ * Weekly check that every account can still be read: a missing key, a key that was rotated or revoked,
+ * or a broken account URL shows up days before the 1st or 15th instead of on it.
+ */
+async function checkKeys(db, apiKeys) {
+  const { rows: clients } = await db.query('SELECT name, account_url FROM public.clients ORDER BY name')
+  const accounts = []
+  for (const c of clients) {
+    const subdomain = subdomainOf(c.account_url)
+    let problem = null
+    if (!subdomain) problem = 'no https://{subdomain}.taqtics.co account URL'
+    else if (!apiKeys[subdomain]) problem = 'no API key'
+    else { try { await apiToken(subdomain, apiKeys[subdomain]) } catch (e) { problem = e instanceof CountError ? e.message : 'could not be reached' } }
+    accounts.push({ name: c.name, subdomain, problem })
+    console.log(`${problem ? 'FAIL' : 'ok  '}  ${c.name}${subdomain ? ` (${subdomain})` : ''}${problem ? `: ${problem}` : ''}`)
+  }
+  const bad = accounts.filter(a => a.problem)
+  await recordRun(db, 'api-key-check', !bad.length, bad.length ? `${bad.length} of ${accounts.length} accounts cannot be read` : `All ${accounts.length} accounts can be read`, { accounts })
+  if (bad.length) process.exitCode = 1
 }
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -168,5 +209,5 @@ async function emailFinance(db, date, reasons) {
   console.log(`Finance email sent to ${to}: ${mail.subject}`)
 }
 
-module.exports = { parseCsv, countStores, subdomainOf, todayIst, financeSummary, parseApiKeys, fetchCounts }
+module.exports = { parseCsv, countStores, subdomainOf, todayIst, scheduledSnapshotDate, financeSummary, parseApiKeys, fetchCounts }
 if (require.main === module) main().catch(e => { console.error(e.message); process.exit(1) })

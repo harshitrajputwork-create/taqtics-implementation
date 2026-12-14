@@ -120,6 +120,22 @@ export function noUsageYet(trial: TrialAccount, today = new Date()): boolean {
   return isRunning(trial, today) && (trialDays(trial, today) ?? 0) >= 2 && !milestoneMap(trial.milestones).used
 }
 
+/** A running trial with no client submission for more than this many days is Quiet. */
+export const QUIET_SUBMISSION_DAYS = 4
+
+/**
+ * Days since a running trial last had a client submission (or since it started, if it never had one),
+ * when that is more than QUIET_SUBMISSION_DAYS; otherwise null. Submissions by @taqtics.co don't count.
+ * `today` decides Running (pass India's date on the server), `now` measures the gap.
+ */
+export function quietDays(trial: Dates, lastSubmissionAt: string | null | undefined, now = new Date(), today = now): number | null {
+  if (!isRunning(trial, today)) return null
+  const since = lastSubmissionAt ?? (trial.trial_start_date ? `${trial.trial_start_date}T00:00:00+05:30` : null)
+  if (!since) return null
+  const gap = now.getTime() - Date.parse(since)
+  return gap > QUIET_SUBMISSION_DAYS * 864e5 ? Math.floor(gap / 864e5) : null
+}
+
 /** Running trials ending within 2 days, or over time, without the closure call. */
 export function closureDue(trial: TrialAccount, today = new Date()): boolean {
   const stage = trialStage(trial, today)

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { format, parseISO } from 'date-fns'
+import { istDateTime, istMonth } from '@/lib/ist'
 import { CalendarClock, Flag, Lock, Send, Trash2 } from 'lucide-react'
 import Select from '@/components/ui/Select'
 import DateInput from '@/components/ui/DateInput'
@@ -53,7 +54,7 @@ function NoteCard({ note, currentUserId, flagged, canResolve, busy, hubspotLinke
         )}
         <span className="ml-auto flex items-center gap-1 text-[11px] text-gray-400" suppressHydrationWarning>
           {hubspotLinked && !note.is_personal && <span suppressHydrationWarning>{hubspotNoteLabel(note)}</span>}
-          {format(parseISO(note.created_at), 'd MMM yyyy, h:mm a')}
+          {istDateTime(note.created_at)}
           {openBlocker && canResolve && <button type="button" onClick={onResolve} disabled={busy} className="ml-1 px-2 py-0.5 text-[11px] font-medium text-red-700 border border-red-200 rounded hover:bg-red-50">Resolve blocker</button>}
           {own && <button type="button" onClick={() => { if (!confirm) { setConfirm(true); return } onDelete() }} onBlur={() => setConfirm(false)} aria-label={confirm ? 'Confirm delete note' : 'Delete note'} title={confirm ? 'Click again to confirm' : 'Delete'} className={`p-0.5 rounded sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 ${confirm ? 'sm:opacity-100 text-red-600' : 'text-gray-300 hover:text-red-600'}`}><Trash2 className="w-3.5 h-3.5" /></button>}
         </span>
@@ -120,7 +121,7 @@ export default function AccountActivity({ clientId, clientName, slackThreadUrl, 
   const shown = tab === 'private' ? mine : tab === 'sales' || tab === 'impl' ? team_.filter(n => n.note_team === tab) : team_
   const byMonth = useMemo(() => {
     const groups = new Map<string, ClientNoteEntry[]>()
-    for (const n of shown.filter(n => n.id !== pinned?.id)) { const key = n.created_at.slice(0, 7); groups.set(key, [...(groups.get(key) ?? []), n]) }
+    for (const n of shown.filter(n => n.id !== pinned?.id)) { const key = istMonth(n.created_at); groups.set(key, [...(groups.get(key) ?? []), n]) }
     return [...groups.entries()]
   }, [shown, pinned])
 

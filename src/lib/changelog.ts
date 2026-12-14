@@ -6,6 +6,20 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-14',
+    version: 'v1.41',
+    changes: [
+      "Note times are India time everywhere. A reloaded page showed UTC (17:11 instead of 22:41), and notes after midnight were grouped under the day before.",
+      "Free trials: the Use box ticks itself when the first client submission counts for the trial, dated that day and signed Live submissions. Submissions by anyone@taqtics.co don't tick it.",
+      "Free trials: a running trial with no client submission for more than 4 days is marked Quiet, on the list (with a Quiet card), on the trial page and in the evening digest.",
+      "Implementation accounts get live submissions too: the same Taqtics webhook on the account's own subdomain. The account page shows the counts, the latest submissions and the webhook URL to copy, for Customer Success after handover.",
+      "Store count tab: a Change column shows functional stores gained or lost since the previous snapshot.",
+      "Settings → Health (admins): the last webhook submission per account, the last evening digest and who isn't found in Slack, the last store-count run and what wasn't recorded, the Monday API key check, accounts without a Taqtics URL, and whether the Vercel settings are present.",
+      "Store counts: a scheduled run that GitHub starts late still records the 1st or 15th it was meant for, instead of a new date. Every Monday each account's API key is checked so a rotated key shows up before the 1st.",
+      "Slack: people whose Slack email is name@taqtics.in while the tracker has name@taqtics.co (or the other way round) now get mentions and the digest, and their thread replies are signed with their name.",
+    ],
+  },
+  {
     date: '2026-12-13',
     version: 'v1.40',
     changes: [

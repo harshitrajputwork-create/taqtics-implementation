@@ -3,6 +3,14 @@ import { formatDate } from '@/lib/utils'
 import { isTaqticsAccount, nextSnapshotDate } from '@/lib/store-counts'
 import { Store } from 'lucide-react'
 
+/** Functional stores gained or lost since the previous snapshot. */
+function Change({ now, before }: { now: number; before: number | undefined }) {
+  if (before === undefined) return <span className="text-gray-400">—</span>
+  const d = now - before
+  if (!d) return <span className="text-gray-400">no change</span>
+  return <span className={`font-medium ${d > 0 ? 'text-green-700' : 'text-red-600'}`}>{d > 0 ? `+${d}` : d}</span>
+}
+
 /** Store-count history for billing: one row per snapshot (the 1st and 15th of each month), newest first. */
 export default function StoreCountsTab({ counts, accountUrl, today }: { counts: StoreCount[]; accountUrl: string | null; today: string }) {
   const latest = counts[0]
@@ -35,13 +43,14 @@ export default function StoreCountsTab({ counts, accountUrl, today }: { counts: 
         ) : (
           <table className="w-full text-sm">
             <thead className="bg-gray-50 text-xs text-gray-500">
-              <tr><th className="text-left font-medium px-5 py-3">Date</th><th className="text-right font-medium px-5 py-3">Functional</th><th className="text-right font-medium px-5 py-3">Non-functional</th><th className="text-right font-medium px-5 py-3">Total</th></tr>
+              <tr><th className="text-left font-medium px-5 py-3">Date</th><th className="text-right font-medium px-5 py-3">Functional</th><th className="text-right font-medium px-5 py-3">Change</th><th className="text-right font-medium px-5 py-3">Non-functional</th><th className="text-right font-medium px-5 py-3">Total</th></tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {counts.map((c) => (
+              {counts.map((c, i) => (
                 <tr key={c.snapshot_date}>
                   <td className="px-5 py-3 text-gray-900">{formatDate(c.snapshot_date)}</td>
                   <td className="px-5 py-3 text-right font-semibold text-green-700">{c.functional}</td>
+                  <td className="px-5 py-3 text-right"><Change now={c.functional} before={counts[i + 1]?.functional} /></td>
                   <td className="px-5 py-3 text-right text-gray-700">{c.non_functional}</td>
                   <td className="px-5 py-3 text-right text-gray-500">{c.total}</td>
                 </tr>

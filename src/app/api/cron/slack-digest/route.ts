@@ -5,7 +5,7 @@ import { APP_URL } from '@/lib/email'
 import { sendSlackDm, slackConfigured, slackUserIds } from '@/lib/slack'
 import { webhookSecret } from '@/lib/submission-webhook'
 import { buildSlackDigest, validDigestKey, type DigestMention, type DigestTrial } from '@/lib/slack-digest'
-import { isRunning } from '@/lib/trials'
+import { isRunning, quietDays } from '@/lib/trials'
 
 /**
  * The evening digest (.github/workflows/slack-digest.yml calls this at 19:00 IST): each admin and
@@ -35,7 +35,8 @@ export async function POST(request: NextRequest) {
     for (const t of running) {
       const mine = (subs ?? []).filter(s => s.trial_account_id === t.id)
       const lastAt = mine.reduce<string | null>((max, s) => !max || s.received_at > max ? s.received_at : max, null)
-      trials.push({ id: t.id, name: t.name, today: mine.filter(s => s.received_at >= since).length, total: mine.length, lastAt, sales: t.sales_spoc ?? null, impl: (t.owner as unknown as { full_name: string | null } | null)?.full_name ?? null })
+      trials.push({ id: t.id, name: t.name, today: mine.filter(s => s.received_at >= since).length, total: mine.length, lastAt, sales: t.sales_spoc ?? null, impl: (t.owner as unknown as { full_name: string | null } | null)?.full_name ?? null,
+        quiet: quietDays(t as Parameters<typeof quietDays>[0], lastAt, now, istToday) })
     }
   }
 
@@ -54,5 +55,12 @@ export async function POST(request: NextRequest) {
     if (!message) { skipped++; continue }
     if (dry || await sendSlackDm(slackId, message)) sent++
   }
-  return Response.json({ dry, runningTrials: trials.length, submissions24h: trials.reduce((n, t) => n + t.today, 0), sent, skipped, notInSlack })
+  const result = { dry, runningTrials: trials.length, submissions24h: trials.reduce((n, t) => n + t.today, 0), quietTrials: trials.filter(t => t.quiet).length, sent, skipped, notInSlack }
+  // Saved for Settings → Health; a dry run is only a check, so it isn't.
+  if (!dry) {
+    const missing = people.filter(p => !ids.get(p.email.toLowerCase())).map(p => p.email)
+    await db.from('system_runs').upsert({ job: 'slack-digest', ran_at: now.toISOString(), ok: true, summary: `Sent to ${sent}, nothing to send for ${skipped}, not in Slack ${notInSlack}`, details: { ...result, notInSlackEmails: missing } })
+      .then(({ error }) => { if (error) console.error('system_runs', error.message) })
+  }
+  return Response.json(result)
 }

@@ -37,9 +37,24 @@ export async function slackUserId(email: string): Promise<string> {
   const key = email.trim().toLowerCase()
   const known = ids.get(key)
   if (known) return known
-  const r = await call<{ user: { id: string } }>('users.lookupByEmail', { query: { email: key } })
-  ids.set(key, r.user.id)
-  return r.user.id
+  let id: string | undefined
+  for (const candidate of emailAlternatives(key)) {
+    try { id = (await call<{ user: { id: string } }>('users.lookupByEmail', { query: { email: candidate } })).user.id; break }
+    catch (error) { if (!(error instanceof Error && error.message.includes('users_not_found'))) throw error }
+  }
+  if (!id) throw new Error('Slack users.lookupByEmail failed (users_not_found).')
+  ids.set(key, id)
+  return id
+}
+
+/**
+ * The same person's address on Taqtics' two domains: some people use name@taqtics.in in Slack and
+ * name@taqtics.co in the tracker (or the other way round). The address as given is tried first.
+ */
+export function emailAlternatives(email: string): string[] {
+  const key = email.trim().toLowerCase()
+  const m = key.match(/^(.+)@taqtics\.(co|in)$/)
+  return m ? [key, `${m[1]}@taqtics.${m[2] === 'co' ? 'in' : 'co'}`] : [key]
 }
 
 export type SlackMention = { email: string; actorName: string; accountName: string; context: string; preview: string; url: string }

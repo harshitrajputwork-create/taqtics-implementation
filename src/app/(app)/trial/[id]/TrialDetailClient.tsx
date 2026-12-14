@@ -1,6 +1,6 @@
 'use client'
 
-import { STAGE_LABEL, TRIAL_STATUSES, TRIAL_SENTIMENTS, sentimentOf, trialDays, trialLength, trialNextStep, trialStage, trialEndsOn } from '@/lib/trials'
+import { STAGE_LABEL, TRIAL_STATUSES, TRIAL_SENTIMENTS, sentimentOf, trialDays, trialLength, trialNextStep, trialStage, trialEndsOn, quietDays } from '@/lib/trials'
 import DateInput from '@/components/ui/DateInput'
 import { actionErrorMessage } from '@/lib/action-error'
 
@@ -554,7 +554,7 @@ export default function TrialDetailClient({
 
       {/* Right column — working content */}
       <div className="space-y-6">
-      {live && <TrialSubmissions trialId={trial.id} live={live} canEdit={!isVisitor} />}
+      {live && <TrialSubmissions trialId={trial.id} live={live} canEdit={!isVisitor} quiet={quietDays(trial, live.stats?.last_at)} />}
       <TrialUseCases trialId={trial.id} requirement={trial.use_case_notes} useCases={useCases} modules={moduleOptions} canEdit={!isVisitor} />
       <TrialNotes trialId={trial.id} trialName={trial.name} slackThreadUrl={trial.slack_thread_url} showHubspot={!isVisitor} hubspotLinked={!isVisitor && !!trial.hubspot_deal_id} emails={emails} notes={notes} members={members} currentUserId={currentUserId} canEdit={!isVisitor} flagged={!!trial.flagged} milestones={trial.milestones} />
       </div>

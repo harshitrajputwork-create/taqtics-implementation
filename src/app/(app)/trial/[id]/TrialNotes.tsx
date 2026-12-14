@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { format, isToday, parseISO } from 'date-fns'
+import { format, parseISO } from 'date-fns'
+import { istDay, istTime, istToday } from '@/lib/ist'
 import { CalendarClock, Flag, Send, Trash2 } from 'lucide-react'
 import Select from '@/components/ui/Select'
 import DateInput from '@/components/ui/DateInput'
@@ -38,7 +39,7 @@ function NoteRow({ note, currentUserId, flagged, canEdit, hubspotLinked, onDelet
   const openBlocker = note.is_blocker && !note.blocker_resolved_at && flagged
   return (
     <div id={`note-${note.id}`} className="group flex gap-3 py-2.5">
-      <span suppressHydrationWarning className="w-11 shrink-0 text-xs text-gray-400 pt-0.5">{format(parseISO(note.created_at), 'HH:mm')}</span>
+      <span suppressHydrationWarning className="w-11 shrink-0 text-xs text-gray-400 pt-0.5">{istTime(note.created_at)}</span>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5 flex-wrap">
           <span className="text-sm font-semibold text-gray-900">{note.author_name ?? 'Someone'}</span>
@@ -117,7 +118,7 @@ export default function TrialNotes({ trialId, trialName, slackThreadUrl, showHub
     }
     entries.sort((a, b) => b.at.localeCompare(a.at))
     const byDay = new Map<string, Entry[]>()
-    for (const e of entries) { const day = e.at.slice(0, 10); byDay.set(day, [...(byDay.get(day) ?? []), e]) }
+    for (const e of entries) { const day = e.type === 'note' ? istDay(e.at) : e.at.slice(0, 10); byDay.set(day, [...(byDay.get(day) ?? []), e]) }
     return [...byDay.entries()]
   }, [notes, tab, showActivity, milestones])
 
@@ -202,7 +203,7 @@ export default function TrialNotes({ trialId, trialName, slackThreadUrl, showHub
         {tab !== 'hubspot' && tab !== 'emails' && groups.length === 0 && <p className="text-xs text-gray-400 text-center py-5">{tab === 'all' ? 'No notes logged yet.' : `No ${tab === 'sales' ? 'sales' : 'IMPL'} notes yet.`}</p>}
         {tab !== 'hubspot' && tab !== 'emails' && groups.map(([day, entries]) => (
           <section key={day} className="pt-2">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 border-b border-gray-100 pb-1">{isToday(parseISO(day)) ? 'Today · ' : ''}{format(parseISO(day), 'EEE, d MMM yyyy')}</p>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 border-b border-gray-100 pb-1">{day === istToday() ? 'Today · ' : ''}{format(parseISO(day), 'EEE, d MMM yyyy')}</p>
             {entries.map(e => e.type === 'note'
               ? <NoteRow key={e.note.id} note={e.note} currentUserId={currentUserId} flagged={flagged} canEdit={canEdit} busy={pending} hubspotLinked={hubspotLinked} onDelete={() => remove(e.note.id)} onToggleDeadline={done => toggleDeadline(e.note.id, done)} onResolve={resolve} />
               : <p key={`${e.text}-${e.at}`} className="flex gap-3 py-1.5 text-xs text-gray-500"><span className="w-11 shrink-0" />{e.text}{e.by ? ` · ${e.by}` : ''}</p>)}
