@@ -53,6 +53,16 @@ export function trialDaysLeft(trial: Dates, today = new Date()): number | null {
   return differenceInCalendarDays(parseISO(endsOn), today)
 }
 
+/** How a finished trial ended against its plan, for the Days left column. */
+export function endedSummary(trial: Dates): { text: string; detail?: string } {
+  if (!trial.trial_end_date) return { text: 'No end date' }
+  const ended = `Ended ${format(parseISO(trial.trial_end_date), 'd MMM')}`
+  const planned = trialEndsOn(trial)
+  if (!planned) return { text: ended }
+  const over = differenceInCalendarDays(parseISO(trial.trial_end_date), parseISO(planned))
+  return { text: over ? `${Math.abs(over)} ${Math.abs(over) === 1 ? 'day' : 'days'} ${over > 0 ? 'over' : 'early'}` : 'On time', detail: ended }
+}
+
 /**
  * Where a trial stands. Active trials are worked out from their dates:
  * Not scheduled (no start date) and Planned (starts later) are Planning;

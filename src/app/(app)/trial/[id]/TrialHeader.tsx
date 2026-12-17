@@ -8,7 +8,7 @@ import AccountFlag from '@/components/AccountFlag'
 import FirstLoginGuideButton from '@/components/FirstLoginGuideButton'
 import { setAccountFlagAction } from '@/app/(app)/flag-actions'
 import { TICKET_SIZE_COLOR, TRIAL_TICKET_BANDS } from '@/lib/ticket-size'
-import { STAGE_COLOR, STAGE_LABEL, formatUsd, trialDays, trialDaysLeft, trialLength, trialSetupGaps, trialStage } from '@/lib/trials'
+import { ENDED, STAGE_COLOR, STAGE_LABEL, endedSummary, formatUsd, trialDays, trialDaysLeft, trialLength, trialSetupGaps, trialStage } from '@/lib/trials'
 import { formatDate, subdomainOf } from '@/lib/utils'
 import MilestoneBoxes, { MilestoneHeadings } from '../MilestoneBoxes'
 import TrialDetailsForm from './TrialDetailsForm'
@@ -120,7 +120,7 @@ export default function TrialHeader({ trial, formIds, configOptions, members, is
           ) : <span className="text-xs text-gray-500">{STAGE_LABEL[stage]}{trial.trial_end_date && !running ? ` · ${formatDate(trial.trial_end_date)}` : ''}</span>}
         </Stat>
         <Stat label="Days left">
-          {running && left !== null ? (left < 0 ? <span className="font-semibold text-red-600">{-left} days over</span> : <span className={`font-semibold ${stage === 'ending_soon' ? 'text-amber-700' : ''}`}>{left} {left === 1 ? 'day' : 'days'}</span>) : <span className="text-gray-400">—</span>}
+          {running && left !== null ? (left < 0 ? <span className="font-semibold text-red-600">{-left} days over</span> : <span className={`font-semibold ${stage === 'ending_soon' ? 'text-amber-700' : ''}`}>{left} {left === 1 ? 'day' : 'days'}</span>) : ENDED.includes(trial.status) ? <span>{endedSummary(trial).text}</span> : <span className="text-gray-400">—</span>}
         </Stat>
         <Stat label="Milestones">
           <MilestoneHeadings />

@@ -7,6 +7,14 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-17',
+    version: 'v1.44',
+    changes: [
+      "Implementations: ticking Paid now sets the start date to the payment date when none is set, so Progress and Days left start counting. On a phased account it starts the phase that was paid for. A start date already set, actual or tentative, is kept; correcting the payment date also moves a start that was the same day.",
+      "Free trials: finished trials now show how they ended under Days left (3 days over, On time, 2 days early) and the date they ended. Filter that column by Ended to list them.",
+    ],
+  },
+  {
+    date: '2026-12-17',
     version: 'v1.43',
     changes: [
       "Free trials: two new outcomes, Closed - Won and Closed - Lost, for how the deal ended. Use Closed - Won once the client is buying (convert it when you set up the account), and Closed - Lost when the trial finished but they did not buy; it asks why. Lost stays for a trial that fell through. Analytics counts Closed - Won as won right away, so Converted now reads Won there.",

@@ -3,7 +3,7 @@
 import { countryList } from '@/lib/countries'
 import {
   QUIET_DAYS, STAGE_COLOR, STAGE_LABEL, attentionRank, closureDue, trialSetupGaps, formatUsd, isPlanning, isQuietFinished, isRunning, noUsageYet, quietDays, sentimentOf,
-  TRIAL_MILESTONES, milestoneMap, trialDays, trialDaysLeft, trialLength, trialStage, type TrialStage,
+  ENDED, TRIAL_MILESTONES, endedSummary, milestoneMap, trialDays, trialDaysLeft, trialLength, trialStage, type TrialStage,
 } from '@/lib/trials'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -99,8 +99,8 @@ const FILTERS: Record<string, ColumnFilter<TrialAccount>> = {
   progress: { label: 'Progress', values: t => [PROGRESS[trialStage(t)]], order: ['Not scheduled', 'Not started', 'In progress', 'Done', 'Converted', 'On hold', 'Ended'] },
   daysLeft: {
     label: 'Days left',
-    values: t => { const left = trialDaysLeft(t); return [!['running', 'ending_soon', 'overdue'].includes(trialStage(t)) || left === null ? 'Not running' : left < 0 ? 'Over' : left <= 2 ? '0–2 days' : '3 days or more'] },
-    order: ['Over', '0–2 days', '3 days or more', 'Not running'],
+    values: t => { const left = trialDaysLeft(t); return [ENDED.includes(t.status) ? 'Ended' : !['running', 'ending_soon', 'overdue'].includes(trialStage(t)) || left === null ? 'Not running' : left < 0 ? 'Over' : left <= 2 ? '0–2 days' : '3 days or more'] },
+    order: ['Over', '0–2 days', '3 days or more', 'Ended', 'Not running'],
   },
   milestones: {
     label: 'Milestones',
@@ -380,7 +380,7 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
                       </td>
                       <td className="px-3 py-3"><Progress t={t} stage={stage} /></td>
                       <td className="px-3 py-3 text-sm whitespace-nowrap">
-                        {running && left !== null ? (left < 0 ? <span className="font-semibold text-red-600">{-left} {left === -1 ? 'day' : 'days'} over</span> : <span className={stage === 'ending_soon' ? 'font-semibold text-amber-700' : 'font-semibold text-gray-900'}>{left} {left === 1 ? 'day' : 'days'}</span>) : <span className="text-gray-400">—</span>}
+                        {running && left !== null ? (left < 0 ? <span className="font-semibold text-red-600">{-left} {left === -1 ? 'day' : 'days'} over</span> : <span className={stage === 'ending_soon' ? 'font-semibold text-amber-700' : 'font-semibold text-gray-900'}>{left} {left === 1 ? 'day' : 'days'}</span>) : ENDED.includes(t.status) ? <span className="text-gray-700">{endedSummary(t).text}{endedSummary(t).detail && <span className="block text-[11px] text-gray-500">{endedSummary(t).detail}</span>}</span> : <span className="text-gray-400">—</span>}
                       </td>
                       <td className="px-3 py-3"><MilestoneBoxes trialId={t.id} trialName={t.name} milestones={t.milestones} canEdit={!isVisitor} /></td>
                       <td className="px-3 py-3"><span className={`inline-flex text-[11px] font-semibold px-2 py-0.5 rounded-full border whitespace-nowrap ${STAGE_COLOR[stage]}`}>{STAGE_LABEL[stage]}</span><QuietTag trial={t} /><SetupTag trial={t} /></td>

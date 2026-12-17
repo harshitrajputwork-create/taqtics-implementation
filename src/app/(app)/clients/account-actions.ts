@@ -121,6 +121,20 @@ async function linkConvertedTrial(session: MutationSession, trialId: string, cli
   revalidatePath(`/trial/${trialId}`)
 }
 
+/**
+ * Onboarding starts on payment: the payment date becomes the start of the account (or of the phase paid for)
+ * when no start is set. Correcting the payment date moves a start that was still the same as it.
+ */
+async function startFromPayment(session: MutationSession, clientId: string, phaseId: string | null, paidOn: string, previous?: string) {
+  const column = phaseId ? 'actual_start' : 'kickoff_date'
+  const setStart = () => phaseId
+    ? session.supabase.from('client_phases').update({ [column]: paidOn }).eq('id', phaseId).eq('client_id', clientId)
+    : session.supabase.from('clients').update({ [column]: paidOn }).eq('id', clientId)
+  const { error } = previous ? await setStart().eq(column, previous) : { error: null }
+  const filled = await setStart().is(column, null).is('tentative_start', null)
+  if (error || filled.error) throw new Error('Paid is saved, but the start date could not be set. Set it in Edit details.')
+}
+
 /** Creates an account with no COF needed. A COF and scope can be attached later as documents. From a trial, the trial is marked converted. */
 export async function createAccountAction(fields: AccountFields & { paidOn?: string | null; firstNote?: string | null; fromTrial?: string | null; contact?: ContactInput | null }): Promise<Result & { id?: string }> {
   try {
@@ -156,6 +170,7 @@ export async function createAccountAction(fields: AccountFields & { paidOn?: str
     if (paidOn) {
       const { error } = await session.supabase.from('client_markers').insert({ client_id: id, marker: 'paid', done_on: paidOn })
       if (error) console.error('Paid marker could not be saved at creation:', error.message)
+      else await startFromPayment(session, id, null, paidOn).catch(e => console.error(e.message))
     }
     if (fields.firstNote?.trim()) {
       const { error } = await session.supabase.from('client_notes').insert({ client_id: id, author_id: session.user.id, content: requiredText(fields.firstNote, 'First note', 10000), is_personal: false, note_team: 'sales', note_kind: 'note' })
@@ -232,9 +247,12 @@ export async function setMarkerAction(clientId: string, marker: string, done: bo
         if (blocked) throw new Error(blocked)
       }
       const date = dateOnly(doneOn, 'Marker date') ?? new Date().toISOString().slice(0, 10)
+      const marks = session.supabase.from('client_markers').select('done_on').eq('client_id', clientId).eq('marker', key)
+      const { data: before } = await (phase ? marks.eq('phase_id', phase) : marks.is('phase_id', null)).maybeSingle()
       const updated = await scoped(session.supabase.from('client_markers').update({ done_on: date }).eq('client_id', clientId).eq('marker', key)).select('id')
       if (updated.error) throw new Error('Could not tick the marker. Try again.')
       if (!updated.data?.length) requireSaved(await session.supabase.from('client_markers').insert({ client_id: clientId, phase_id: phase, marker: key, done_on: date }).select('id').single(), 'tick the marker')
+      if (key === 'paid') await startFromPayment(session, clientId, phase, date, before?.done_on)
       if (key === 'handed_over' && !phase) {
         // Handing over names the Customer Success Manager who takes the account.
         const csm = shortText(csmName, 'Customer Success Manager', 120)
@@ -404,12 +422,14 @@ export async function addPhaseAction(clientId: string): Promise<Result & { id?: 
     const next = (last?.[0]?.position ?? 0) + 1
     const { id } = requireSaved<{ id: string }>(await session.supabase.from('client_phases').insert({ client_id: clientId, position: next, name: `Phase ${next}` }).select('id').single(), 'add the phase')
     // An account with phases is phased.
-    await session.supabase.from('clients').update({ rollout: 'phased' }).eq('id', clientId)
+    const { data: account } = await session.supabase.from('clients').update({ rollout: 'phased' }).eq('id', clientId).select('kickoff_date, tentative_start').single()
     if (!last?.length) {
       // Phases are paid for one by one: a payment already ticked on the account belongs to the first phase.
       const { data: paid } = await session.supabase.from('client_markers').select('done_on').eq('client_id', clientId).eq('marker', 'paid').is('phase_id', null).maybeSingle()
       if (paid) {
         requireSaved(await session.supabase.from('client_markers').insert({ client_id: clientId, phase_id: id, marker: 'paid', done_on: paid.done_on }).select('id').single(), 'move the payment to the first phase')
+        if (account) requireSaved(await session.supabase.from('client_phases').update({ actual_start: account.kickoff_date, tentative_start: account.tentative_start }).eq('id', id).select('id').single(), 'move the start date to the first phase')
+        await startFromPayment(session, clientId, id, paid.done_on)
         await session.supabase.from('client_markers').delete().eq('client_id', clientId).eq('marker', 'paid').is('phase_id', null)
       }
     }

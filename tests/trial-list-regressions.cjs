@@ -23,6 +23,16 @@ for (const status of ['Active', 'Converted', 'Closed - Won']) assert.equal(isQui
 assert.equal(isQuietFinished({ status: 'Lost' }, null, now), false, 'no known change time: not hidden')
 pass('only Completed, Lost, Closed - Lost and Stalled trials with no change for over 10 days are quiet')
 
+const { endedSummary } = loadTs('src/lib/trials.ts')
+const ended = (trial_end_date, trial_start_date = '2026-11-30') => endedSummary({ status: 'Completed', trial_start_date, trial_end_date, trial_period_days: 5 })
+assert.deepEqual(ended('2026-12-08'), { text: '3 days over', detail: 'Ended 8 Dec' })
+assert.deepEqual(ended('2026-12-06'), { text: '1 day over', detail: 'Ended 6 Dec' })
+assert.deepEqual(ended('2026-12-05'), { text: 'On time', detail: 'Ended 5 Dec' })
+assert.deepEqual(ended('2026-12-03'), { text: '2 days early', detail: 'Ended 3 Dec' })
+assert.deepEqual(ended('2026-12-08', null), { text: 'Ended 8 Dec' })
+assert.deepEqual(ended(null), { text: 'No end date' })
+pass('a finished trial says how it ended against its plan')
+
 assert.equal(newestTime(['2026-11-01T10:00:00Z', null, '2026-12-01', undefined, '2026-11-30T23:00:00Z']), '2026-12-01')
 assert.equal(newestTime([null, undefined, 'not a date']), null)
 pass('the last change is the newest of edits, notes, milestones and creation')
