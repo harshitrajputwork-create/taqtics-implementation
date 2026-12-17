@@ -539,6 +539,8 @@ async function main() {
       await assert.rejects(db.query("SELECT public.set_account_flag('vendor',$1,true,NULL)",[trial]),/Unknown account/)
       await assert.rejects(db.query("SELECT public.set_account_flag('trial',$1,true,NULL)",['10000000-0000-4000-8000-0000000000ff']),/not found/)
       await db.query("UPDATE public.trial_accounts SET status='Lost', lost_reason='Went with a competitor' WHERE id=$1",[trial])
+      for (const status of ['Closed - Won','Closed - Lost']) await db.query('UPDATE public.trial_accounts SET status=$1 WHERE id=$2',[status,trial])
+      await assert.rejects(db.query("UPDATE public.trial_accounts SET status='Closed' WHERE id=$1",[trial]), e => e.code === '23514')
       await db.query("UPDATE public.trial_accounts SET status='Completed', trial_end_date='2026-11-10', client_sentiment='happy' WHERE id=$1",[trial])
       await assert.rejects(db.query("UPDATE public.trial_accounts SET client_sentiment='ecstatic' WHERE id=$1",[trial]), e => e.code === '23514')
       await assert.rejects(db.query('UPDATE public.trial_accounts SET lost_reason=$1 WHERE id=$2',['x'.repeat(2001),trial]), e => e.code === '23514')

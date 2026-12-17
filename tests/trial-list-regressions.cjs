@@ -14,14 +14,14 @@ const now = new Date('2026-12-09T12:00:00Z')
 const daysAgo = d => new Date(now.getTime() - d * 86_400_000).toISOString()
 
 assert.equal(QUIET_DAYS, 10)
-for (const status of ['Completed', 'Lost', 'Stalled']) {
+for (const status of ['Completed', 'Lost', 'Closed - Lost', 'Stalled']) {
   assert.equal(isQuietFinished({ status }, daysAgo(11), now), true, `${status} untouched for 11 days is quiet`)
   assert.equal(isQuietFinished({ status }, daysAgo(10.5), now), true, `${status} untouched for over 10 days is quiet`)
   assert.equal(isQuietFinished({ status }, daysAgo(9), now), false, `${status} changed 9 days ago stays`)
 }
-for (const status of ['Active', 'Converted']) assert.equal(isQuietFinished({ status }, daysAgo(60), now), false, `${status} is never hidden`)
+for (const status of ['Active', 'Converted', 'Closed - Won']) assert.equal(isQuietFinished({ status }, daysAgo(60), now), false, `${status} is never hidden`)
 assert.equal(isQuietFinished({ status: 'Lost' }, null, now), false, 'no known change time: not hidden')
-pass('only Completed, Lost and Stalled trials with no change for over 10 days are quiet')
+pass('only Completed, Lost, Closed - Lost and Stalled trials with no change for over 10 days are quiet')
 
 assert.equal(newestTime(['2026-11-01T10:00:00Z', null, '2026-12-01', undefined, '2026-11-30T23:00:00Z']), '2026-12-01')
 assert.equal(newestTime([null, undefined, 'not a date']), null)

@@ -53,7 +53,7 @@ function Kpi({ value, label, detail, tone }: { value: string; label: string; det
 function ConversionCard({ title, rows }: { title: string; rows: ReturnType<typeof conversionBy> }) {
   return (
     <div className={card}>
-      <div className={head}><p className="text-sm font-semibold text-gray-900">{title}</p><span className="text-[11px] text-gray-500">Converted of closed trials</span></div>
+      <div className={head}><p className="text-sm font-semibold text-gray-900">{title}</p><span className="text-[11px] text-gray-500">Won of closed trials</span></div>
       <Bars rows={rows.map(r => ({ key: r.key, label: r.key, value: r.rate ?? 0, max: 1, right: <><b className="text-gray-900">{pct(r.rate)}</b> {r.won}/{r.closed} · {r.total} total</> }))} />
     </div>
   )
@@ -141,7 +141,7 @@ function Overview({ trials }: { trials: AnalyticsTrial[] }) {
         <Bars rows={funnel.map(s => ({ key: s.label, label: s.label, value: s.count, max: top, right: <><b className="text-gray-900">{s.count}</b> {top ? pct(s.count / top) : '—'}</> }))} />
       </div>
       <div className={card}>
-        <div className={head}><p className="text-sm font-semibold text-gray-900">Conversion by account size</p><span className="text-[11px] text-gray-500">Converted of closed trials</span></div>
+        <div className={head}><p className="text-sm font-semibold text-gray-900">Conversion by account size</p><span className="text-[11px] text-gray-500">Won of closed trials</span></div>
         <Bars rows={conversionBy(trials, t => [t.company_size ?? 'Not set'], SIZES).map(r => ({ key: r.key, label: r.key, value: r.rate ?? 0, max: 1, right: <><b className="text-gray-900">{pct(r.rate)}</b> {r.won}/{r.closed} · {r.total} total</> }))} />
         <div className={`${head} border-t`}><p className="text-sm font-semibold text-gray-900">Trial MRR by account size</p>
           <span className="ml-auto flex gap-3 text-[11px] text-gray-500"><span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-blue-600" />Won</span><span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-emerald-500" />Open</span><span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-orange-500" />Lost / stalled</span></span></div>
@@ -160,14 +160,14 @@ function Overview({ trials }: { trials: AnalyticsTrial[] }) {
       <ConversionCard title="Conversion by country" rows={conversionBy(trials, t => countries(t.country).length ? countries(t.country) : ['Not set'])} />
       <ConversionCard title="Conversion by sector" rows={conversionBy(trials, t => [t.industry ?? 'Not set'])} />
       <div className={`${card} xl:col-span-2`}>
-        <div className={head}><p className="text-sm font-semibold text-gray-900">Trials started per month</p><span className="ml-auto flex gap-3 text-[11px] text-gray-500"><span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-blue-600" />Trials started</span><span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-emerald-500" />Of which converted</span></span></div>
+        <div className={head}><p className="text-sm font-semibold text-gray-900">Trials started per month</p><span className="ml-auto flex gap-3 text-[11px] text-gray-500"><span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-blue-600" />Trials started</span><span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-emerald-500" />Of which won</span></span></div>
         {months.length ? (
           <div className="flex items-end gap-6 h-44 px-6 py-3 overflow-x-auto">
             {months.map(m => (
               <div key={m.month} className="flex flex-col items-center gap-1 min-w-[56px]">
                 <div className="flex items-end gap-1 h-32">
                   <span className="w-5 bg-blue-600 rounded-t" style={{ height: `${m.started / maxMonth * 100}%` }} title={`${m.started} started`} />
-                  <span className="w-5 bg-emerald-500 rounded-t" style={{ height: `${m.converted / maxMonth * 100}%` }} title={`${m.converted} converted`} />
+                  <span className="w-5 bg-emerald-500 rounded-t" style={{ height: `${m.converted / maxMonth * 100}%` }} title={`${m.converted} won`} />
                 </div>
                 <span className="text-[10px] text-gray-500 whitespace-nowrap">{m.label}</span>
                 <span className="text-[10px] text-gray-700">{m.started} · {m.converted}</span>
@@ -295,7 +295,7 @@ function Products({ trials, clients }: { trials: AnalyticsTrial[]; clients: Anal
           </div>
         </div>
         <div className={card}>
-          <div className={head}><p className="text-sm font-semibold text-gray-900">Conversion by number of products trialled</p><span className="text-[11px] text-gray-500">Converted of closed</span></div>
+          <div className={head}><p className="text-sm font-semibold text-gray-900">Conversion by number of products trialled</p><span className="text-[11px] text-gray-500">Won of closed</span></div>
           <Bars rows={counts.map(r => ({ key: String(r.n), label: `${r.n} ${r.n === 1 ? 'product' : 'products'}`, value: r.rate ?? 0, max: 1, right: <><b className="text-gray-900">{pct(r.rate)}</b> {r.won}/{r.closed} · {r.trials} trials · avg {usd(r.avgMrr)}</> }))} />
         </div>
       </div>

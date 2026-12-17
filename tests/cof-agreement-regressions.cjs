@@ -129,6 +129,26 @@ test('analytics: conversion counts closed trials, lateness follows the period, t
   assert.deepEqual(p.cols, ['Medium', 'Large'])
   assert.equal(p.value(p.cell('Riti', 'Medium')), 2000)
 })
+test('Closed - Won and Closed - Lost end a trial, count as won and lost, and only a won one is still to convert',()=>{
+  const { trialDays, trialNextStep, trialStage, isRunning, STAGE_LABEL } = loadTs('src/lib/trials.ts')
+  const a = loadTs('src/lib/analytics.ts')
+  const today = new Date('2026-11-13T12:00:00')
+  const t = (status, mrr_usd) => ({ id: status, name: status, status, mrr_usd, company_size: 'Medium', country: 'India', modules: [], milestones: [], created_at: '2026-11-01T00:00:00Z', trial_start_date: '2026-10-01', trial_end_date: '2026-10-06', trial_period_days: 5 })
+  const won = t('Closed - Won', 900), lost = t('Closed - Lost', 400), deciding = t('Completed', 100)
+  for (const trial of [won, lost]) {
+    assert.equal(STAGE_LABEL[trialStage(trial, today)], trial.status)
+    assert.equal(isRunning(trial, today), false)
+    assert.equal(trialDays(trial, today), 5, 'the day count stops at the end date')
+  }
+  assert.equal(trialNextStep(won, today).action, 'convert')
+  assert.equal(trialNextStep(lost, today).action, undefined)
+  const trials = [won, lost, deciding], k = a.trialKpis(trials, today)
+  assert.deepEqual([k.won, k.closed, k.lost, k.wonMrr, k.lostMrr, k.pipeline], [1, 2, 1, 900, 400, 100])
+  assert.deepEqual(a.conversionBy(trials, x => [x.country]).map(r => [r.won, r.closed]), [[1, 2]])
+  assert.deepEqual(a.mrrBySize(trials)[1], { size: 'Medium', won: 900, open: 100, lost: 400 })
+  assert.equal(a.startedPerMonth(trials)[0].converted, 1)
+  assert.equal(a.trialFunnel(trials, today).at(-1).count, 1)
+})
 test('several countries are kept in one country value and each is matched for time zones',()=>{
   const { countryList, joinCountries, countryZones } = loadTs('src/lib/countries.ts')
   assert.deepEqual(countryList('India, United Arab Emirates'), ['India','United Arab Emirates'])

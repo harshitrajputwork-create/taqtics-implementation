@@ -76,7 +76,7 @@ export interface Client {
   plan_steps?: PlanStep[]
 }
 
-export type TrialStatus = 'Active' | 'Completed' | 'Stalled' | 'Converted' | 'Lost'
+export type TrialStatus = 'Active' | 'Completed' | 'Stalled' | 'Converted' | 'Lost' | 'Closed - Won' | 'Closed - Lost'
 
 export type TrialSentiment = 'happy' | 'neutral' | 'unhappy'
 

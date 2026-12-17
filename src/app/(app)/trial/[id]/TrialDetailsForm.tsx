@@ -8,7 +8,7 @@ import DateInput from '@/components/ui/DateInput'
 import CountryMultiSelect from '@/components/ui/CountryMultiSelect'
 import { INDUSTRIES } from '@/lib/industries'
 import { TICKET_SIZES, TRIAL_TICKET_BANDS } from '@/lib/ticket-size'
-import { TRIAL_PERIOD_OPTIONS, ticketForMrr, trialLength } from '@/lib/trials'
+import { ENDED, TRIAL_PERIOD_OPTIONS, ticketForMrr, trialLength } from '@/lib/trials'
 import { actionErrorMessage } from '@/lib/action-error'
 import { subdomainOf } from '@/lib/utils'
 import { updateTrialAccountAction, deleteTrialAccountAction } from '../actions'
@@ -46,7 +46,7 @@ export default function TrialDetailsForm({ trial, configOptions, members, isAdmi
   const mrrSize = ticketForMrr(f.mrr === '' ? null : Number(f.mrr))
   // Only the current implementation SPOC or an admin can hand a trial to someone else.
   const canReassign = isAdmin || !trial.owner_id || trial.owner_id === currentUserId
-  const ended = ['Completed', 'Converted', 'Lost'].includes(trial.status)
+  const ended = ENDED.includes(trial.status)
 
   function save() {
     if (pending || !f.name.trim()) return

@@ -49,8 +49,8 @@ const CARDS: { key: CardKey; label: string; dot: string; test: (t: TrialAccount)
   { key: 'quiet', label: 'Quiet', dot: 'bg-slate-500', test: t => quietDays(t, t.submissions?.last_at) !== null },
   { key: 'closure_due', label: 'Closure due', dot: 'bg-amber-500', test: t => closureDue(t) },
   { key: 'completed', label: 'Completed', dot: 'bg-blue-500', test: t => t.status === 'Completed' },
-  { key: 'converted', label: 'Converted', dot: 'bg-green-600', test: t => t.status === 'Converted' },
-  { key: 'closed', label: 'Lost / stalled', dot: 'bg-gray-400', test: t => t.status === 'Lost' || t.status === 'Stalled' },
+  { key: 'converted', label: 'Won / converted', dot: 'bg-green-600', test: t => t.status === 'Converted' || t.status === 'Closed - Won' },
+  { key: 'closed', label: 'Lost / stalled', dot: 'bg-gray-400', test: t => t.status === 'Lost' || t.status === 'Closed - Lost' || t.status === 'Stalled' },
 ]
 
 /** Running trials with no client submission for more than 4 days. */
@@ -85,7 +85,7 @@ const shortDate = (value: string) => format(parseISO(value), 'd MMM')
 
 const PROGRESS: Record<TrialStage, string> = {
   not_scheduled: 'Not scheduled', planned: 'Not started', running: 'In progress', ending_soon: 'In progress', overdue: 'In progress',
-  completed: 'Done', converted: 'Converted', stalled: 'On hold', lost: 'Ended',
+  completed: 'Done', converted: 'Converted', stalled: 'On hold', lost: 'Ended', closed_won: 'Done', closed_lost: 'Done',
 }
 
 /** What each column can be filtered by; the toolbar's Status, Sales reps, Impl reps, Countries and Ticket sizes share these. */
@@ -142,10 +142,10 @@ const SORTS: Record<string, (t: TrialAccount) => SortValue> = {
   submissions: t => t.submissions?.total ?? null,
 }
 
-/** The note behind the name: the sales remark on a Completed trial, the lost remark on a Lost one, otherwise the newest note here or in HubSpot. */
+/** The note behind the name: the sales remark on a Completed or Closed - Won trial, the lost remark on a Lost or Closed - Lost one, otherwise the newest note here or in HubSpot. */
 function noteFor(t: TrialAccount, latest: Record<string, NoteSummary>, hubspot: Record<string, NoteSummary>): { heading: string; note: NoteSummary | null } {
-  if (t.status === 'Completed' && t.sales_remark) return { heading: 'Sales remark', note: { text: t.sales_remark } }
-  if (t.status === 'Lost' && t.lost_reason) return { heading: 'Lost remark', note: { text: t.lost_reason } }
+  if ((t.status === 'Completed' || t.status === 'Closed - Won') && t.sales_remark) return { heading: 'Sales remark', note: { text: t.sales_remark } }
+  if ((t.status === 'Lost' || t.status === 'Closed - Lost') && t.lost_reason) return { heading: 'Lost remark', note: { text: t.lost_reason } }
   return { heading: 'Latest note', note: newestNote(latest[t.id], hubspot[t.id]) }
 }
 
@@ -171,7 +171,7 @@ function ListSettings({ quietCount, showQuiet, onChange }: { quietCount: number;
             <input type="checkbox" checked={showQuiet} onChange={e => onChange(e.target.checked)} className="mt-0.5 rounded border-gray-300 text-purple-600 focus:ring-purple-500" />
             <span>
               <span className="block text-sm text-gray-800">Show quiet finished trials ({quietCount})</span>
-              <span className="block text-xs text-gray-500 mt-0.5">Completed, Lost or Stalled with no change for over {QUIET_DAYS} days.</span>
+              <span className="block text-xs text-gray-500 mt-0.5">Completed, Lost, Closed - Lost or Stalled with no change for over {QUIET_DAYS} days.</span>
             </span>
           </label>
         </AnchoredPopover>
@@ -187,11 +187,11 @@ function Progress({ t, stage }: { t: TrialAccount; stage: TrialStage }) {
   if (stage === 'planned') return <span className="text-sm text-gray-500 whitespace-nowrap">Starts {shortDate(t.trial_start_date as string)}</span>
   const ended = !['running', 'ending_soon', 'overdue'].includes(stage)
   const pct = days === null ? 0 : Math.min(100, Math.round(days / length * 100))
-  const bar = stage === 'overdue' ? 'bg-red-600' : stage === 'ending_soon' ? 'bg-amber-500' : stage === 'completed' || stage === 'converted' ? 'bg-green-700' : 'bg-purple-500'
+  const bar = stage === 'overdue' ? 'bg-red-600' : stage === 'ending_soon' ? 'bg-amber-500' : ['completed', 'converted', 'closed_won'].includes(stage) ? 'bg-green-700' : 'bg-purple-500'
   return (
     <div className="flex items-center gap-2 min-w-[140px]">
       <div className="h-1.5 w-14 rounded-full bg-gray-100 overflow-hidden shrink-0"><div className={`h-full rounded-full ${bar}`} style={{ width: `${ended ? 100 : Math.max(pct, 6)}%` }} /></div>
-      <span className="text-xs text-gray-600 whitespace-nowrap">{ended ? (stage === 'completed' ? 'Done' : stage === 'converted' ? 'Converted' : stage === 'stalled' ? 'On hold' : 'Ended') : `Day ${days}/${length}`}</span>
+      <span className="text-xs text-gray-600 whitespace-nowrap">{ended ? PROGRESS[stage] : `Day ${days}/${length}`}</span>
     </div>
   )
 }
@@ -211,7 +211,7 @@ export default function TrialDashboardClient({ initialTrials, latestNotes = {}, 
     setShowQuiet(show)
     try { localStorage.setItem(SHOW_QUIET_KEY, show ? '1' : '0') } catch { /* not remembered */ }
   }
-  // Completed, Lost and Stalled trials with no change for over QUIET_DAYS days leave the list unless Settings shows them.
+  // Completed, Lost, Closed - Lost and Stalled trials with no change for over QUIET_DAYS days leave the list unless Settings shows them.
   const quietIds = useMemo(() => new Set(lastChanged ? initialTrials.filter(t => isQuietFinished(t, lastChanged[t.id])).map(t => t.id) : []), [initialTrials, lastChanged])
   const trials = useMemo(() => showQuiet ? initialTrials : initialTrials.filter(t => !quietIds.has(t.id)), [initialTrials, quietIds, showQuiet])
   const addPanel = useRef<HTMLDivElement>(null)

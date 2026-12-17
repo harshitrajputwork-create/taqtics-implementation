@@ -6,6 +6,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-17',
+    version: 'v1.43',
+    changes: [
+      "Free trials: two new outcomes, Closed - Won and Closed - Lost, for how the deal ended. Use Closed - Won once the client is buying (convert it when you set up the account), and Closed - Lost when the trial finished but they did not buy; it asks why. Lost stays for a trial that fell through. Analytics counts Closed - Won as won right away, so Converted now reads Won there.",
+    ],
+  },
+  {
     date: '2026-12-15',
     version: 'v1.42',
     changes: [

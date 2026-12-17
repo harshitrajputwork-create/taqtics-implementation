@@ -1,6 +1,6 @@
 'use client'
 
-import { STAGE_LABEL, TRIAL_STATUSES, TRIAL_SENTIMENTS, sentimentOf, trialDays, trialLength, trialNextStep, trialStage, trialEndsOn, quietDays } from '@/lib/trials'
+import { ENDED, STAGE_LABEL, TRIAL_STATUSES, TRIAL_SENTIMENTS, sentimentOf, trialDays, trialLength, trialNextStep, trialStage, trialEndsOn, quietDays } from '@/lib/trials'
 import DateInput from '@/components/ui/DateInput'
 import { actionErrorMessage } from '@/lib/action-error'
 
@@ -8,7 +8,7 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
-  CalendarClock, Trash2, ArrowRight, Save, Download, Plus, KeyRound, CirclePause, CircleX, Columns3, CircleDot, BadgeCheck, MessageSquareText,
+  CalendarClock, Trash2, ArrowRight, Save, Download, Plus, KeyRound, CirclePause, CircleX, Trophy, ThumbsDown, Columns3, CircleDot, BadgeCheck, MessageSquareText,
 } from 'lucide-react'
 import { TrialIcon, CompleteIcon, ImplementationIcon } from '@/components/icons'
 import RichText from '@/components/RichText'
@@ -25,13 +25,15 @@ import type { SentEmailRow } from '@/components/email/SentEmails'
 import ClientSpocs from '../../clients/[id]/ClientSpocs'
 
 const STATUSES = TRIAL_STATUSES
-const STATUS_ICON = { Active: TrialIcon, Completed: BadgeCheck, Stalled: CirclePause, Converted: CompleteIcon, Lost: CircleX }
+const STATUS_ICON = { Active: TrialIcon, Completed: BadgeCheck, Stalled: CirclePause, Converted: CompleteIcon, Lost: CircleX, 'Closed - Won': Trophy, 'Closed - Lost': ThumbsDown }
 const STATUS_COLOR: Record<TrialStatus, string> = {
   Active:    'bg-purple-100 text-purple-700 border-purple-200',
   Completed: 'bg-blue-100 text-blue-700 border-blue-200',
   Stalled:   'bg-amber-100 text-amber-700 border-amber-200',
   Converted: 'bg-green-100 text-green-700 border-green-200',
   Lost:      'bg-gray-100 text-gray-500 border-gray-200',
+  'Closed - Won':  'bg-green-100 text-green-800 border-green-200',
+  'Closed - Lost': 'bg-red-50 text-red-700 border-red-200',
 }
 
 const inputCls = 'text-sm border border-gray-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-purple-500 bg-white'
@@ -90,7 +92,7 @@ export default function TrialDetailClient({
   const [remark, setRemark] = useState(trial.sales_remark ?? '')
   const [sentiment, setSentiment] = useState<TrialSentiment | null>(trial.client_sentiment ?? null)
   // Marking a trial Lost asks why, so the reason shows on the list.
-  const [losing, setLosing] = useState(false)
+  const [losing, setLosing] = useState<'Lost' | 'Closed - Lost' | null>(null)
   const [editingLost, setEditingLost] = useState(false)
   const [lostReason, setLostReason] = useState(trial.lost_reason ?? '')
 
@@ -108,7 +110,7 @@ export default function TrialDetailClient({
   const days = trialDays(trial)
   const plannedDays = trialLength(trial)
   const nextStep = trialNextStep(trial)
-  const trialEnded = ['Completed', 'Converted', 'Lost'].includes(trial.status)
+  const trialEnded = ENDED.includes(trial.status)
   const pastPlan = trial.status === 'Active' && days !== null && days > plannedDays
   const suggestedPassword = defaultDemoPassword(trial.trial_url)
 
@@ -127,16 +129,16 @@ export default function TrialDetailClient({
   }
 
   function markLost() {
-    if (isPending || !lostReason.trim()) return
+    if (isPending || !losing || !lostReason.trim()) return
     setErrorSection('status')
     setSaveError(null)
     start(async () => {
       try {
-        const result = await updateTrialAccountAction(trial.id, { status: 'Lost', lostReason })
+        const result = await updateTrialAccountAction(trial.id, { status: losing, lostReason })
         if (result.error) throw new Error(result.error)
-        setLosing(false)
+        setLosing(null)
         router.refresh()
-      } catch (error) { setSaveError(actionErrorMessage(error, 'Could not mark the trial lost.')) }
+      } catch (error) { setSaveError(actionErrorMessage(error, `Could not mark the trial ${losing}.`)) }
     })
   }
 
@@ -184,8 +186,8 @@ export default function TrialDetailClient({
   }
 
   function changeStatus(status: TrialStatus) {
-    if (status === 'Completed') { setSentiment(trial.client_sentiment ?? null); setLosing(false); setCompleting(true); return }
-    if (status === 'Lost') { setLostReason(trial.lost_reason ?? ''); setCompleting(false); setLosing(true); return }
+    if (status === 'Completed') { setSentiment(trial.client_sentiment ?? null); setLosing(null); setCompleting(true); return }
+    if (status === 'Lost' || status === 'Closed - Lost') { setLostReason(trial.lost_reason ?? ''); setCompleting(false); setLosing(status); return }
     setErrorSection('status')
     setSaveError(null)
     start(async () => {
@@ -357,15 +359,16 @@ export default function TrialDetailClient({
         )}
         {losing && !isVisitor && (
           <div id="lose-trial" className="mb-4 rounded-lg border border-gray-300 bg-gray-50 p-4 space-y-3">
-            <p className="text-sm font-medium text-gray-900">Mark the trial lost</p>
+            <p className="text-sm font-medium text-gray-900">Mark the trial {losing}</p>
+            <p className="text-xs text-gray-500">{losing === 'Lost' ? 'The trial fell through before it finished.' : 'The trial finished, but the client did not buy.'}</p>
             <div><span className="text-xs text-gray-500 block mb-1">Lost remark</span><RichTextarea value={lostReason} onChange={setLostReason} maxLength={2000} rows={3} autoFocus aria-label="Lost remark" placeholder="Why the client did not go ahead, e.g. chose a competitor on price" className={`${inputCls} w-full resize-none`} /></div>
             <div className="flex gap-2">
-              <button type="button" onClick={markLost} disabled={isPending || !lostReason.trim()} className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gray-900 text-white text-xs font-semibold rounded-lg hover:bg-gray-800 disabled:opacity-50"><CircleX aria-hidden="true" className="w-3.5 h-3.5" />{isPending ? 'Saving…' : 'Mark lost'}</button>
-              <button type="button" onClick={() => setLosing(false)} className="px-3 py-1.5 text-xs text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50">Cancel</button>
+              <button type="button" onClick={markLost} disabled={isPending || !lostReason.trim()} className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gray-900 text-white text-xs font-semibold rounded-lg hover:bg-gray-800 disabled:opacity-50"><CircleX aria-hidden="true" className="w-3.5 h-3.5" />{isPending ? 'Saving…' : `Mark ${losing}`}</button>
+              <button type="button" onClick={() => setLosing(null)} className="px-3 py-1.5 text-xs text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50">Cancel</button>
             </div>
           </div>
         )}
-        {!losing && trial.status === 'Lost' && (trial.lost_reason || !isVisitor) && (
+        {!losing && (trial.status === 'Lost' || trial.status === 'Closed - Lost') && (trial.lost_reason || !isVisitor) && (
           <div className="mb-4 rounded-lg bg-gray-50 p-3">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-medium text-gray-500 flex items-center gap-1.5"><CircleX aria-hidden="true" className="w-3.5 h-3.5" />Lost remark</p>

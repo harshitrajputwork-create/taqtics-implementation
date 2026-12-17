@@ -38,12 +38,12 @@ export function clientProducts(c: AnalyticsClient): string[] {
 
 export type Outcome = 'open' | 'completed' | 'converted' | 'lost_stalled'
 export function outcomeOf(t: TrialAccount): Outcome {
-  if (t.status === 'Converted') return 'converted'
-  if (t.status === 'Lost' || t.status === 'Stalled') return 'lost_stalled'
+  if (t.status === 'Converted' || t.status === 'Closed - Won') return 'converted'
+  if (t.status === 'Lost' || t.status === 'Closed - Lost' || t.status === 'Stalled') return 'lost_stalled'
   if (t.status === 'Completed') return 'completed'
   return 'open'
 }
-export const OUTCOME_LABEL: Record<Outcome, string> = { open: 'Active', completed: 'Completed (deciding)', converted: 'Converted', lost_stalled: 'Lost / stalled' }
+export const OUTCOME_LABEL: Record<Outcome, string> = { open: 'Active', completed: 'Completed (deciding)', converted: 'Won', lost_stalled: 'Lost / stalled' }
 
 function inPeriod(date: string | null | undefined, period: Filters['period'], today: Date): boolean {
   if (period === 'all') return true
@@ -83,8 +83,8 @@ export function milestoneDue(t: TrialAccount, key: string): string | null {
 }
 
 export function trialKpis(trials: AnalyticsTrial[], today = new Date()) {
-  const converted = trials.filter(t => t.status === 'Converted')
-  const lostStalled = trials.filter(t => t.status === 'Lost' || t.status === 'Stalled')
+  const converted = trials.filter(t => outcomeOf(t) === 'converted')
+  const lostStalled = trials.filter(t => outcomeOf(t) === 'lost_stalled')
   const closed = converted.length + lostStalled.length
   const open = trials.filter(t => outcomeOf(t) === 'open' || outcomeOf(t) === 'completed')
   const started = trials.filter(t => trialDaysLate(t, today) !== null)
@@ -93,7 +93,7 @@ export function trialKpis(trials: AnalyticsTrial[], today = new Date()) {
     requested: trials.length, open: trials.length - closed,
     conversion: closed ? converted.length / closed : null, won: converted.length, closed,
     wonMrr: converted.reduce((s, t) => s + mrr(t.mrr_usd), 0), wonCount: converted.length,
-    lostMrr: lostStalled.reduce((s, t) => s + mrr(t.mrr_usd), 0), lost: trials.filter(t => t.status === 'Lost').length, stalled: trials.filter(t => t.status === 'Stalled').length,
+    lostMrr: lostStalled.reduce((s, t) => s + mrr(t.mrr_usd), 0), lost: lostStalled.filter(t => t.status !== 'Stalled').length, stalled: lostStalled.filter(t => t.status === 'Stalled').length,
     pipeline: open.reduce((s, t) => s + mrr(t.mrr_usd), 0), pipelineCount: open.length,
     lateShare: started.length ? late.length / started.length : null,
   }
@@ -108,19 +108,19 @@ export function trialFunnel(trials: AnalyticsTrial[], today = new Date()) {
     ['Users trained', t => has(t, 'trained')],
     ['In use (submissions)', t => has(t, 'used')],
     ['Closure call done', t => has(t, 'closure_call')],
-    ['Trial successful', t => has(t, 'ended') || t.status === 'Completed' || t.status === 'Converted'],
-    ['Converted', t => t.status === 'Converted'],
+    ['Trial successful', t => has(t, 'ended') || t.status === 'Completed' || outcomeOf(t) === 'converted'],
+    ['Won', t => outcomeOf(t) === 'converted'],
   ]
   return steps.map(([label, test]) => ({ label, count: trials.filter(test).length }))
 }
 
-/** Converted out of closed (converted, lost or stalled) for each value of a dimension. */
+/** Won out of closed (won, lost or stalled) for each value of a dimension. */
 export function conversionBy(trials: AnalyticsTrial[], keys: (t: AnalyticsTrial) => string[], order?: string[]) {
   const map = new Map<string, { total: number; won: number; closed: number }>()
   for (const t of trials) for (const k of keys(t)) {
     const row = map.get(k) ?? { total: 0, won: 0, closed: 0 }
     row.total++
-    if (t.status === 'Converted') { row.won++; row.closed++ } else if (t.status === 'Lost' || t.status === 'Stalled') row.closed++
+    if (outcomeOf(t) === 'converted') { row.won++; row.closed++ } else if (outcomeOf(t) === 'lost_stalled') row.closed++
     map.set(k, row)
   }
   const rows = [...map.entries()].map(([key, r]) => ({ key, ...r, rate: r.closed ? r.won / r.closed : null }))
@@ -142,7 +142,7 @@ export function startedPerMonth(trials: AnalyticsTrial[]) {
     const key = t.trial_start_date.slice(0, 7)
     const row = map.get(key) ?? { started: 0, converted: 0 }
     row.started++
-    if (t.status === 'Converted') row.converted++
+    if (outcomeOf(t) === 'converted') row.converted++
     map.set(key, row)
   }
   return [...map.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([month, r]) => ({ month, label: format(parseISO(`${month}-01`), 'MMM yyyy'), ...r }))
