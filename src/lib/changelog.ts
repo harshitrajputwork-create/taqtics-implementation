@@ -12,6 +12,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Free trials: a new Catch-up box between Use and Cl.Call, for a quick call to hear challenges or changes the client wants before the closure call. The next step reminds you once Use is ticked, and Analytics expects it halfway through the trial.",
       "Free trials: End now means Trial ended and IDs deactivated. Marking a trial Completed still ticks it, so deactivate the IDs first; the tracker records this, it does not switch the IDs off in Taqtics.",
       "Free trials: Days left on a finished trial now just shows the date it ended.",
+      "Free trials: Notes now sit right under the trial summary, across the full width.",
     ],
   },
   {

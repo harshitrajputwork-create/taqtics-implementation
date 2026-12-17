@@ -317,6 +317,10 @@ export default function TrialDetailClient({
 
       <TrialHeader trial={trial} formIds={useCases.filter(u => u.form_id?.trim() && u.status !== 'dropped').length} configOptions={configOptions} members={members} isAdmin={isAdmin} isVisitor={isVisitor} currentUserId={currentUserId} editing={editing} onEditingChange={setEditing} />
 
+      <div className="xl:col-span-2 min-w-0">
+        <TrialNotes trialId={trial.id} trialName={trial.name} slackThreadUrl={trial.slack_thread_url} showHubspot={!isVisitor} hubspotLinked={!isVisitor && !!trial.hubspot_deal_id} emails={emails} notes={notes} members={members} currentUserId={currentUserId} canEdit={!isVisitor} flagged={!!trial.flagged} milestones={trial.milestones} />
+      </div>
+
       {/* Left column: milestones, outcome, user IDs */}
       <div className="space-y-6">
       <TrialMilestonesCard trialId={trial.id} trialName={trial.name} milestones={trial.milestones} canEdit={!isVisitor} />
@@ -559,7 +563,6 @@ export default function TrialDetailClient({
       <div className="space-y-6">
       {live && <TrialSubmissions trialId={trial.id} live={live} canEdit={!isVisitor} quiet={quietDays(trial, live.stats?.last_at)} />}
       <TrialUseCases trialId={trial.id} requirement={trial.use_case_notes} useCases={useCases} modules={moduleOptions} canEdit={!isVisitor} />
-      <TrialNotes trialId={trial.id} trialName={trial.name} slackThreadUrl={trial.slack_thread_url} showHubspot={!isVisitor} hubspotLinked={!isVisitor && !!trial.hubspot_deal_id} emails={emails} notes={notes} members={members} currentUserId={currentUserId} canEdit={!isVisitor} flagged={!!trial.flagged} milestones={trial.milestones} />
       </div>
     </div>
   )
