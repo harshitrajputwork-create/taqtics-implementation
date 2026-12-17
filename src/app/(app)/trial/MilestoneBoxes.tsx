@@ -30,7 +30,7 @@ export function useMilestones(trialId: string, initial: TrialMilestone[] | undef
   return { items, map: milestoneMap(items), set, error, pending }
 }
 
-/** The five boxes: green when done, empty when not. Click to tick or untick. */
+/** The boxes: green when done, empty when not. Click to tick or untick. */
 export default function MilestoneBoxes({ trialId, trialName, milestones, canEdit, size = 'sm' }: {
   trialId: string
   trialName: string
@@ -56,7 +56,7 @@ export default function MilestoneBoxes({ trialId, trialName, milestones, canEdit
             onClick={e => {
               e.stopPropagation()
               // Ticking End completes the trial, so it asks first.
-              if (m.key === 'ended' && !done && !window.confirm(`Mark ${trialName} completed today?`)) return
+              if (m.key === 'ended' && !done && !window.confirm(`Are the trial IDs deactivated? This marks ${trialName} completed today.`)) return
               set(m.key, !done)
             }}
             className={`milestone-box ${size === 'md' ? 'milestone-box-md' : ''} ${box} shrink-0 rounded-md border flex items-center justify-center transition-colors disabled:cursor-default ${done ? 'bg-green-700 border-green-700 text-white' : 'bg-white border-gray-300 hover:border-green-600'}`}

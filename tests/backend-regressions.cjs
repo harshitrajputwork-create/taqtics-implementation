@@ -481,6 +481,7 @@ async function main() {
       await db.query("INSERT INTO public.trial_milestones(trial_account_id,milestone,done_on,done_by) VALUES ($1,'used','2026-11-10',$2)",[trial,ids.admin])
       const tick=(await db.query("SELECT done_by,done_by_name,done_on::text FROM public.trial_milestones WHERE trial_account_id=$1",[trial])).rows[0]
       assert.equal(tick.done_by,ids.member); assert.equal(tick.done_on,'2026-11-10'); assert.ok(tick.done_by_name)
+      await db.query("INSERT INTO public.trial_milestones(trial_account_id,milestone) VALUES ($1,'catch_up')",[trial]); await db.query("DELETE FROM public.trial_milestones WHERE trial_account_id=$1 AND milestone='catch_up'",[trial])
       await assert.rejects(db.query("INSERT INTO public.trial_milestones(trial_account_id,milestone) VALUES ($1,'celebrated')",[trial]), e => e.code === '23514')
       await assert.rejects(db.query("INSERT INTO public.trial_milestones(trial_account_id,milestone) VALUES ($1,'used')",[trial]), e => e.code === '23505')
       await db.query("UPDATE public.trial_milestones SET done_on='2026-11-11' WHERE trial_account_id=$1",[trial])

@@ -117,13 +117,14 @@ export function isRunning(trial: Dates, today = new Date()): boolean {
   return stage === 'running' || stage === 'ending_soon' || stage === 'overdue'
 }
 
-/** The five milestone boxes. They are ticked in any order; a box left empty was not done. */
+/** The milestone boxes. They are ticked in any order; a box left empty was not done. */
 export const TRIAL_MILESTONES: { key: TrialMilestoneKey; short: string; label: string; hint: string }[] = [
   { key: 'configured', short: 'Conf', label: 'Trial configured', hint: 'Account and use cases set up' },
   { key: 'trained', short: 'Train', label: 'User training done', hint: 'Training call held with their users' },
   { key: 'used', short: 'Use', label: 'In use', hint: 'Their team is using it' },
+  { key: 'catch_up', short: 'Catch-up', label: 'Catch-up meeting held', hint: 'Quick call to hear challenges or changes' },
   { key: 'closure_call', short: 'Cl.Call', label: 'Closure call done', hint: 'Wrap-up call or email held with the prospect' },
-  { key: 'ended', short: 'End', label: 'Trial completed successfully', hint: 'Trial ended and met its success criteria' },
+  { key: 'ended', short: 'End', label: 'Trial ended and IDs deactivated', hint: 'Trial is over and its user IDs are switched off' },
 ]
 
 export function milestoneMap(milestones: TrialMilestone[] | null | undefined): Partial<Record<TrialMilestoneKey, TrialMilestone>> {
@@ -211,6 +212,7 @@ export function trialNextStep(trial: TrialAccount, today = new Date()): TrialNex
       if (!done.configured) return { text: 'Tick Configured once the account and use cases are set up.' }
       if (!done.trained) return { text: 'Hold the training call with their users.' }
       if (!done.used) return { text: 'Check that their team is using it, and log each call in Notes.' }
+      if (!done.catch_up) return { text: 'Hold a quick catch-up meeting: ask about challenges or changes they want.' }
       return { text: 'Show the use cases and log each call in Notes.' }
     case 'ending_soon': return { text: done.closure_call ? 'Ending soon. Mark it Completed when it ends.' : 'Ending soon. Hold the closure call.', action: done.closure_call ? 'complete' : undefined }
     case 'overdue': return { text: 'The trial period is over. Mark it Completed with a sales remark, or convert it.', action: 'complete' }

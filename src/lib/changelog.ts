@@ -7,6 +7,14 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-17',
+    version: 'v1.45',
+    changes: [
+      "Free trials: a new Catch-up box between Use and Cl.Call, for a quick call to hear challenges or changes the client wants before the closure call. The next step reminds you once Use is ticked, and Analytics expects it halfway through the trial.",
+      "Free trials: End now means Trial ended and IDs deactivated. Marking a trial Completed still ticks it, so deactivate the IDs first; the tracker records this, it does not switch the IDs off in Taqtics.",
+    ],
+  },
+  {
+    date: '2026-12-17',
     version: 'v1.44',
     changes: [
       "Implementations: ticking Paid now sets the start date to the payment date when none is set, so Progress and Days left start counting. On a phased account it starts the phase that was paid for. A start date already set, actual or tentative, is kept; correcting the payment date also moves a start that was the same day.",

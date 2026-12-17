@@ -6,7 +6,7 @@ import { TRIAL_MILESTONES } from '@/lib/trials'
 import { useMilestones } from '../MilestoneBoxes'
 import type { TrialMilestone } from '@/lib/types'
 
-/** The same five boxes as the list, with the date each was done and who ticked it. */
+/** The same boxes as the list, with the date each was done and who ticked it. */
 export default function TrialMilestonesCard({ trialId, trialName, milestones, canEdit }: {
   trialId: string
   trialName: string
@@ -32,7 +32,7 @@ export default function TrialMilestonesCard({ trialId, trialName, milestones, ca
                 aria-pressed={!!done}
                 aria-label={`${m.label}: ${done ? 'done, click to untick' : 'not done, click to tick'}`}
                 onClick={() => {
-                  if (m.key === 'ended' && !done && !window.confirm(`Mark ${trialName} completed?`)) return
+                  if (m.key === 'ended' && !done && !window.confirm(`Are the trial IDs deactivated? This marks ${trialName} completed.`)) return
                   set(m.key, !done)
                 }}
                 className={`milestone-box milestone-box-md w-6 h-6 shrink-0 rounded-md border flex items-center justify-center transition-colors disabled:cursor-default ${done ? 'bg-green-700 border-green-700 text-white' : 'bg-white border-gray-300 hover:border-green-600'}`}

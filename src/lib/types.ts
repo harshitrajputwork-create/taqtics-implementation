@@ -162,7 +162,7 @@ export interface ClientDateChange {
   changed_at: string
 }
 
-export type TrialMilestoneKey = 'configured' | 'trained' | 'used' | 'closure_call' | 'ended'
+export type TrialMilestoneKey = 'configured' | 'trained' | 'used' | 'catch_up' | 'closure_call' | 'ended'
 
 /** A ticked milestone box: when it was done and who ticked it. */
 export interface TrialMilestone {

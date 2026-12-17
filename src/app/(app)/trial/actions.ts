@@ -292,7 +292,7 @@ export async function toggleTrialNoteDeadlineDoneAction(noteId: string, trialAcc
   revalidatePath('/planner')
 }
 
-// ── Milestones: five boxes ticked in any order, from the list or the trial page ──
+// ── Milestones: boxes ticked in any order, from the list or the trial page ──
 
 type Supabase = Awaited<ReturnType<typeof requireMutation>>['supabase']
 

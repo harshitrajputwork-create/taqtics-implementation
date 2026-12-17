@@ -74,11 +74,11 @@ export function trialDaysLate(t: TrialAccount, today = new Date()): number | nul
   return Math.max(0, days(t.trial_start_date, end) - trialLength(t))
 }
 
-/** When each trial milestone is due: configured and trained early, use by Day 2, the closure call before the end. */
+/** When each trial milestone is due: configured and trained early, use by Day 2, the catch-up halfway, the closure call before the end. */
 export function milestoneDue(t: TrialAccount, key: string): string | null {
   if (!t.trial_start_date) return null
   const len = trialLength(t)
-  const offset = { configured: 0, trained: 1, used: 2, closure_call: Math.max(0, len - 1), ended: len }[key] ?? 0
+  const offset = { configured: 0, trained: 1, used: 2, catch_up: Math.min(Math.max(0, len - 1), Math.ceil(len / 2)), closure_call: Math.max(0, len - 1), ended: len }[key] ?? 0
   return iso(addDays(parseISO(t.trial_start_date), offset))
 }
 
@@ -107,8 +107,9 @@ export function trialFunnel(trials: AnalyticsTrial[], today = new Date()) {
     ['Configured', t => has(t, 'configured')],
     ['Users trained', t => has(t, 'trained')],
     ['In use (submissions)', t => has(t, 'used')],
+    ['Catch-up meeting held', t => has(t, 'catch_up')],
     ['Closure call done', t => has(t, 'closure_call')],
-    ['Trial successful', t => has(t, 'ended') || t.status === 'Completed' || outcomeOf(t) === 'converted'],
+    ['Trial completed', t => has(t, 'ended') || t.status === 'Completed' || outcomeOf(t) === 'converted'],
     ['Won', t => outcomeOf(t) === 'converted'],
   ]
   return steps.map(([label, test]) => ({ label, count: trials.filter(test).length }))

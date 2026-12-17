@@ -345,7 +345,7 @@ export default function TrialDetailClient({
         {completing && !isVisitor && (
           <div id="complete-trial" className="mb-4 rounded-lg border border-blue-200 bg-blue-50/50 p-4 space-y-3">
             <p className="text-sm font-medium text-gray-900">Mark the trial completed</p>
-            <p className="text-xs text-gray-500">The trial period is over and the client is deciding. The day count stops on this date.</p>
+            <p className="text-xs text-gray-500">The trial period is over and the client is deciding. The day count stops on this date. This also ticks End, so deactivate the trial IDs first.</p>
             <div className="grid grid-cols-1 gap-3">
               <label className="block"><span className="text-xs text-gray-500 block mb-1">Completed on</span><DateInput value={completedOn} onChange={(e) => setCompletedOn(e.target.value)} className={`${inputCls} w-full`} /></label>
               <div><span id="complete-sentiment" className="text-xs text-gray-500 block mb-1">How did the client feel about the trial?</span><SentimentPicker value={sentiment} onChange={setSentiment} labelledBy="complete-sentiment" /></div>
