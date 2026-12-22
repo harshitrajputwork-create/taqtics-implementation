@@ -9,7 +9,7 @@ import type { Profile } from '@/lib/types'
 import { cn, getInitials } from '@/lib/utils'
 import { CHANGELOG } from '@/lib/changelog'
 import NotificationBell from './NotificationBell'
-import { CirclePlus, LogOut, ChevronDown, PanelLeftClose, PanelLeftOpen, ChevronRight, Menu, Moon, Search, Sun, X, BarChart3, Mail } from 'lucide-react'
+import { CirclePlus, LogOut, ChevronDown, PanelLeftClose, PanelLeftOpen, ChevronRight, Menu, Moon, Search, Sun, X, BarChart3, Mail, HeartPulse } from 'lucide-react'
 import { OverviewIcon, ImplementationIcon, UseCasesIcon, ChangelogIcon, SettingsIcon, PlannerIcon, TrialIcon, TourIcon, ClientIcon } from '@/components/icons'
 
 interface SidebarClient { id: string; name: string; status: string }
@@ -17,6 +17,8 @@ interface SidebarProps {
   user: Profile
   clients: SidebarClient[]
   rail: Rail
+  /** The CSM workspace: everyone, unless an admin limited it to people picked in Settings. */
+  showCsm?: boolean
 }
 
 export type Rail = 'light' | 'dark'
@@ -43,7 +45,7 @@ const recentCount = CHANGELOG.filter((e) => {
   return (Date.now() - d.getTime()) < 7 * 24 * 60 * 60 * 1000
 }).length
 
-export default function Sidebar({ user, clients: allClients, rail: initialRail }: SidebarProps) {
+export default function Sidebar({ user, clients: allClients, rail: initialRail, showCsm = false }: SidebarProps) {
   // The Clients list shows accounts still being onboarded; handed-over accounts stay findable in search.
   const clients = allClients.filter(c => c.status !== 'handed_over')
   const pathname = usePathname()
@@ -388,6 +390,7 @@ export default function Sidebar({ user, clients: allClients, rail: initialRail }
       <div className={cn('border-t py-1.5 flex-shrink-0 space-y-0.5', R.line, expanded ? 'px-3' : 'px-2')}>
         <NavLink href="/planner" label="Planner" icon={PlannerIcon} />
         <NavLink href="/analytics" label="Analytics" icon={BarChart3} />
+        {showCsm && <NavLink href="/csm" label="Customer success" icon={HeartPulse} />}
         {user.role !== 'visitor' && <NavLink href="/templates" label="Templates" icon={Mail} />}
         <NotificationBell expanded={expanded} itemClass={R.item} />
         {isAdmin && <div data-tour="admin-links" className="space-y-0.5">{adminLinks.map(({ href, label, icon: Icon }) => {

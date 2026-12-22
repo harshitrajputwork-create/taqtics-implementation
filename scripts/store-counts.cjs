@@ -1,9 +1,14 @@
 // Records each client's Functional / Non-Functional store count in public.store_counts.
-// Run by .github/workflows/store-counts.yml on the 1st and 15th; can also be run by hand:
-//   DB_URL=... TAQTICS_API_KEYS='{"subdomain":"key",...}' node scripts/store-counts.cjs
+// Run by .github/workflows/store-counts.yml on the 1st and 15th (and again on the 2nd and 16th for anything the
+// portal did not have yet); can also be run by hand:
+//   DB_URL=... OPS_PORTAL_EMAIL=... OPS_PORTAL_PASSWORD=... node scripts/store-counts.cjs
+// With the operations portal sign-in set, every client is read from its cluster (operation1/2/5); a client's own
+// tenant API key (TAQTICS_API_KEYS) is only used when the portal cannot give its count.
+// To see what the portal gives without touching the database: node scripts/store-counts.cjs --ops-preview
 // Clients are read from the database (account_url must be https://{subdomain}.taqtics.co). Clients that
 // already have today's snapshot are skipped, so a second run the same day only fills in failures.
-// With SEND_FINANCE_EMAIL=true it then emails finance the day's list (needs SMTP_USER and SMTP_PASSWORD).
+// It also records every tenant on the portal for the CSM workspace, where the team picks the accounts, edits
+// the email and sends it to finance. SEND_FINANCE_EMAIL=true (manual runs only) still emails the old list.
 // Each account is read with its tenant API key (Operations Portal → Manage API Keys), which is swapped for a
 // 15-minute token. The old master-password sign-in is retired. Keys come from the environment only and are
 // never logged or stored.
@@ -102,11 +107,161 @@ async function fetchCounts(subdomain, key) {
   return countStores(await res.text(), subdomain)
 }
 
+// ---------------------------------------------------------------- operations portal
+// One sign-in per cluster (operation1/2/5.taqtics.co) reads every tenant on it, so no per-account API key is
+// needed. The email and password come only from OPS_PORTAL_EMAIL and OPS_PORTAL_PASSWORD (GitHub secrets, or
+// the git-ignored ops-portal.local.env for a local preview) and are never logged, printed or stored.
+
+/** Clusters by the tracker's "operations group"; OPS_PORTAL_CLUSTERS can narrow the list (e.g. "operation2"). */
+const OPS_GROUPS = { 'Operation 1': 'operation1', 'Operation 2': 'operation2', 'Operation 5': 'operation5' }
+function opsClusters(env = process.env) {
+  const all = Object.values(OPS_GROUPS)
+  const wanted = (env.OPS_PORTAL_CLUSTERS ?? '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
+  const bad = wanted.find(c => !all.includes(c))
+  if (bad) throw new Error(`OPS_PORTAL_CLUSTERS has "${bad}"; use ${all.join(', ')}.`)
+  return wanted.length ? wanted : all
+}
+function opsCredentials(env = process.env) {
+  const email = (env.OPS_PORTAL_EMAIL ?? '').trim(), password = env.OPS_PORTAL_PASSWORD ?? ''
+  return email && password ? { email, password } : null
+}
+
+/** Reads KEY=VALUE lines from a local file into process.env, without overwriting what is already set. */
+function loadLocalEnv(file, env = process.env) {
+  const fs = require('node:fs')
+  if (!fs.existsSync(file)) return false
+  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const m = /^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/.exec(line)
+    if (!m || line.trim().startsWith('#')) continue
+    const value = m[2].replace(/^(['"])(.*)\1$/, '$2')
+    if (value && env[m[1]] === undefined) env[m[1]] = value
+  }
+  return true
+}
+
+const isoDay = d => d.toISOString().slice(0, 10)
+const shiftDay = (iso, days) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + days); return isoDay(d) }
+
+async function opsSignIn(cluster, creds) {
+  const res = await fetch(`https://${cluster}.taqtics.co/api/v1/internal/operations/login`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ email: creds.email, password: creds.password }), signal: AbortSignal.timeout(30000),
+  })
+  const body = await res.json().catch(() => null)
+  if (res.status === 401 || res.status === 403) throw new CountError(`${cluster} sign-in rejected (check OPS_PORTAL_EMAIL and OPS_PORTAL_PASSWORD)`)
+  if (!res.ok) throw new CountError(`${cluster} sign-in HTTP ${res.status}`)
+  if (typeof body?.token !== 'string' || !body.token) throw new CountError(`${cluster} sign-in needs a step the job cannot do (for example a one-time code)`)
+  return { cluster, token: body.token, userId: body.user?._id ?? '', userName: body.user?.userName ?? '' }
+}
+
+async function opsGet(session, path, params, tenant = '') {
+  const url = new URL(`https://${session.cluster}.taqtics.co/api/v1/internal/operations/${path}`)
+  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v)
+  const res = await fetch(url, {
+    headers: { Accept: 'application/json', 'access-token': session.token, userId: session.userId, username: session.userName, ...(tenant ? { tenant } : {}) },
+    signal: AbortSignal.timeout(120000),
+  })
+  if (res.status === 401) throw new CountError(`${session.cluster} session expired or was refused`)
+  if (!res.ok) throw new CountError(`${session.cluster} ${path} HTTP ${res.status}`)
+  const body = await res.json().catch(() => null)
+  if (!Array.isArray(body?.data)) throw new CountError(`${session.cluster} ${path} returned an unexpected answer`)
+  return body.data
+}
+
+/** The tenants on a cluster (Tenant statistics), as lower-case company ids. */
+async function opsTenants(session, date) {
+  const rows = await opsGet(session, 'tenant-stats', { startDate: date, endDate: date })
+  return rows.map(r => String(r?.companyId ?? '').trim().toLowerCase()).filter(Boolean)
+}
+
+/**
+ * Counts on one day from the portal's store status: [{ storeName, storeStatus: [{ date, status }] }]. A store
+ * with no status that day did not exist (not yet added, or deleted). The "{subdomain}- Head Office" store is left
+ * out, as in every other store count. Null when the portal has nothing for that day yet.
+ */
+function countStoreStatus(rows, subdomain, date) {
+  const headOffice = new RegExp(`^${subdomain}\\s*-\\s*head office$`, 'i')
+  let functional = 0, nonFunctional = 0, seen = false
+  for (const store of rows) {
+    const status = (store?.storeStatus ?? []).find(s => String(s?.date ?? '').slice(0, 10) === date)
+    if (!status) continue
+    seen = true
+    if (headOffice.test(String(store?.storeName ?? '').trim())) continue
+    const v = String(status.status ?? '').trim().toLowerCase()
+    if (v === 'functional') functional++
+    else if (v === 'non-functional' || v === 'non functional') nonFunctional++
+  }
+  return seen ? { total: functional + nonFunctional, functional, nonFunctional } : null
+}
+
+async function opsCounts(session, subdomain, date) {
+  // A week up to the day, so a short delay on the portal's side still shows the day itself when it is there.
+  const rows = await opsGet(session, 'tenant-store-status', { startDate: shiftDay(date, -6), endDate: date, companyId: subdomain }, subdomain)
+  const n = countStoreStatus(rows, subdomain, date)
+  if (!n) throw new CountError(`${session.cluster} has no store status for ${date} yet`)
+  return n
+}
+
+/** Signs in to each cluster once and finds which one holds each tenant. */
+function opsDirectory(creds, date, clusters = opsClusters()) {
+  const sessions = new Map(), tenants = new Map()
+  async function session(cluster) {
+    if (!sessions.has(cluster)) sessions.set(cluster, opsSignIn(cluster, creds))
+    return sessions.get(cluster)
+  }
+  async function tenantsOn(cluster) {
+    if (!tenants.has(cluster)) tenants.set(cluster, session(cluster).then(s => opsTenants(s, date)).then(list => new Set(list)))
+    return tenants.get(cluster)
+  }
+  return {
+    session, tenantsOn,
+    /** The cluster holding the tenant: the tracker's operations group first, then every cluster. */
+    async find(subdomain, group) {
+      const order = [OPS_GROUPS[group], ...clusters].filter((c, i, a) => c && clusters.includes(c) && a.indexOf(c) === i)
+      const problems = []
+      for (const cluster of order) {
+        try { if ((await tenantsOn(cluster)).has(subdomain)) return cluster }
+        catch (e) { problems.push(e instanceof CountError ? e.message : `${cluster} could not be reached`) }
+      }
+      if (problems.length === order.length) throw new CountError(problems.join('; '))
+      return null
+    },
+  }
+}
+
+/** Local look at what the portal gives, without the database: node scripts/store-counts.cjs --ops-preview [YYYY-MM-DD] */
+async function opsPreview() {
+  loadLocalEnv(require('node:path').join(__dirname, '..', 'ops-portal.local.env'))
+  const creds = opsCredentials()
+  if (!creds) throw new Error('Put OPS_PORTAL_EMAIL and OPS_PORTAL_PASSWORD in ops-portal.local.env (see ops-portal.local.env.example).')
+  const arg = process.argv.find(a => /^\d{4}-\d{2}-\d{2}$/.test(a))
+  const date = arg || shiftDay(todayIst(), -1)
+  const dir = opsDirectory(creds, date)
+  const out = [['cluster', 'tenant', 'functional', 'non_functional', 'total', 'problem']]
+  for (const cluster of opsClusters()) {
+    let list
+    try { list = [...await dir.tenantsOn(cluster)].sort() } catch (e) { console.log(`FAIL  ${cluster}: ${e.message}`); continue }
+    console.log(`${cluster}: ${list.length} tenants`)
+    const session = await dir.session(cluster)
+    for (const t of list) {
+      try {
+        const n = await opsCounts(session, t, date)
+        out.push([cluster, t, n.functional, n.nonFunctional, n.total, ''])
+        console.log(`ok    ${cluster} ${t}: ${n.functional} functional, ${n.nonFunctional} non-functional`)
+      } catch (e) { out.push([cluster, t, '', '', '', e.message]); console.log(`FAIL  ${cluster} ${t}: ${e.message}`) }
+    }
+  }
+  const file = require('node:path').join(__dirname, '..', `ops-store-counts-${date}.local.csv`)
+  require('node:fs').writeFileSync(file, out.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n') + '\n')
+  console.log(`${date}: ${out.length - 1} tenants. Saved to ${file}`)
+}
+
 async function main() {
   const { Client } = require('pg')
   const apiKeys = parseApiKeys(process.env.TAQTICS_API_KEYS)
+  const ops = opsCredentials()
   if (!process.env.DB_URL) throw new Error('Set DB_URL.')
-  console.log(`${Object.keys(apiKeys).length} tenant API keys loaded.`)
+  console.log(`${Object.keys(apiKeys).length} tenant API keys loaded. Operations portal ${ops ? `on (${opsClusters().join(', ')})` : 'off'}.`)
 
   const db = new Client({ connectionString: process.env.DB_URL, ssl: { rejectUnauthorized: false } })
   await db.connect()
@@ -114,33 +269,88 @@ async function main() {
   const date = process.env.SNAPSHOT_DATE || (process.env.SCHEDULED === 'true' ? scheduledSnapshotDate() : todayIst())
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) throw new Error('SNAPSHOT_DATE must be YYYY-MM-DD.')
   const { rows: clients } = await db.query(`
-    SELECT c.id, c.name, c.account_url
+    SELECT c.id, c.name, c.account_url, c.operations_group
     FROM public.clients c
     WHERE NOT EXISTS (SELECT 1 FROM public.store_counts s WHERE s.client_id = c.id AND s.snapshot_date = $1)
     ORDER BY c.name`, [date])
 
   let failed = 0
   const reasons = {} // client name -> why it was not recorded in this run
+  const dir = ops ? opsDirectory(ops, date) : null
   for (const c of clients) {
     const subdomain = subdomainOf(c.account_url)
     if (!subdomain) { reasons[c.name] = 'no https://{subdomain}.taqtics.co account URL'; console.log(`skip  ${c.name}: ${reasons[c.name]}`); continue }
     try {
-      const n = await fetchCounts(subdomain, apiKeys[subdomain])
+      const n = await readCounts(dir, c, subdomain, apiKeys[subdomain], date)
       await db.query(`INSERT INTO public.store_counts (client_id, snapshot_date, functional, non_functional, total, subdomain)
         VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (client_id, snapshot_date) DO NOTHING`,
         [c.id, date, n.functional, n.nonFunctional, n.total, subdomain])
-      console.log(`ok    ${c.name} (${subdomain}): ${n.functional} functional, ${n.nonFunctional} non-functional, ${n.total} total`)
+      console.log(`ok    ${c.name} (${subdomain}, ${n.source}): ${n.functional} functional, ${n.nonFunctional} non-functional, ${n.total} total`)
     } catch (e) {
       failed++
       reasons[c.name] = `${subdomain}: ${e instanceof CountError ? e.message : 'could not be read'}`
       console.log(`FAIL  ${c.name} (${subdomain}): ${e.message}`)
     }
   }
+  if (dir) await recordAllTenants(db, dir, date)
   if (process.env.SEND_FINANCE_EMAIL === 'true') await emailFinance(db, date, reasons)
   await recordRun(db, 'store-counts', !failed, `${date}: ${clients.length - Object.keys(reasons).length} of ${clients.length} recorded`, { snapshot_date: date, not_recorded: reasons })
   await db.end()
   console.log(`${date}: ${clients.length} clients to record, ${failed} failed.`)
   if (failed) process.exitCode = 1
+}
+
+/**
+ * One client's counts: from the operations portal when it is set up and has the tenant, otherwise with the
+ * client's own API key. Says which was used.
+ */
+async function readCounts(dir, client, subdomain, key, date) {
+  let opsProblem = null
+  if (dir) {
+    try {
+      const cluster = await dir.find(subdomain, client.operations_group)
+      if (cluster) return { ...await opsCounts(await dir.session(cluster), subdomain, date), source: cluster }
+      opsProblem = 'not found on the operations portal'
+    } catch (e) { opsProblem = e instanceof CountError ? e.message : 'operations portal could not be read' }
+  }
+  if (key || !opsProblem) return { ...await fetchCounts(subdomain, key), source: 'API key' }
+  throw new CountError(`${opsProblem}, and no API key`)
+}
+
+/**
+ * Every tenant on every cluster, for the CSM workspace's store-count email (public.ops_tenant_counts): the CSM
+ * team picks which ones go to finance and edits the email there. A tenant the portal has not updated for the
+ * day yet is filled in by the next run; only a cluster that cannot be read fails the job.
+ */
+async function recordAllTenants(db, dir, date) {
+  let done
+  try {
+    const { rows } = await db.query('SELECT cluster, tenant FROM public.ops_tenant_counts WHERE snapshot_date = $1', [date])
+    done = new Set(rows.map(r => `${r.cluster}/${r.tenant}`))
+  } catch (e) { console.log(`Every-tenant counts skipped: ${e.message} (has the CSM workspace SQL been run?)`); return }
+  const notRecorded = {}
+  let recorded = 0, total = 0
+  for (const cluster of opsClusters()) {
+    let list
+    try { list = [...await dir.tenantsOn(cluster)].sort() }
+    catch (e) { notRecorded[cluster] = e instanceof CountError ? e.message : 'could not be reached'; process.exitCode = 1; console.log(`FAIL  ${cluster}: ${notRecorded[cluster]}`); continue }
+    const session = await dir.session(cluster)
+    for (const tenant of list) {
+      total++
+      if (done.has(`${cluster}/${tenant}`)) { recorded++; continue }
+      try {
+        const n = await opsCounts(session, tenant, date)
+        await db.query(`INSERT INTO public.ops_tenant_counts (cluster, tenant, snapshot_date, functional, non_functional, total)
+          VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (cluster, tenant, snapshot_date) DO NOTHING`, [cluster, tenant, date, n.functional, n.nonFunctional, n.total])
+        recorded++
+      } catch (e) {
+        notRecorded[`${cluster}/${tenant}`] = e instanceof CountError ? e.message : 'could not be read'
+        console.log(`skip  ${cluster} ${tenant}: ${notRecorded[`${cluster}/${tenant}`]}`)
+      }
+    }
+  }
+  console.log(`${date}: ${recorded} of ${total} portal tenants recorded.`)
+  await recordRun(db, 'ops-tenant-counts', !Object.keys(notRecorded).length, `${date}: ${recorded} of ${total} portal tenants recorded`, { snapshot_date: date, not_recorded: notRecorded })
 }
 
 /** Saves how a job went, for the Health card in Settings. Never fails the job itself. */
@@ -158,11 +368,20 @@ async function recordRun(db, job, ok, summary, details) {
 async function checkKeys(db, apiKeys) {
   const { rows: clients } = await db.query('SELECT name, account_url FROM public.clients ORDER BY name')
   const accounts = []
+  const ops = opsCredentials()
+  if (ops) {
+    for (const cluster of opsClusters()) {
+      let problem = null
+      try { await opsSignIn(cluster, ops) } catch (e) { problem = e instanceof CountError ? e.message : 'could not be reached' }
+      accounts.push({ name: `Operations portal ${cluster}`, subdomain: null, problem })
+      console.log(`${problem ? 'FAIL' : 'ok  '}  operations portal ${cluster}${problem ? `: ${problem}` : ''}`)
+    }
+  }
   for (const c of clients) {
     const subdomain = subdomainOf(c.account_url)
     let problem = null
     if (!subdomain) problem = 'no https://{subdomain}.taqtics.co account URL'
-    else if (!apiKeys[subdomain]) problem = 'no API key'
+    else if (!apiKeys[subdomain]) problem = ops ? null : 'no API key'
     else { try { await apiToken(subdomain, apiKeys[subdomain]) } catch (e) { problem = e instanceof CountError ? e.message : 'could not be reached' } }
     accounts.push({ name: c.name, subdomain, problem })
     console.log(`${problem ? 'FAIL' : 'ok  '}  ${c.name}${subdomain ? ` (${subdomain})` : ''}${problem ? `: ${problem}` : ''}`)
@@ -209,5 +428,6 @@ async function emailFinance(db, date, reasons) {
   console.log(`Finance email sent to ${to}: ${mail.subject}`)
 }
 
-module.exports = { parseCsv, countStores, subdomainOf, todayIst, scheduledSnapshotDate, financeSummary, parseApiKeys, fetchCounts }
-if (require.main === module) main().catch(e => { console.error(e.message); process.exit(1) })
+module.exports = { parseCsv, countStores, subdomainOf, todayIst, scheduledSnapshotDate, financeSummary, parseApiKeys, fetchCounts,
+  opsClusters, opsCredentials, loadLocalEnv, opsSignIn, opsCounts, opsDirectory, countStoreStatus, readCounts, recordAllTenants }
+if (require.main === module) (process.argv.includes('--ops-preview') ? opsPreview() : main()).catch(e => { console.error(e.message); process.exit(1) })

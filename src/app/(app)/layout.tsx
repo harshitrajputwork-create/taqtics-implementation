@@ -7,6 +7,7 @@ import type { SearchAccount } from '@/lib/search'
 import { STAGE_LABEL, trialStage } from '@/lib/trials'
 import OnboardingTour from '@/components/OnboardingTour'
 import { effectiveStatus } from '@/lib/utils'
+import { canSeeCsmWorkspace } from '@/lib/csm-access'
 
 export default async function AppLayout({
   children,
@@ -27,6 +28,7 @@ export default async function AppLayout({
   if (trialsError) console.error('search trials', trialsError.message)
 
   if (profileError || clientsError) throw new Error('Could not load the workspace.')
+  const showCsm = await canSeeCsmWorkspace(supabase, user.id)
   if (!profile) redirect('/login')
   const clients = (c ?? []).map(item => ({ id: item.id, name: item.name, status: effectiveStatus(item.is_handed_over, item.status_override, item.kickoff_date, item.plan_steps ?? []).status }))
   const searchable: SearchAccount[] = [
@@ -37,7 +39,7 @@ export default async function AppLayout({
   return (
     <div className="tracker-shell flex h-screen overflow-hidden bg-gray-50">
       <a href="#workspace-content" className="skip-link">Skip to content</a>
-      <Sidebar user={profile} clients={clients} rail={rail} />
+      <Sidebar user={profile} clients={clients} rail={rail} showCsm={showCsm} />
       <main id="workspace-content" tabIndex={-1} className="tracker-main relative flex-1 min-w-0 overflow-y-auto overflow-x-hidden pt-14 md:pt-0"><WorkspaceHeader user={profile} clients={clients} accounts={searchable} />{children}</main>
       <OnboardingTour role={profile.role} />
     </div>
