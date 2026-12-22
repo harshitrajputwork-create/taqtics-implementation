@@ -156,16 +156,18 @@ check('page, sidebar and both actions are gated; actions write only the CSM tabl
   assert.match(actions, /if \(!user \|\| !\(await canSeeCsmWorkspace\(supabase, user\.id\)\)\) return null/)
   assert.match(actions, /if \(data\?\.role !== 'admin' && data\?\.role !== 'member'\) return null/, 'visitors only look')
   const tables = [...new Set([...actions.matchAll(/\.from\('([a-z_]+)'\)/g)].map(m => m[1]))].sort()
-  assert.deepEqual(tables, ['csm_accounts', 'csm_adjustments', 'csm_billing_counts', 'csm_billing_lines', 'csm_count_emails', 'csm_icu_steps', 'csm_invoices', 'csm_platform_days', 'csm_save_plans', 'csm_status_events', 'csm_tenants', 'ops_tenant_counts', 'profiles'])
-  assert.deepEqual([...actions.matchAll(/\.from\('ops_tenant_counts'\)\.(\w+)/g)].map(m => m[1]), ['select'], 'portal counts are only read; the job writes them')
+  assert.deepEqual(tables, ['csm_account_portals', 'csm_accounts', 'csm_adjustments', 'csm_billing_counts', 'csm_billing_lines', 'csm_count_emails', 'csm_icu_steps', 'csm_invoices', 'csm_platform_days', 'csm_save_plans', 'csm_status_events', 'csm_tenants', 'ops_store_changes', 'ops_tenant_counts', 'profiles'])
+  assert.deepEqual([...actions.matchAll(/\.from\('ops_tenant_counts'\)\.(\w+)/g)].map(m => m[1]), ['select', 'select'], 'portal counts are only read (for the email and a store list); the job writes them')
+  assert.deepEqual([...actions.matchAll(/\.from\('ops_store_changes'\)\.(\w+)/g)].map(m => m[1]), ['select'], 'store changes are only read; the job writes them')
+  assert.match(actions, /export async function storeListAction[\s\S]*?if \(!user \|\| !\(await canSeeCsmWorkspace\(supabase, user\.id\)\)\) return/, 'the store list is read only by people who can see the workspace')
   assert.deepEqual([...actions.matchAll(/\.from\('profiles'\)\.(\w+)/g)].map(m => m[1]), ['select', 'select'], 'profiles is only read, for your role and name')
   const updates = [...actions.matchAll(/\.update\([^\n]*/g)].map(m => m[0])
   assert.equal(updates.length, 9, 'accounts, lines, invoices, adjustments, save plans, the two bulk account updates, and claiming / releasing a store-count email')
   assert.doesNotMatch(actions, /\.eq\('created_by'/, 'the team shares one book; the database decides who can edit')
   for (const i of actions.match(/\.(insert|upsert)\([\s\S]*?\)(?=\n|\.select)/g)) assert.match(i, /created_by: session\.user\.id/, 'every new row records who entered it')
-  assert.equal((actions.match(/const session = await allowedUser\(\)\n  if \(!session\) return NO_ACCESS/g) ?? []).length, 12, 'all twelve actions are gated')
-  assert.doesNotMatch(actions, /\.delete\(/, 'nothing is deleted')
-  assert.deepEqual([...actions.matchAll(/^import .* from '([^']+)'/gm)].map(m => m[1]), ['next/cache', '@/lib/supabase/server', '@/lib/csm-access', '@/lib/csm', '@/lib/csm-billing', '@/lib/csm-platform', '@/lib/csm-counts', '@/lib/email', '@/lib/ist'], 'no Slack or notification imports')
+  assert.equal((actions.match(/const session = await allowedUser\(\)\n  if \(!session\) return NO_ACCESS/g) ?? []).length, 14, 'all fourteen actions are gated')
+  assert.deepEqual([...actions.matchAll(/\.from\('(\w+)'\)\.delete\(/g)].map(m => m[1]), ['csm_account_portals'], 'nothing is deleted but an unlinked portal URL')
+  assert.deepEqual([...actions.matchAll(/^import .* from '([^']+)'/gm)].map(m => m[1]), ['next/cache', '@/lib/supabase/server', '@/lib/csm-access', '@/lib/csm', '@/lib/csm-billing', '@/lib/csm-platform', '@/lib/csm-counts', '@/lib/store-count-run', '@/lib/email', '@/lib/ist'], 'no Slack or notification imports')
   assert.equal((actions.match(/sendEmail\(/g) ?? []).length, 1, 'the only email is the store-count email someone chose to send')
   assert.match(actions, /\.is\('sent_at', null\)/, 'an email is claimed before sending, so it goes once')
   const page = read('src/app/(app)/csm/page.tsx')
@@ -616,6 +618,112 @@ check('the store-count email: tick accounts, remove churned ones, rename, send o
   assert.match(ui, /You can put them back under Removed/)
   const sql = read('supabase/migrations/20261218120000_csm_workspace.sql')
   assert.match(sql, /CHECK \(\(sent_at IS NULL\) = \(sent_lines IS NULL\)\)/, 'a sent email keeps exactly what was sent')
+})
+check('store changes: each store added, deleted or switched, by name and day, in the email, the account page and for the client', () => {
+  const sc = loadTs('src/lib/csm-counts.ts')
+  assert.equal(sc.periodStart('2027-01-01'), '2026-12-15'); assert.equal(sc.periodStart('2026-12-15'), '2026-12-01')
+  assert.equal(sc.periodStart('2026-12-23'), '2026-12-15'); assert.equal(sc.periodStart('2026-12-16'), '2026-12-15'); assert.equal(sc.periodStart('2026-03-01'), '2026-02-15')
+  const ch = (tenant, change_date, store_name, change, stores = 1) => ({ cluster: 'operation2', tenant, change_date, store_name, change, stores })
+  const changes = [
+    ch('barns', '2026-12-01', 'Old Mall', 'removed'),            // belongs to the 1 Dec count, not 15 Dec
+    ch('barns', '2026-12-03', 'Riyadh Park', 'added_functional'),
+    ch('barns', '2026-12-09', 'Jeddah Corniche', 'removed'),
+    ch('barns', '2026-12-15', 'Twin', 'added_non_functional', 2),
+    ch('barns', '2026-12-16', 'Late', 'added_functional'),       // after the count
+    ch('samsonite', '2026-12-10', 'Airport', 'to_non_functional'),
+  ]
+  const counts = [{ cluster: 'operation2', tenant: 'barns', snapshot_date: '2026-12-15', functional: 741, non_functional: 75, total: 816 }, { cluster: 'operation2', tenant: 'samsonite', snapshot_date: '2026-12-15', functional: 3, non_functional: 0, total: 3 }]
+  const rows = sc.countRows(counts, [], '2026-12-15', [], changes)
+  const barns = rows.find(r => r.tenant === 'barns')
+  assert.deepEqual(barns.changes.map(c => c.store_name), ['Riyadh Park', 'Jeddah Corniche', 'Twin'], 'after the 1st up to and including the 15th, oldest first')
+  assert.equal(sc.summaryWords(sc.changeSummary(barns.changes)), '3 added, 1 deleted')
+  assert.equal(sc.summaryWords(sc.changeSummary([])), 'No changes')
+  const lines = sc.emailLines(rows, [])
+  assert.deepEqual(lines[0].changes[0], { date: '2026-12-03', name: 'Riyadh Park', change: 'added_functional', stores: 1 }, 'what was sent keeps the changes')
+  const body = sc.emailBody('Hi', lines, '2026-12-15')
+  assert.match(body.text, /Stores added or deleted from 2 Dec 2026 to 15 Dec 2026/)
+  assert.match(body.text, /barns \| 741 \| 75 \| 816 \| 3 added, 1 deleted/)
+  assert.match(body.text, /3 Dec 2026: Added \(functional\): Riyadh Park/); assert.match(body.text, /9 Dec 2026: Deleted: Jeddah Corniche/)
+  assert.match(body.text, /15 Dec 2026: Added \(non-functional\): Twin \(2 stores\)/); assert.match(body.text, /10 Dec 2026: Made non-functional: Airport/)
+  assert.match(body.html, /<td[^>]*>Riyadh Park<\/td>/)
+  assert.doesNotMatch(sc.emailBody('Hi', lines).text, /Store changes/, 'without a day the email is as before')
+  const none = sc.emailBody('Hi', sc.emailLines(sc.countRows(counts, [], '2026-12-15', [], []), []), '2026-12-15')
+  assert.match(none.text, /No store was added, deleted or switched in any account above\./)
+  // For the client: grouped, dated, by name; the range is inclusive of both days shown.
+  const list = sc.changesFor(changes, ['operation2/barns'], '2026-11-30', '2026-12-31')
+  assert.equal(list.length, 5)
+  const text = sc.clientText('BARNS Alamjaad', list, '2026-11-30', '2026-12-31')
+  assert.match(text, /^Store changes for BARNS Alamjaad, 1 Dec 2026 to 31 Dec 2026, from the Taqtics platform:/)
+  assert.match(text, /Added \(4\):\n3 Dec 2026  Riyadh Park\n15 Dec 2026  Twin \(2 stores\) \(non-functional\)\n16 Dec 2026  Late/)
+  assert.match(text, /Deleted \(2\):\n1 Dec 2026  Old Mall\n9 Dec 2026  Jeddah Corniche/)
+  assert.match(sc.clientText('X', [], '2026-11-30', '2026-12-31'), /No stores were added, deleted or switched/)
+  assert.deepEqual(sc.parseStoreListForm({ cluster: 'operation2', tenant: 'barns', day: '2026-12-15' }), { cluster: 'operation2', tenant: 'barns', day: '2026-12-15' })
+  assert.equal(sc.parseStoreListForm({ cluster: 'evil.com', tenant: 'barns', day: '2026-12-15' }).error, 'Unknown portal URL.')
+  const sql = read('supabase/migrations/20261223130000_csm_store_changes.sql')
+  assert.match(sql, /GRANT SELECT ON public\.ops_store_changes TO authenticated;/)
+  assert.match(sql, /CREATE POLICY team_read ON public\.ops_store_changes FOR SELECT TO authenticated USING \(\(SELECT private\.can_see_csm\(\)\)\)/)
+  assert.doesNotMatch(sql, /GRANT (INSERT|UPDATE|DELETE)/, 'only the job writes store changes')
+  assert.match(read('.gitignore'), /^ops-store-details-\*\.local\.json$/m, 'store names saved by a local preview are never committed')
+  const page = read('src/app/(app)/csm/page.tsx')
+  assert.match(page, /allRows\(\(from, to\) => supabase\.from\('ops_store_changes'\)[^\n]*\.range\(from, to\)\)/, 'changes are read in pages')
+  assert.doesNotMatch(page, /from\('ops_tenant_counts'\)\.select\('[^']*stores/, 'the store lists are not loaded with the page; one is read when asked for')
+})
+check('portal URLs: an account with one store line fills from its URL(s); shared URLs and several lines are shown, not split', () => {
+  const sc = loadTs('src/lib/csm-counts.ts')
+  const pc = (cluster, tenant, snapshot_date, functional) => ({ cluster, tenant, snapshot_date, functional })
+  const r = {
+    ...raw,
+    accounts: [account(1), account(2), account(6, { name: 'Barns COCO' }), account(7, { name: 'Barns FOFO' }), account(8, { name: 'Two lines' })],
+    lines: [line(1, 1), line(2, 2), line(3, 2, { billing_type: 'user' }), line(7, 6), line(8, 7), line(9, 8), line(10, 8)],
+    counts: [count(1, '2027-01-01', 140, { start_source: 'portal' })], clients: [], storeCounts: [],
+    portalLinks: [
+      { account_id: id(1), cluster: 'operation2', tenant: 'gmg' }, { account_id: id(1), cluster: 'operation2', tenant: 'healthcare' },
+      { account_id: id(2), cluster: 'operation1', tenant: 'herfy' },
+      { account_id: id(6), cluster: 'operation2', tenant: 'barns' }, { account_id: id(7), cluster: 'operation2', tenant: 'barns' },
+      { account_id: id(8), cluster: 'operation1', tenant: 'maiz' },
+    ],
+    portalCounts: [pc('operation2', 'gmg', '2027-01-01', 40), pc('operation2', 'healthcare', '2027-01-01', 100), pc('operation2', 'gmg', '2027-01-15', 41),
+      pc('operation1', 'herfy', '2027-01-03', 60), pc('operation1', 'herfy', '2027-01-22', 61), pc('operation1', 'herfy', '2027-01-25', 99),
+      pc('operation2', 'barns', '2027-01-01', 741), pc('operation1', 'maiz', '2027-01-01', 30)],
+  }
+  const accts = buildCsmAccounts(r, '2027-01-26')
+  const by = n => accts.find(a => a.id === id(n))
+  assert.deepEqual(by(6).portals[0].sharedWith, ['Barns FOFO'])
+  assert.equal(billing.portalCount(by(1).portals, '2027-01-01', 'start'), 140, 'two URLs are added up')
+  assert.equal(billing.portalCount(by(1).portals, '2027-01-01', 'mid'), null, 'the 15th stays empty while one URL has no count')
+  assert.equal(billing.portalCount(by(2).portals, '2027-01-01', 'start'), 60, 'the first count from the 1st to the 14th')
+  assert.equal(billing.portalCount(by(2).portals, '2027-01-01', 'mid'), 61, 'the first count from the 15th, not a later one')
+  assert.equal(billing.portalLineOf(by(1)), id(51)); assert.equal(billing.portalLineOf(by(2)), id(52), 'a user line beside one store line still fills the store line')
+  assert.equal(billing.portalLineOf(by(6)), null, 'a shared URL never fills'); assert.equal(billing.portalLineOf(by(8)), null, 'several store lines never fill')
+  assert.equal(billing.portalLineOf({ ...by(1), status: 'hold' }), null)
+  assert.equal(billing.portalLineOf({ ...by(1), lines: [...by(1).lines, { ...by(1).lines[0], id: id(99), billing_type: null }] }), null, 'a line with no billing type may be a store line, so nothing is filled')
+  const rows = billing.gridRows(accts, '2027-01-01'), row = n => rows.find(x => x.line.id === id(50 + n))
+  assert.equal(row(1).portal.scope, 'line'); assert.equal(row(1).entry.startSource, 'portal')
+  assert.equal(row(3).portal, null, 'per-user lines get no portal number')
+  assert.equal(row(7).portal.scope, 'shared'); assert.equal(row(7).portal.start, 741)
+  assert.equal(row(9).portal.scope, 'account'); assert.equal(row(10).portal.start, 30)
+  // The finance email uses the book's name when exactly one account is linked.
+  const t = [{ cluster: 'operation1', tenant: 'herfy', name: null, removed: false }, { cluster: 'operation2', tenant: 'barns', name: null, removed: false }, { cluster: 'operation1', tenant: 'zz', name: 'Given', removed: false }]
+  const oc = [{ cluster: 'operation1', tenant: 'herfy', snapshot_date: '2027-01-15', functional: 1, non_functional: 0, total: 1 }, { cluster: 'operation2', tenant: 'barns', snapshot_date: '2027-01-15', functional: 1, non_functional: 0, total: 1 }, { cluster: 'operation1', tenant: 'zz', snapshot_date: '2027-01-15', functional: 1, non_functional: 0, total: 1 }]
+  const er = sc.countRows(oc, t, '2027-01-15', [{ cluster: 'operation1', tenant: 'herfy', name: 'Herfy', status: 'active' }, { cluster: 'operation2', tenant: 'barns', name: 'A', status: 'active' }, { cluster: 'operation2', tenant: 'barns', name: 'B', status: 'churned' }, { cluster: 'operation1', tenant: 'zz', name: 'Book name', status: 'active' }])
+  assert.equal(er.find(x => x.tenant === 'herfy').name, 'Herfy'); assert.equal(er.find(x => x.tenant === 'barns').name, 'barns', 'two accounts: the URL name')
+  assert.equal(er.find(x => x.tenant === 'zz').name, 'Given', 'a name typed for finance wins')
+  assert.deepEqual(sc.parsePortalLinks({ accountId: id(1), keys: ['operation2/gmg', 'operation2/gmg'] }).keys, [{ cluster: 'operation2', tenant: 'gmg' }])
+  assert.equal(sc.parsePortalLinks({ accountId: id(1), keys: ['operation9/x'] }).error, 'Unknown portal URL.')
+  assert.equal(sc.parsePortalLinks({ accountId: 'x', keys: [] }).error, 'Unknown account.')
+  // A typed number is the CSM's own: the portal never changes it again.
+  const act = read('src/app/(app)/csm/actions.ts')
+  assert.match(act, /before\?\.start_source === 'portal' && before\.start_count === parsed\.start_count \? 'portal' : null/)
+  assert.match(act, /rpc\('csm_fill_counts_from_portal'/)
+  const sql = read('supabase/migrations/20261223120000_csm_portal_links.sql')
+  assert.match(sql, /SECURITY DEFINER/); assert.match(sql, /verified_by_name IS NULL/); assert.match(sql, /NOT c\.invoiced|c\.invoiced = false|NOT invoiced/)
+  assert.doesNotMatch(read('src/lib/store-count-run.ts'), /OPS_PORTAL_PASSWORD|DB_URL/, 'the app never holds the portal sign-in')
+})
+check('the person picker shows only where it changes the page, and keeps you on that page', () => {
+  const ws = read('src/app/(app)/csm/CsmWorkspace.tsx')
+  assert.match(ws, /const pickPerson = !account && !openId && view !== 'team' && view !== 'storecounts'/)
+  assert.match(ws, /onChange=\{e => show\(e\.target\.value, true\)\}/)
+  assert.match(ws, /Show the whole team/)
 })
 console.log(`${checks} CSM workspace checks passed`)
 if (skipped.length) console.log(`Not on this computer, so their checks were skipped: ${[...new Set(skipped)].join(', ')}`)

@@ -6,7 +6,8 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import Select from '@/components/ui/Select'
 import DateInput from '@/components/ui/DateInput'
 import { CYCLE_LABEL, STATUS_LABEL, addMonths, monthOf, type CsmAccount } from '@/lib/csm'
-import { BILLABLE_RULE, CURRENCIES, gridRows, gridSummary, unbilledStores, type GridRow, type LineForm } from '@/lib/csm-billing'
+import { BILLABLE_RULE, CURRENCIES, gridRows, gridSummary, portalLineOf, unbilledStores, type GridRow, type LineForm } from '@/lib/csm-billing'
+import PortalFetch from './PortalFetch'
 import { downloadCsv } from '@/lib/utils'
 import type { CsmActions } from './types'
 import { Field, Kpi, SaveRow, card, chip, day, head, input, mon, th, useSave } from './ui'
@@ -25,6 +26,15 @@ function GridRowEditor({ row, month, saveCount, disabled }: { row: GridRow; mont
   const save = () => s.run(() => saveCount({ lineId: row.line.id, month, ...f }))
   const tone = row.state === 'missing' ? 'bg-amber-50/40' : ''
   const numberInput = 'w-16 text-xs text-right border border-gray-200 rounded-md px-1.5 py-1 bg-white'
+  const p = row.portal
+  // Under a count: "Portal" when the portal filled it and nobody changed it; otherwise the portal's number to use.
+  const portalHint = (half: 'start' | 'mid') => {
+    if (p?.scope !== 'line') return null
+    const value = p[half], source = half === 'start' ? e?.startSource : e?.midSource
+    if (source === 'portal' && f[half] === initial[half]) return <span className="mt-0.5 block text-[10px] font-medium text-emerald-700" title="Filled from the operations portal. Type a number to use your own instead.">Portal</span>
+    if (value === null || f[half] === String(value)) return null
+    return <button type="button" disabled={disabled} onClick={() => set({ [half]: String(value) })} className="mt-0.5 block text-[10px] text-blue-700 hover:underline whitespace-nowrap" title="The operations portal's working stores">Portal: {value} · use</button>
+  }
   return (
     <tr className={`border-t border-gray-100 align-top ${tone}`}>
       <td className="px-3 py-1.5">
@@ -34,11 +44,16 @@ function GridRowEditor({ row, month, saveCount, disabled }: { row: GridRow; mont
       <td className="px-3 py-1.5 text-gray-800">
         {lineName(row.line)}
         <span className="block text-[10px] text-gray-500">{[row.line.billing_entity, row.line.billing_type === 'user' ? 'per user' : row.line.billing_type === 'fixed' ? 'fixed' : 'per store', row.line.billing_cycle ? CYCLE_LABEL[row.line.billing_cycle as keyof typeof CYCLE_LABEL] : null, row.line.status !== 'active' ? STATUS_LABEL[row.line.status] : null].filter(Boolean).join(' · ')}</span>
+        {p && p.scope !== 'line' && (
+          <span className="mt-0.5 block max-w-[220px] text-[10px] text-indigo-700" title={p.scope === 'shared' ? `This portal URL is also linked to ${p.sharedWith.join(', ')}` : 'The portal gives one number for the account, so it is not split across its lines'}>
+            Portal {p.tenants.join(' + ')}: {p.start ?? '—'} / {p.mid ?? '—'} {p.scope === 'shared' ? `(shared with ${p.sharedWith.length} other ${p.sharedWith.length === 1 ? 'account' : 'accounts'})` : '(whole account)'}
+          </span>
+        )}
       </td>
       <td className="px-3 py-1.5 text-right text-gray-600">{row.previous ?? '—'}</td>
-      <td className="px-2 py-1.5"><input aria-label={`${row.accountName} ${lineName(row.line)} start of month`} inputMode="numeric" value={f.start} disabled={disabled} onChange={ev => set({ start: ev.target.value })} className={numberInput} /></td>
-      <td className="px-2 py-1.5"><input aria-label={`${row.accountName} ${lineName(row.line)} on the 15th`} inputMode="numeric" value={f.mid} disabled={disabled} onChange={ev => set({ mid: ev.target.value })} className={numberInput} />
-        {row.suggestion && (f.start === '' && f.mid === '') && (
+      <td className="px-2 py-1.5"><input aria-label={`${row.accountName} ${lineName(row.line)} start of month`} inputMode="numeric" value={f.start} disabled={disabled} onChange={ev => set({ start: ev.target.value })} className={numberInput} />{portalHint('start')}</td>
+      <td className="px-2 py-1.5"><input aria-label={`${row.accountName} ${lineName(row.line)} on the 15th`} inputMode="numeric" value={f.mid} disabled={disabled} onChange={ev => set({ mid: ev.target.value })} className={numberInput} />{portalHint('mid')}
+        {row.suggestion && p?.scope !== 'line' && (f.start === '' && f.mid === '') && (
           <button type="button" disabled={disabled} onClick={() => set({ start: row.suggestion?.start?.toString() ?? '', mid: row.suggestion?.mid?.toString() ?? '' })}
             className="mt-0.5 block text-[10px] text-blue-700 hover:underline whitespace-nowrap" title="Working stores the tracker counted on the 1st and the 15th">
             Tracker: {row.suggestion.start ?? '—'} / {row.suggestion.mid ?? '—'} · use
@@ -65,14 +80,22 @@ function GridRowEditor({ row, month, saveCount, disabled }: { row: GridRow; mont
   )
 }
 
-export default function BillingGrid({ accounts, today, actions, disabled }: { accounts: CsmAccount[]; today: string; actions: CsmActions; disabled: boolean }) {
+export default function BillingGrid({ accounts, today, actions, disabled, portal }: { accounts: CsmAccount[]; today: string; actions: CsmActions; disabled: boolean; portal: { latest: string | null; canFetch: boolean } }) {
   const [month, setMonth] = useState(monthOf(today))
-  const [show, setShow] = useState<'all' | 'missing' | 'unverified' | 'changed'>('all')
+  const [show, setShow] = useState<'all' | 'missing' | 'unverified' | 'changed' | 'unlinked'>('all')
   const [query, setQuery] = useState('')
   const all = useMemo(() => gridRows(accounts, month), [accounts, month])
   const q = query.trim().toLowerCase()
   const rows = all.filter(r => (!q || r.accountName.toLowerCase().includes(q) || (r.line.label ?? '').toLowerCase().includes(q))
-    && (show === 'all' || (show === 'missing' ? r.state === 'missing' : show === 'unverified' ? r.state === 'entered' : r.change !== null && r.change !== 0)))
+    && (show === 'all' || (show === 'missing' ? r.state === 'missing' : show === 'unverified' ? r.state === 'entered' : show === 'unlinked' ? !r.portal && (r.line.billing_type ?? 'store') === 'store' : r.change !== null && r.change !== 0)))
+  const unlinkedRows = all.filter(r => !r.portal && (r.line.billing_type ?? 'store') === 'store').length
+  // How many accounts the portal fills by itself, and why the others need typing.
+  const live = accounts.filter(a => a.status === 'active' && !a.archived)
+  const coverage = {
+    auto: live.filter(a => portalLineOf(a)).length,
+    linkedByHand: live.filter(a => a.portals.length && !portalLineOf(a)).length,
+    unlinked: live.filter(a => !a.portals.length && a.lines.some(l => l.billing_type === 'store' && l.status === 'active')).length,
+  }
   const sum = gridSummary(all)
   const thisMonth = monthOf(today)
   const unbilled = useMemo(() => unbilledStores(accounts, month), [accounts, month])
@@ -96,12 +119,21 @@ export default function BillingGrid({ accounts, today, actions, disabled }: { ac
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <input aria-label="Search lines" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search" className="w-36 text-xs border border-gray-200 rounded-lg px-2 py-1 bg-white" />
           <div className="flex rounded-lg bg-gray-100 p-0.5" role="group" aria-label="Show">
-            {([['all', `All (${all.length})`], ['missing', `Not entered (${all.length - sum.entered})`], ['unverified', `Not verified (${sum.entered - sum.verified})`], ['changed', `Changed (${sum.changed})`]] as const).map(([v, t]) => (
+            {([['all', `All (${all.length})`], ['missing', `Not entered (${all.length - sum.entered})`], ['unverified', `Not verified (${sum.entered - sum.verified})`], ['changed', `Changed (${sum.changed})`], ['unlinked', `No portal URL (${unlinkedRows})`]] as const).map(([v, t]) => (
               <button key={v} type="button" aria-pressed={show === v} onClick={() => setShow(v)} className={chip(show === v)}>{t}</button>
             ))}
           </div>
           <button type="button" onClick={exportCsv} className="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 bg-white text-gray-700 hover:bg-gray-50">Download {mon(month)} CSV</button>
         </div>
+      </div>
+
+      <div className={`${card} px-4 py-3 space-y-1.5`}>
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <p className="text-sm font-semibold text-gray-900">From the operations portal</p>
+          <span className="text-[11px] text-gray-600">{coverage.auto} accounts fill themselves on the 1st and 15th · {coverage.linkedByHand} linked but typed by hand (several store lines, per user, or a shared URL) · {coverage.unlinked} store accounts have no portal URL yet</span>
+        </div>
+        <PortalFetch latest={portal.latest} canFetch={portal.canFetch} fetchNow={actions.fetchPortalNow} disabled={disabled} />
+        <p className="text-[11px] text-gray-500">Link an account to its portal URL on its page, under Portal URLs. A count the portal filled says &quot;Portal&quot;; type a different number and save to use your own, and the portal leaves it alone after that.</p>
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2">
@@ -148,7 +180,7 @@ export default function BillingGrid({ accounts, today, actions, disabled }: { ac
           </table>
         </div>
       </div>
-      <p className="text-[11px] text-gray-500">{BILLABLE_RULE} Anyone can tick Verified; it records their name, and a changed count needs verifying again. &quot;Tracker&quot; offers the working stores the tracker counted on the 1st and the 15th, for accounts linked to it. A month with no count stays empty: nothing is filled in. Add or edit lines from an account&apos;s details.</p>
+      <p className="text-[11px] text-gray-500">{BILLABLE_RULE} Anyone can tick Verified; it records their name, and a changed count needs verifying again. The portal fills the 1st and 15th for accounts linked to one portal URL (or several) with one store line; it never changes a count someone typed, verified or invoiced. &quot;Tracker&quot; offers the working stores the tracker counted, for accounts linked to it. Anything else stays empty until someone enters it. Add or edit lines from an account&apos;s details.</p>
     </div>
   )
 }

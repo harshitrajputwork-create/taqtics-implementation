@@ -39,3 +39,4 @@ next-env.d.ts
 # Operations portal sign-in for a local preview, and what the preview saves
 ops-portal.local.env
 ops-store-counts-*.local.csv
+ops-store-details-*.local.json

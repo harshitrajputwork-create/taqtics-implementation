@@ -6,7 +6,8 @@ import { canSeeCsmWorkspace } from '@/lib/csm-access'
 import { SECOND_OPEN_PLAN, parseAccountInput, parseBulkInput, parseIcuStepInput, parseSavePlanInput, withModule, secondOpenPlan, statusEventFor, unloggedChurn, type AccountForm, type BookStatus, type BulkForm, type IcuStepForm, type SavePlanForm } from '@/lib/csm'
 import { INVOICED_LINE, creditTargetError, parseAdjustmentInput, parseCountInput, parseInvoiceInput, parseLineInput, type AdjustmentForm, type CountForm, type InvoiceForm, type LineForm } from '@/lib/csm-billing'
 import { parsePlatformUpload, type PlatformUpload } from '@/lib/csm-platform'
-import { countRows, emailBody, emailLines, parseCountEmail, parseTenantForm, type CountEmailForm, type CsmTenantRow, type OpsTenantCount, type TenantForm } from '@/lib/csm-counts'
+import { countRows, emailBody, emailLines, parseCountEmail, parsePortalLinks, parseStoreListForm, parseTenantForm, periodStart, type CountEmailForm, type CsmTenantRow, type OpsStoreChange, type OpsTenantCount, type PortalAccount, type PortalLinkForm, type PortalStore, type StoreListForm, type TenantForm } from '@/lib/csm-counts'
+import { startStoreCountRun } from '@/lib/store-count-run'
 import { sendEmail } from '@/lib/email'
 import { istToday } from '@/lib/ist'
 
@@ -98,12 +99,16 @@ export async function saveCountAction(input: CountForm): Promise<CsmActionResult
   if ('error' in parsed) return parsed
   const [me, existing] = await Promise.all([
     myName(session),
-    session.supabase.from('csm_billing_counts').select('start_count, mid_count, start_note, updated_by_name, verified_by_name').eq('line_id', parsed.lineId).eq('month', parsed.month).maybeSingle(),
+    session.supabase.from('csm_billing_counts').select('start_count, mid_count, start_note, updated_by_name, verified_by_name, start_source, mid_source').eq('line_id', parsed.lineId).eq('month', parsed.month).maybeSingle(),
   ])
   const before = existing.data
   const changed = !before || before.start_count !== parsed.start_count || before.mid_count !== parsed.mid_count || (before.start_note ?? null) !== parsed.note
+  // A count from the portal stays marked as the portal's while nobody changes it; a typed number is the CSM's own,
+  // and the portal never changes it after that.
+  const start_source = before?.start_source === 'portal' && before.start_count === parsed.start_count ? 'portal' : null
+  const mid_source = before?.mid_source === 'portal' && before.mid_count === parsed.mid_count ? 'portal' : null
   const { error } = await session.supabase.from('csm_billing_counts').upsert({
-    line_id: parsed.lineId, month: parsed.month, start_count: parsed.start_count, mid_count: parsed.mid_count, start_note: parsed.note, mid_note: null,
+    line_id: parsed.lineId, month: parsed.month, start_count: parsed.start_count, mid_count: parsed.mid_count, start_note: parsed.note, mid_note: null, start_source, mid_source,
     updated_by_name: changed ? me : before?.updated_by_name ?? me,
     // A changed count needs verifying again.
     verified_by_name: parsed.verified ? (changed || !before?.verified_by_name ? me : before.verified_by_name) : null,
@@ -221,6 +226,56 @@ export async function saveTenantsAction(input: TenantForm): Promise<CsmActionRes
   return error ? failed('account list', error) : done()
 }
 
+/**
+ * Sets which operations-portal URLs an account is, then fills this month's and last month's counts from the
+ * portal counts already recorded (counts someone typed, verified or invoiced are left alone).
+ */
+export async function savePortalLinksAction(input: PortalLinkForm): Promise<CsmActionResult> {
+  const session = await allowedUser()
+  if (!session) return NO_ACCESS
+  const parsed = parsePortalLinks(input)
+  if ('error' in parsed) return parsed
+  const current = await session.supabase.from('csm_account_portals').select('cluster, tenant').eq('account_id', parsed.accountId)
+  if (current.error) return failed('portal URLs', current.error)
+  const want = new Set(parsed.keys.map(k => `${k.cluster}/${k.tenant}`))
+  const have = new Set((current.data ?? []).map(k => `${k.cluster}/${k.tenant}`))
+  for (const k of current.data ?? []) {
+    if (want.has(`${k.cluster}/${k.tenant}`)) continue
+    const { error } = await session.supabase.from('csm_account_portals').delete().eq('account_id', parsed.accountId).eq('cluster', k.cluster).eq('tenant', k.tenant)
+    if (error) return failed('portal URLs', error)
+  }
+  const added = parsed.keys.filter(k => !have.has(`${k.cluster}/${k.tenant}`))
+  if (added.length) {
+    const { error } = await session.supabase.from('csm_account_portals').insert(added.map(k => ({ account_id: parsed.accountId, ...k, created_by: session.user.id })))
+    if (error) return failed('portal URLs', error)
+  }
+  const thisMonth = `${istToday().slice(0, 7)}-01`
+  const last = new Date(`${thisMonth}T00:00:00Z`); last.setUTCMonth(last.getUTCMonth() - 1)
+  for (const month of [last.toISOString().slice(0, 10), thisMonth]) {
+    const { error } = await session.supabase.rpc('csm_fill_counts_from_portal', { p_month: month })
+    if (error) console.error('csm portal fill', error.message)
+  }
+  return done()
+}
+
+/** Starts the store-count job now (not only on the 1st and 15th): records today's portal counts, never emails finance. */
+export async function fetchPortalNowAction(): Promise<CsmActionResult> {
+  const session = await allowedUser()
+  if (!session) return NO_ACCESS
+  const started = await startStoreCountRun()
+  return 'error' in started ? { error: started.error } : {}
+}
+
+/** The book's accounts linked to each portal URL, so the email uses the names the CSM team knows. */
+async function portalAccounts(session: Session): Promise<PortalAccount[] | null> {
+  const { data, error } = await session.supabase.from('csm_account_portals').select('cluster, tenant, csm_accounts(name, status, archived)')
+  if (error) return null
+  return (data ?? []).flatMap(r => {
+    const a = (Array.isArray(r.csm_accounts) ? r.csm_accounts[0] : r.csm_accounts) as { name: string; status: string; archived: boolean } | null
+    return a && !a.archived ? [{ cluster: r.cluster, tenant: r.tenant, name: a.name, status: a.status }] : []
+  })
+}
+
 /** Saves the store-count email draft for a day. A sent email is kept as it was sent. */
 export async function saveCountEmailAction(input: CountEmailForm): Promise<CsmActionResult> {
   const session = await allowedUser()
@@ -233,6 +288,33 @@ export async function saveCountEmailAction(input: CountEmailForm): Promise<CsmAc
   return error ? failed('email draft', error) : done()
 }
 
+/** Every store change in the period a count closes (after the 1st or 15th before it, up to its day), page by page. */
+async function periodChanges(session: Session, day: string): Promise<{ data: OpsStoreChange[] | null; error: { message: string } | null }> {
+  const data: OpsStoreChange[] = []
+  for (let from = 0; ; from += 1000) {
+    const res = await session.supabase.from('ops_store_changes').select('cluster, tenant, change_date, store_name, change, stores')
+      .gt('change_date', periodStart(day)).lte('change_date', day).order('cluster').order('tenant').order('change_date').order('store_name').order('change').range(from, from + 999)
+    if (res.error) return { data: null, error: res.error }
+    data.push(...((res.data ?? []) as OpsStoreChange[]))
+    if ((res.data?.length ?? 0) < 1000) return { data, error: null }
+  }
+}
+
+/**
+ * A portal URL's stores (name and status) on a count day, for the account page. Read-only: anyone who can see the
+ * workspace can look.
+ */
+export async function storeListAction(input: StoreListForm): Promise<{ stores?: PortalStore[]; error?: string }> {
+  const parsed = parseStoreListForm(input)
+  if ('error' in parsed) return parsed
+  const { supabase, user } = await getSessionUser()
+  if (!user || !(await canSeeCsmWorkspace(supabase, user.id))) return { error: 'You cannot see the CSM workspace.' }
+  const { data, error } = await supabase.from('ops_tenant_counts').select('stores').eq('cluster', parsed.cluster).eq('tenant', parsed.tenant).eq('snapshot_date', parsed.day).maybeSingle()
+  if (error) return { error: 'Could not read the store list. Has the store-changes SQL been run?' }
+  if (!Array.isArray(data?.stores)) return { error: 'No store names were saved with this count. They are saved with every count from now on.' }
+  return { stores: data.stores as PortalStore[] }
+}
+
 /** Saves the draft, then sends it to finance from the app's mailbox, with replies going to whoever sent it. */
 export async function sendCountEmailAction(input: CountEmailForm): Promise<CsmActionResult> {
   const session = await allowedUser()
@@ -241,19 +323,22 @@ export async function sendCountEmailAction(input: CountEmailForm): Promise<CsmAc
   if ('error' in parsed) return parsed
   const saved = await saveCountEmailAction(input)
   if (saved.error) return saved
-  const [counts, tenants] = await Promise.all([
+  const [counts, tenants, linked, changes] = await Promise.all([
     session.supabase.from('ops_tenant_counts').select('cluster, tenant, snapshot_date, functional, non_functional, total').eq('snapshot_date', parsed.snapshot_date),
     session.supabase.from('csm_tenants').select('cluster, tenant, name, removed, changed_by_name, changed_at'),
+    portalAccounts(session),
+    periodChanges(session, parsed.snapshot_date),
   ])
-  if (counts.error || tenants.error) return { error: 'Could not read the store counts.' }
-  const lines = emailLines(countRows((counts.data ?? []) as OpsTenantCount[], (tenants.data ?? []) as CsmTenantRow[], parsed.snapshot_date), parsed.left_out)
+  if (counts.error || tenants.error || !linked) return { error: 'Could not read the store counts.' }
+  if (changes.error) return { error: 'Could not read the store changes. Has the store-changes SQL been run?' }
+  const lines = emailLines(countRows((counts.data ?? []) as OpsTenantCount[], (tenants.data ?? []) as CsmTenantRow[], parsed.snapshot_date, linked, (changes.data ?? []) as OpsStoreChange[]), parsed.left_out)
   if (!lines.length) return { error: 'Tick at least one account.' }
   // Claim the email before sending, so two people pressing Send at once send it once.
   const by = await myName(session), sent_at = new Date().toISOString()
   const claim = await session.supabase.from('csm_count_emails').update({ sent_at, sent_by_name: by, sent_lines: lines }).eq('snapshot_date', parsed.snapshot_date).is('sent_at', null).select('snapshot_date')
   if (claim.error) return failed('email', claim.error)
   if (!claim.data?.length) return { error: 'This email was already sent.' }
-  const body = emailBody(parsed.intro, lines)
+  const body = emailBody(parsed.intro, lines, parsed.snapshot_date)
   const ok = await sendEmail({ to: parsed.to_address, subject: parsed.subject, ...body, replyTo: session.user.email ?? undefined })
   if (!ok) {
     await session.supabase.from('csm_count_emails').update({ sent_at: null, sent_by_name: null, sent_lines: null }).eq('snapshot_date', parsed.snapshot_date)
