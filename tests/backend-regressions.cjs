@@ -1004,7 +1004,7 @@ async function main() {
       assert.equal(await scalar('SELECT created_by FROM public.csm_invoices WHERE account_id=$1',[account]),ids.member,'and so does what others added to it')
       // Every CSM table, including ones added later: a creator leaving must never delete rows.
       const rules=(await db.query("SELECT c.conrelid::regclass::text AS t, c.confdeltype::text AS rule, a.attnotnull FROM pg_constraint c JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=c.conkey[1] WHERE c.contype='f' AND c.confrelid='public.profiles'::regclass AND a.attname='created_by' AND c.conrelid::regclass::text LIKE '%csm\\_%'")).rows
-      assert.equal(rules.length,11); for (const r of rules) assert.deepEqual([r.rule,r.attnotnull],['n',false],r.t)
+      assert.equal(rules.length,12,'eleven CSM tables plus csm_account_portals'); for (const r of rules) assert.deepEqual([r.rule,r.attnotnull],['n',false],r.t)
       await as('member'); await assert.rejects(db.query("INSERT INTO public.csm_accounts(name,created_by) VALUES ('No owner',NULL)"),/row-level security/,'new rows still record who entered them')
       await db.exec('RESET ROLE')
     })
