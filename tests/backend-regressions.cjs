@@ -988,6 +988,26 @@ async function main() {
       assert.equal((await db.query("UPDATE public.mcp_tokens SET revoked_at=now()")).rowCount,1)
       await db.exec('RESET ROLE')
     })
+    await test('removing a team member keeps the CSM records they entered',async()=>{
+      await db.exec('RESET ROLE')
+      ids.leaver='10000000-0000-4000-8000-0000000000aa'
+      await db.query('INSERT INTO auth.users(id,email) VALUES ($1,$2)',[ids.leaver,'leaver@taqtics.co'])
+      await db.query("INSERT INTO public.profiles(id,email,role) VALUES ($1,'leaver@taqtics.co','member') ON CONFLICT (id) DO UPDATE SET role='member'",[ids.leaver])
+      await as('leaver')
+      const account=await scalar("INSERT INTO public.csm_accounts(name) VALUES ('Keep me') RETURNING id")
+      await as('member')
+      await db.query("INSERT INTO public.csm_invoices(account_id,invoice_no,invoice_date,currency,amount) VALUES ($1,'INV-1','2026-12-01','INR',100)",[account])
+      await as('admin'); assert.equal((await db.query('DELETE FROM public.profiles WHERE id=$1',[ids.leaver])).rowCount,1,'Team can still remove them')
+      await db.exec('RESET ROLE')
+      assert.equal(await scalar('SELECT count(*)::int FROM public.csm_accounts WHERE id=$1',[account]),1,'the account they entered stays')
+      assert.equal(await scalar('SELECT created_by FROM public.csm_accounts WHERE id=$1',[account]),null)
+      assert.equal(await scalar('SELECT created_by FROM public.csm_invoices WHERE account_id=$1',[account]),ids.member,'and so does what others added to it')
+      // Every CSM table, including ones added later: a creator leaving must never delete rows.
+      const rules=(await db.query("SELECT c.conrelid::regclass::text AS t, c.confdeltype::text AS rule, a.attnotnull FROM pg_constraint c JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=c.conkey[1] WHERE c.contype='f' AND c.confrelid='public.profiles'::regclass AND a.attname='created_by' AND c.conrelid::regclass::text LIKE '%csm\\_%'")).rows
+      assert.equal(rules.length,11); for (const r of rules) assert.deepEqual([r.rule,r.attnotnull],['n',false],r.t)
+      await as('member'); await assert.rejects(db.query("INSERT INTO public.csm_accounts(name,created_by) VALUES ('No owner',NULL)"),/row-level security/,'new rows still record who entered them')
+      await db.exec('RESET ROLE')
+    })
   } finally { await db.close() }
   console.log(`\n${passed} backend regression checks passed.`)
 }

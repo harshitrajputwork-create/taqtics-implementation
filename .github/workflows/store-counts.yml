@@ -16,7 +16,7 @@ name: Store counts
 on:
   schedule:
     - cron: '30 0 1,15 * *' # 06:00 IST
-    - cron: '30 6 1,15 * *' # 12:00 IST, retries failures (no email: the CSM team sends it from the workspace)
+    - cron: '30 6 1,15 * *' # 12:00 IST, retries failures and emails finance the Implementation accounts
     - cron: '30 0 2,16 * *' # 06:00 IST next day: fills in the 1st or 15th for accounts the portal had not updated yet
     - cron: '30 1 * * 1' # Mondays 07:00 IST: checks every account's API key, records nothing
   workflow_dispatch:
