@@ -7,8 +7,8 @@
 // To see what the portal gives without touching the database: node scripts/store-counts.cjs --ops-preview
 // Clients are read from the database (account_url must be https://{subdomain}.taqtics.co). Clients that
 // already have today's snapshot are skipped, so a second run the same day only fills in failures.
-// It also records every tenant on the portal for the CSM workspace, where the team picks the accounts, edits
-// the email and sends it to finance. SEND_FINANCE_EMAIL=true (manual runs only) still emails the old list.
+// SEND_FINANCE_EMAIL=true (the noon run on the 1st and 15th) emails finance the Implementation accounts' counts.
+// It also records every tenant on the portal for the CSM workspace, where the CSM team sends its own email.
 // Each account is read with its tenant API key (Operations Portal → Manage API Keys), which is swapped for a
 // 15-minute token. The old master-password sign-in is retired. Keys come from the environment only and are
 // never logged or stored.

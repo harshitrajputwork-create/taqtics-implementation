@@ -1,7 +1,8 @@
 # Store counts for billing: records every client's Functional / Non-Functional store count for the 1st and
 # 15th from the operations portal (every tenant on operation1/2/5), retries at noon, and fills in anything the
-# portal had not updated on the 2nd and 16th. The CSM team then picks the accounts, edits the email and sends it
-# to finance from the CSM workspace; this job sends no email on its own. Every Monday it only checks that the
+# portal had not updated on the 2nd and 16th. The noon run on the 1st and 15th emails finance the Implementation
+# accounts' counts, as before. Every portal tenant is also recorded for the CSM workspace, where the CSM team
+# picks the real accounts and sends its own email. Every Monday it only checks that the
 # portal sign-in (and any API keys) still work (Settings → Health shows the result).
 # Turn it on by adding repository secrets (Settings → Secrets and variables → Actions):
 #   SUPABASE_DB_URL                 already used by the backup
@@ -15,7 +16,7 @@ name: Store counts
 on:
   schedule:
     - cron: '30 0 1,15 * *' # 06:00 IST
-    - cron: '30 6 1,15 * *' # 12:00 IST, retries failures
+    - cron: '30 6 1,15 * *' # 12:00 IST, retries failures and emails finance
     - cron: '30 0 2,16 * *' # 06:00 IST next day: fills in the 1st or 15th for accounts the portal had not updated yet
     - cron: '30 1 * * 1' # Mondays 07:00 IST: checks every account's API key, records nothing
   workflow_dispatch:
@@ -63,8 +64,7 @@ jobs:
           SNAPSHOT_DATE: ${{ inputs.snapshot_date }}
           # A scheduled run that starts late still records the 1st or 15th it was meant for.
           SCHEDULED: ${{ github.event_name == 'schedule' }}
-          # Finance gets the list from the CSM workspace, where the team picks the accounts and edits the email.
-          SEND_FINANCE_EMAIL: ${{ inputs.send_finance_email == true }}
+          SEND_FINANCE_EMAIL: ${{ github.event.schedule == '30 6 1,15 * *' || inputs.send_finance_email }}
         run: |
           npm install --no-save --no-audit --no-fund pg@8.13.1
           if [ "${{ github.event.schedule }}" = '30 1 * * 1' ]; then node scripts/store-counts.cjs --check-keys; else node scripts/store-counts.cjs; fi

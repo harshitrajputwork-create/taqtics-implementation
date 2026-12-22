@@ -119,8 +119,8 @@ const pass = name => { console.log(`PASS ${name}`); passed++ }
   assert.equal(run.params[0], 'ops-tenant-counts'); assert.match(run.params[2], /2 of 3 portal tenants recorded/)
   assert.ok(!process.exitCode, 'one tenant the portal refuses does not fail the job')
   delete process.env.OPS_PORTAL_CLUSTERS
-  assert.doesNotMatch(require('node:fs').readFileSync('.github/workflows/store-counts.yml', 'utf8'), /github\.event\.schedule == '30 6 1,15 \* \*' \|\| inputs\.send_finance_email/, 'scheduled runs no longer email finance')
-  pass('every portal tenant is recorded for the workspace; scheduled runs send no email')
+  assert.match(require('node:fs').readFileSync('.github/workflows/store-counts.yml', 'utf8'), /SEND_FINANCE_EMAIL: \$\{\{ github\.event\.schedule == '30 6 1,15 \* \*' \|\| inputs\.send_finance_email \}\}/, 'the Implementation finance email still goes at noon on the 1st and 15th')
+  pass('every portal tenant is recorded for the workspace; the Implementation finance email is unchanged')
 
   const env = {}
   const tmp = require('node:path').join(require('node:os').tmpdir(), `ops-${process.pid}.env`)
