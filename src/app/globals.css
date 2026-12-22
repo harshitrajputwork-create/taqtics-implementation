@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Poppins:wght@500;600&display=swap');
 @import './theme.css';
 @tailwind base;
 @tailwind components;
@@ -402,3 +402,43 @@ svg.lucide { stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; fle
   .tq-doc .tq-page { margin:0; max-width:none; border-radius:0; box-shadow:none; }
   .tq-doc .tq-body-wrap { padding:0; }
 }
+
+/* Customer success (CSM workspace): the taqtics.co website look, so it reads apart from Implementation and Free
+   trials. Navy hero with soft glows, blue-to-violet-to-pink gradient accents, capsule buttons, lavender-edged cards.
+   Everything is scoped to .csm-theme. */
+.csm-theme { --csm-navy:#0f1125; --csm-ink:#1b1f3b; --csm-blue:#2f5bea; --csm-violet:#7b3fe4; --csm-pink:#e0479e; --csm-edge:#e7e9fb; --csm-wash:#f6f7fe;
+  --csm-gradient:linear-gradient(90deg,var(--csm-blue),var(--csm-violet) 55%,var(--csm-pink));
+  position:relative; isolation:isolate; }
+.csm-theme::before { content:""; position:absolute; inset:-40px -24px auto; height:620px; z-index:-1; pointer-events:none;
+  background:radial-gradient(420px 260px at 8% 38%,rgb(47 91 234 / .10),transparent 70%),radial-gradient(380px 240px at 70% 30%,rgb(224 71 158 / .08),transparent 70%),radial-gradient(320px 220px at 38% 75%,rgb(52 199 140 / .06),transparent 70%); }
+.csm-display,.csm-theme h1,.csm-theme h2,.csm-head > p:first-child { font-family:'Poppins','Inter',system-ui,sans-serif; letter-spacing:-.01em; }
+.csm-hero { position:relative; overflow:hidden; border-radius:24px; padding:26px 28px; color:#fff;
+  background:radial-gradient(520px 260px at 92% 10%,rgb(123 63 228 / .45),transparent 70%),radial-gradient(460px 240px at 0% 100%,rgb(47 91 234 / .40),transparent 70%),linear-gradient(135deg,#0f1125,#171a3a 60%,#1d1440); box-shadow:0 24px 48px -28px rgb(15 17 37 / .7); }
+.csm-hero::after { content:""; position:absolute; inset:0; background:radial-gradient(260px 160px at 60% 120%,rgb(224 71 158 / .30),transparent 70%); pointer-events:none; }
+.csm-eyebrow { display:inline-block; font-size:12px; font-weight:600; background:linear-gradient(90deg,#8fb0ff,#c39bff 55%,#ff8fcf); -webkit-background-clip:text; background-clip:text; color:transparent; }
+.csm-hero .ui-select-trigger,.csm-hero select { background:rgb(255 255 255 / .08) !important; border-color:rgb(255 255 255 / .18) !important; color:#fff !important; border-radius:980px !important; }
+.csm-hero .ui-select-trigger svg { color:rgb(255 255 255 / .7); }
+.csm-nav { display:flex; flex-wrap:wrap; align-items:center; gap:2px; padding:5px; border-radius:22px; background:#fff; border:1px solid var(--csm-edge); box-shadow:0 10px 30px -18px rgb(48 62 150 / .35); width:fit-content; max-width:100%; }
+.csm-nav::-webkit-scrollbar { display:none; }
+.csm-nav > span { flex-shrink:0; }
+.csm-nav button { border-radius:980px; padding:6px 11px; font-size:12.5px; white-space:nowrap; color:#4b5170; transition:background .15s,color .15s; }
+.csm-nav button:hover { color:var(--csm-navy); background:var(--csm-wash); }
+.csm-nav button[aria-current=page] { color:#fff; background:var(--csm-gradient); box-shadow:0 6px 16px -8px rgb(91 63 228 / .8); font-weight:500; }
+.csm-nav .csm-nav-group { margin:0 4px 0 8px; padding:4px 0 4px 12px; border-left:1px solid var(--csm-edge); font-size:11px; font-weight:600; background:transparent; }
+.csm-nav .csm-nav-group:not([data-on]) { color:#9aa0bf; }
+.csm-nav .csm-nav-group[data-on] { background:var(--csm-gradient); -webkit-background-clip:text; background-clip:text; color:transparent; }
+.tracker-page .csm-theme .bg-white:is(.rounded-xl,.rounded-lg):is(.border,.border-gray-200) { border:1px solid var(--csm-edge) !important; border-radius:18px; box-shadow:0 12px 32px -20px rgb(48 62 150 / .30),0 1px 2px rgb(15 17 37 / .04) !important; }
+.csm-theme .csm-head { border-bottom-color:var(--csm-edge); }
+.csm-theme thead.bg-gray-50,.csm-theme thead .bg-gray-50 { background:var(--csm-wash); }
+.csm-theme tbody tr:hover { background:rgb(246 247 254 / .7); }
+.tracker-page .csm-theme :is(a,button).csm-primary { background:var(--csm-gradient); border-radius:980px; color:#fff; box-shadow:0 8px 20px -10px rgb(91 63 228 / .9); }
+.tracker-page .csm-theme :is(a,button).csm-primary:hover:not(:disabled) { filter:brightness(1.06); }
+.tracker-page .csm-theme :is(a,button).csm-secondary { background:#fff; border:1px solid var(--csm-edge); border-radius:980px; color:var(--csm-ink); }
+.tracker-page .csm-theme :is(a,button).csm-secondary:hover { background:var(--csm-wash); }
+.csm-theme .csm-kpi { position:relative; overflow:hidden; background:linear-gradient(160deg,#fff,#f7f6ff 70%,#fdf3fa); border:1px solid var(--csm-edge); border-radius:16px; }
+.csm-theme .csm-kpi::before { content:""; position:absolute; left:0; top:0; bottom:0; width:3px; background:linear-gradient(180deg,var(--csm-blue),var(--csm-violet),var(--csm-pink)); }
+.csm-theme .csm-kpi-value { font-family:'Poppins','Inter',system-ui,sans-serif; color:var(--csm-navy); }
+.csm-theme .text-blue-700 { color:#3f4fd8; }
+.csm-theme input[type=checkbox],.csm-theme input[type=radio] { accent-color:var(--csm-violet); }
+.tracker-page .csm-theme input:focus,.tracker-page .csm-theme textarea:focus { border-color:var(--csm-violet); box-shadow:0 0 0 4px rgb(123 63 228 / .14); }
+.csm-theme .csm-bar.bg-gray-500 { background:var(--csm-gradient); }

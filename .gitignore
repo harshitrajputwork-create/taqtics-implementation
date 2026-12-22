@@ -35,3 +35,7 @@ next-env.d.ts
 /supabase/.temp/
 /supabase/.branches/
 /.claude/
+
+# Operations portal sign-in for a local preview, and what the preview saves
+ops-portal.local.env
+ops-store-counts-*.local.csv
