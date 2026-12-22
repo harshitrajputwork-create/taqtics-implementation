@@ -8,6 +8,11 @@ const { loadTs } = require('./cof-regressions.cjs')
 
 const root = path.resolve(__dirname, '..')
 const read = file => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n')
+// The local preview (src/app/sandbox/cof/csm, git-excluded) and the sheet importer (../legacy-import, outside the
+// repo) exist only on the computer that runs them. Their checks run there and are skipped elsewhere, such as in CI.
+const skipped = []
+const present = file => fs.existsSync(path.join(root, file))
+const actionFiles = () => ['src/app/(app)/csm/actions.ts', 'src/app/sandbox/cof/csm/actions.ts'].filter(f => present(f) || !skipped.push(f))
 const csm = loadTs('src/lib/csm.ts')
 const { buildCsmAccounts, portfolioSummary, churnSummary, upcomingRenewals, parseAccountInput, addMonths } = csm
 const { csmVisible } = loadTs('src/lib/csm-access.ts', { 'server-only': {} })
@@ -418,7 +423,7 @@ check('a churn from the sheet is logged before the account comes back', () => {
   assert.equal(csm.unloggedChurn(before, { status: 'active' }, { status: 'churned' }, '2026-05-01'), null, 'already logged')
   assert.equal(csm.unloggedChurn(before, { status: 'churned' }, null, '2026-05-01'), null)
   assert.equal(csm.unloggedChurn({ ...before, status: 'active' }, { status: 'hold' }, null, '2026-05-01'), null)
-  for (const f of ['src/app/(app)/csm/actions.ts', 'src/app/sandbox/cof/csm/actions.ts']) assert.match(read(f), /unloggedChurn\(/)
+  for (const f of actionFiles()) assert.match(read(f), /unloggedChurn\(/)
 })
 check('a client that comes back shows as came back, not new', () => {
   const ev = (n, status, on) => ({ id: id(80 + n), account_id: id(1), status, on_date: on, reason: null, note: null, by_name: null, created_at: `${on}T00:00:00Z` })
@@ -440,12 +445,12 @@ check('a credit note must settle an open or paid invoice of the same account', (
   assert.equal(billing.creditTargetError({ account_id: id(1), status: 'credit_note', currency: 'INR' }, note), 'A credit note can only be for an open or paid invoice.')
   assert.equal(billing.creditTargetError(null, note), 'Choose the invoice this credit note is for.')
   assert.equal(billing.creditTargetError({ account_id: id(1), status: 'open', currency: 'USD' }, note), 'A credit note must be in the same currency as its invoice.')
-  for (const f of ['src/app/(app)/csm/actions.ts', 'src/app/sandbox/cof/csm/actions.ts']) assert.match(read(f), /creditTargetError\(/)
+  for (const f of actionFiles()) assert.match(read(f), /creditTargetError\(/)
 })
 check('entered by mistake frees the tracker link and is refused on invoiced lines', () => {
   assert.equal(parseAccountInput({ name: 'A', status: 'active', clientId: id(31), archived: true }, today).client_id, null)
   assert.equal(parseAccountInput({ name: 'A', status: 'active', clientId: id(31) }, today).client_id, id(31))
-  for (const f of ['src/app/(app)/csm/actions.ts', 'src/app/sandbox/cof/csm/actions.ts']) assert.match(read(f), /return \{ error: INVOICED_LINE \}/)
+  for (const f of actionFiles()) assert.match(read(f), /return \{ error: INVOICED_LINE \}/)
 })
 check('the Accounts Master fields are kept as entered, and a Poor rating by the CSM is flagged with their remark', () => {
   const form = { name: 'A', status: 'active', health: 'poor', csmName: ' Akshatha Poojary ', checklistCount: '12', auditCount: '', spocLevel1: 'Ravi', csmRemarks: 'Might churn', modules: { audits: 'yes', vm: 'no', ticket: '', bogus: 'yes' } }
@@ -471,9 +476,10 @@ check('ICU steps need a step, take no future date, and list newest first', () =>
     { id: id(62), account_id: id(1), on_date: '2026-06-02', step: 'second', by_name: 'Siddharth', created_at: '2026-06-02T00:00:00Z' }]
   const [a] = buildCsmAccounts({ ...raw, accounts: [account(1)], lines: [], counts: [], icuSteps: steps }, today)
   assert.deepEqual(a.icuSteps.map(s => s.step), ['second', 'first'])
-  for (const f of ['src/app/(app)/csm/actions.ts', 'src/app/sandbox/cof/csm/actions.ts']) assert.doesNotMatch(read(f).slice(read(f).indexOf('IcuStep')), /csm_icu_steps'\)\.(update|delete)|icuSteps\.(splice|filter)/, 'steps are never edited or deleted')
+  for (const f of actionFiles()) assert.doesNotMatch(read(f).slice(read(f).indexOf('IcuStep')), /csm_icu_steps'\)\.(update|delete)|icuSteps\.(splice|filter)/, 'steps are never edited or deleted')
 })
 check('the importer adds Accounts Master fields to existing accounts only, and lists what it could not match', () => {
+  if (!present('../legacy-import/csm-sheet-import.py')) { skipped.push('../legacy-import/csm-sheet-import.py'); return }
   const py = read('../legacy-import/csm-sheet-import.py')
   assert.match(py, /It never creates an account/)
   assert.match(py, /am\['unmatched'\]\.append/); assert.match(py, /am\['same_account'\]\.append\(.*\); continue/)
@@ -612,3 +618,4 @@ check('the store-count email: tick accounts, remove churned ones, rename, send o
   assert.match(sql, /CHECK \(\(sent_at IS NULL\) = \(sent_lines IS NULL\)\)/, 'a sent email keeps exactly what was sent')
 })
 console.log(`${checks} CSM workspace checks passed`)
+if (skipped.length) console.log(`Not on this computer, so their checks were skipped: ${[...new Set(skipped)].join(', ')}`)
