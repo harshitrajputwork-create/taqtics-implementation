@@ -194,12 +194,96 @@ function countStoreStatus(rows, subdomain, date) {
   return seen ? { total: functional + nonFunctional, functional, nonFunctional } : null
 }
 
+/**
+ * Each store's status by day: Map(day -> Map(store name -> { functional, nonFunctional })). Two stores can share a
+ * name, so each name holds how many of them had each status. The portal can list a store twice on one day; like
+ * the counts, only its first status that day is read. The Head Office store is left out. Only days the portal has
+ * filled for the tenant are in the map.
+ */
+function storeDays(rows, subdomain) {
+  const headOffice = new RegExp(`^${subdomain}\\s*-\\s*head office$`, 'i')
+  const days = new Map()
+  for (const store of rows) {
+    const name = String(store?.storeName ?? '').trim().slice(0, 300) || 'Store with no name'
+    const read = new Set()
+    for (const s of store?.storeStatus ?? []) {
+      const day = String(s?.date ?? '').slice(0, 10)
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || read.has(day)) continue
+      read.add(day)
+      if (!days.has(day)) days.set(day, new Map())
+      if (headOffice.test(name)) continue
+      const v = String(s?.status ?? '').trim().toLowerCase()
+      const kind = v === 'functional' ? 'functional' : v === 'non-functional' || v === 'non functional' ? 'nonFunctional' : null
+      if (!kind) continue
+      const byName = days.get(day)
+      const n = byName.get(name) ?? { functional: 0, nonFunctional: 0 }
+      n[kind]++
+      byName.set(name, n)
+    }
+  }
+  return days
+}
+
+/** The stores on one day, by name, with their status: [{ name, status: 'functional' | 'non_functional' }]. */
+function storeList(rows, subdomain, date) {
+  const byName = storeDays(rows, subdomain).get(date)
+  if (!byName) return null
+  const list = []
+  for (const [name, n] of byName) {
+    for (let i = 0; i < n.functional; i++) list.push({ name, status: 'functional' })
+    for (let i = 0; i < n.nonFunctional; i++) list.push({ name, status: 'non_functional' })
+  }
+  return list.sort((a, b) => a.name.localeCompare(b.name) || a.status.localeCompare(b.status))
+}
+
+/**
+ * What changed from one filled day to the next: a store that appears was added (as functional or non-functional),
+ * one that is gone was deleted, and one whose status flipped was made functional or non-functional. Dated the
+ * first day the portal shows the change. [{ date, name, change, stores }], stores being how many stores of that
+ * name changed that way.
+ */
+function storeChanges(rows, subdomain) {
+  const days = storeDays(rows, subdomain)
+  const order = [...days.keys()].sort()
+  const out = []
+  for (let i = 1; i < order.length; i++) {
+    const before = days.get(order[i - 1]), now = days.get(order[i]), date = order[i]
+    for (const name of new Set([...before.keys(), ...now.keys()])) {
+      const a = before.get(name) ?? { functional: 0, nonFunctional: 0 }, b = now.get(name) ?? { functional: 0, nonFunctional: 0 }
+      const df = b.functional - a.functional, dn = b.nonFunctional - a.nonFunctional, dt = df + dn
+      const add = (change, stores) => { if (stores > 0) out.push({ date, name, change, stores }) }
+      if (dt > 0) {
+        // More stores of this name: the new ones are the status that grew; any status that shrank flipped.
+        if (df >= 0 && dn >= 0) { add('added_functional', df); add('added_non_functional', dn) }
+        else if (dn < 0) { add('added_functional', dt); add('to_functional', -dn) }
+        else { add('added_non_functional', dt); add('to_non_functional', -df) }
+      } else if (dt < 0) {
+        add('removed', -dt)
+        if (df > 0) add('to_functional', df)
+        if (dn > 0) add('to_non_functional', dn)
+      } else if (df > 0) add('to_functional', df)
+      else if (dn > 0) add('to_non_functional', dn)
+    }
+  }
+  return out.sort((x, y) => x.date.localeCompare(y.date) || x.name.localeCompare(y.name) || x.change.localeCompare(y.change))
+}
+
+/** Days of store status read each time: enough to cover the gap since the last count, with room to spare. */
+const STATUS_DAYS = 35
+const statusCache = new Map()
+
+/**
+ * One tenant on one day: its counts, its stores by name, and every store change in the 35 days up to the day
+ * (so a run every 1st and 15th, or a fetch in between, leaves no gap).
+ */
 async function opsCounts(session, subdomain, date) {
-  // A week up to the day, so a short delay on the portal's side still shows the day itself when it is there.
-  const rows = await opsGet(session, 'tenant-store-status', { startDate: shiftDay(date, -6), endDate: date, companyId: subdomain }, subdomain)
+  const key = `${session.cluster}/${subdomain}/${date}`
+  if (!statusCache.has(key)) statusCache.set(key, opsGet(session, 'tenant-store-status', { startDate: shiftDay(date, -(STATUS_DAYS - 1)), endDate: date, companyId: subdomain }, subdomain))
+  let rows
+  try { rows = await statusCache.get(key) } catch (e) { statusCache.delete(key); throw e }
   const n = countStoreStatus(rows, subdomain, date)
   if (!n) throw new CountError(`${session.cluster} has no store status for ${date} yet`)
-  return n
+  return { ...n, stores: storeList(rows, subdomain, date) ?? [], changes: storeChanges(rows, subdomain) }
 }
 
 /** Signs in to each cluster once and finds which one holds each tenant. */
@@ -238,6 +322,7 @@ async function opsPreview() {
   const date = arg || shiftDay(todayIst(), -1)
   const dir = opsDirectory(creds, date)
   const out = [['cluster', 'tenant', 'functional', 'non_functional', 'total', 'problem']]
+  const details = {}
   for (const cluster of opsClusters()) {
     let list
     try { list = [...await dir.tenantsOn(cluster)].sort() } catch (e) { console.log(`FAIL  ${cluster}: ${e.message}`); continue }
@@ -246,6 +331,7 @@ async function opsPreview() {
     for (const t of list) {
       try {
         const n = await opsCounts(session, t, date)
+        details[`${cluster}/${t}`] = { stores: n.stores, changes: n.changes }
         out.push([cluster, t, n.functional, n.nonFunctional, n.total, ''])
         console.log(`ok    ${cluster} ${t}: ${n.functional} functional, ${n.nonFunctional} non-functional`)
       } catch (e) { out.push([cluster, t, '', '', '', e.message]); console.log(`FAIL  ${cluster} ${t}: ${e.message}`) }
@@ -253,7 +339,9 @@ async function opsPreview() {
   }
   const file = require('node:path').join(__dirname, '..', `ops-store-counts-${date}.local.csv`)
   require('node:fs').writeFileSync(file, out.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n') + '\n')
-  console.log(`${date}: ${out.length - 1} tenants. Saved to ${file}`)
+  const more = require('node:path').join(__dirname, '..', `ops-store-details-${date}.local.json`)
+  require('node:fs').writeFileSync(more, JSON.stringify({ date, tenants: details }))
+  console.log(`${date}: ${out.length - 1} tenants. Saved to ${file} and the store names and changes to ${more}`)
 }
 
 async function main() {
@@ -292,7 +380,7 @@ async function main() {
       console.log(`FAIL  ${c.name} (${subdomain}): ${e.message}`)
     }
   }
-  if (dir) await recordAllTenants(db, dir, date)
+  if (dir) { await recordAllTenants(db, dir, date); await fillMonthlyCounts(db, date) }
   if (process.env.SEND_FINANCE_EMAIL === 'true') await emailFinance(db, date, reasons)
   await recordRun(db, 'store-counts', !failed, `${date}: ${clients.length - Object.keys(reasons).length} of ${clients.length} recorded`, { snapshot_date: date, not_recorded: reasons })
   await db.end()
@@ -309,7 +397,7 @@ async function readCounts(dir, client, subdomain, key, date) {
   if (dir) {
     try {
       const cluster = await dir.find(subdomain, client.operations_group)
-      if (cluster) return { ...await opsCounts(await dir.session(cluster), subdomain, date), source: cluster }
+      if (cluster) { const { total, functional, nonFunctional } = await opsCounts(await dir.session(cluster), subdomain, date); return { total, functional, nonFunctional, source: cluster } }
       opsProblem = 'not found on the operations portal'
     } catch (e) { opsProblem = e instanceof CountError ? e.message : 'operations portal could not be read' }
   }
@@ -319,15 +407,22 @@ async function readCounts(dir, client, subdomain, key, date) {
 
 /**
  * Every tenant on every cluster, for the CSM workspace's store-count email (public.ops_tenant_counts): the CSM
- * team picks which ones go to finance and edits the email there. A tenant the portal has not updated for the
- * day yet is filled in by the next run; only a cluster that cannot be read fails the job.
+ * team picks which ones go to finance and edits the email there. With each count go the day's store names, and
+ * every store added, deleted or switched in the last 35 days goes to public.ops_store_changes. A tenant the
+ * portal has not updated for the day yet is filled in by the next run; only a cluster that cannot be read fails
+ * the job.
  */
 async function recordAllTenants(db, dir, date) {
-  let done
+  let done, detail = false
   try {
     const { rows } = await db.query('SELECT cluster, tenant FROM public.ops_tenant_counts WHERE snapshot_date = $1', [date])
     done = new Set(rows.map(r => `${r.cluster}/${r.tenant}`))
   } catch (e) { console.log(`Every-tenant counts skipped: ${e.message} (has the CSM workspace SQL been run?)`); return }
+  try {
+    const { rows } = await db.query("SELECT to_regclass('public.ops_store_changes') IS NOT NULL AS ok")
+    detail = !!rows[0]?.ok
+  } catch { detail = false }
+  if (!detail) console.log('Store names and changes not saved: the store-changes SQL has not been run yet.')
   const notRecorded = {}
   let recorded = 0, total = 0
   for (const cluster of opsClusters()) {
@@ -340,8 +435,17 @@ async function recordAllTenants(db, dir, date) {
       if (done.has(`${cluster}/${tenant}`)) { recorded++; continue }
       try {
         const n = await opsCounts(session, tenant, date)
-        await db.query(`INSERT INTO public.ops_tenant_counts (cluster, tenant, snapshot_date, functional, non_functional, total)
-          VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (cluster, tenant, snapshot_date) DO NOTHING`, [cluster, tenant, date, n.functional, n.nonFunctional, n.total])
+        if (detail) {
+          await db.query(`INSERT INTO public.ops_tenant_counts (cluster, tenant, snapshot_date, functional, non_functional, total, stores)
+            VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb) ON CONFLICT (cluster, tenant, snapshot_date) DO NOTHING`, [cluster, tenant, date, n.functional, n.nonFunctional, n.total, JSON.stringify(n.stores)])
+          if (n.changes.length) await db.query(`INSERT INTO public.ops_store_changes (cluster, tenant, change_date, store_name, change, stores)
+            SELECT $1, $2, d, s, c, k FROM unnest($3::date[], $4::text[], $5::text[], $6::int[]) AS x(d, s, c, k)
+            ON CONFLICT (cluster, tenant, change_date, store_name, change) DO NOTHING`,
+          [cluster, tenant, n.changes.map(c => c.date), n.changes.map(c => c.name), n.changes.map(c => c.change), n.changes.map(c => c.stores)])
+        } else {
+          await db.query(`INSERT INTO public.ops_tenant_counts (cluster, tenant, snapshot_date, functional, non_functional, total)
+            VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (cluster, tenant, snapshot_date) DO NOTHING`, [cluster, tenant, date, n.functional, n.nonFunctional, n.total])
+        }
         recorded++
       } catch (e) {
         notRecorded[`${cluster}/${tenant}`] = e instanceof CountError ? e.message : 'could not be read'
@@ -351,6 +455,18 @@ async function recordAllTenants(db, dir, date) {
   }
   console.log(`${date}: ${recorded} of ${total} portal tenants recorded.`)
   await recordRun(db, 'ops-tenant-counts', !Object.keys(notRecorded).length, `${date}: ${recorded} of ${total} portal tenants recorded`, { snapshot_date: date, not_recorded: notRecorded })
+}
+
+/**
+ * Fills the CSM workspace's monthly counts for the snapshot's month from the portal counts just recorded
+ * (public.csm_fill_counts_from_portal: only accounts linked to their portal URL with one store line, and never a
+ * count someone typed, verified or invoiced). Never fails the job.
+ */
+async function fillMonthlyCounts(db, date) {
+  try {
+    const { rows } = await db.query('SELECT public.csm_fill_counts_from_portal($1::date) AS n', [`${date.slice(0, 7)}-01`])
+    console.log(`${date}: ${rows[0].n} monthly counts filled from the portal.`)
+  } catch (e) { console.log(`Monthly counts not filled: ${e.message} (has the CSM portal-links SQL been run?)`) }
 }
 
 /** Saves how a job went, for the Health card in Settings. Never fails the job itself. */
@@ -429,5 +545,5 @@ async function emailFinance(db, date, reasons) {
 }
 
 module.exports = { parseCsv, countStores, subdomainOf, todayIst, scheduledSnapshotDate, financeSummary, parseApiKeys, fetchCounts,
-  opsClusters, opsCredentials, loadLocalEnv, opsSignIn, opsCounts, opsDirectory, countStoreStatus, readCounts, recordAllTenants }
+  opsClusters, opsCredentials, loadLocalEnv, opsSignIn, opsCounts, opsDirectory, countStoreStatus, storeList, storeChanges, readCounts, recordAllTenants, fillMonthlyCounts }
 if (require.main === module) (process.argv.includes('--ops-preview') ? opsPreview() : main()).catch(e => { console.error(e.message); process.exit(1) })

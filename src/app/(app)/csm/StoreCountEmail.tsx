@@ -2,8 +2,9 @@
 
 import { useMemo, useState } from 'react'
 import Select from '@/components/ui/Select'
-import { countRows, defaultEmail, emailLines, longDay, snapshotDays, type CountRow } from '@/lib/csm-counts'
+import { CHANGE_WORDS, changeSummary, changesHeading, countRows, defaultEmail, emailLines, longDay, snapshotDays, summaryWords, type CountRow, type SentChange } from '@/lib/csm-counts'
 import type { CsmActions, StoreCountData } from './types'
+import PortalFetch from './PortalFetch'
 import { card, chip, head, input, label, plural, primaryButton, secondaryButton, th, useSave } from './ui'
 
 /**
@@ -15,10 +16,12 @@ export default function StoreCountEmail({ data, actions, disabled }: { data: Sto
   const days = useMemo(() => snapshotDays(data.counts), [data.counts])
   const [picked, setPicked] = useState<string | null>(null)
   const day = picked && days.includes(picked) ? picked : days[0]
+  const fetch = <PortalFetch latest={days[0] ?? null} canFetch={data.canFetch} fetchNow={actions.fetchPortalNow} disabled={disabled} />
   if (!day) return (
-    <div className={`${card} px-4 py-6 text-xs text-gray-600 space-y-1`}>
+    <div className={`${card} px-4 py-6 text-xs text-gray-600 space-y-2`}>
       <p className="font-medium text-gray-900">No store counts yet.</p>
-      <p>They appear here after the store-count job reads the operations portal on the 1st and 15th (and fills in anything missing on the 2nd and 16th).</p>
+      <p>They appear here after the store-count job reads the operations portal on the 1st and 15th (and fills in anything missing on the 2nd and 16th), or after Fetch now.</p>
+      {fetch}
     </div>
   )
   return (
@@ -28,6 +31,7 @@ export default function StoreCountEmail({ data, actions, disabled }: { data: Sto
           {days.map(d => <option key={d} value={d}>Counts for {longDay(d)}{data.emails.find(e => e.snapshot_date === d)?.sent_at ? ' (sent)' : ''}</option>)}
         </Select>
         <span className="text-xs text-gray-600">From the operations portal (operation1, 2 and 5).</span>
+        <div className="ml-auto">{fetch}</div>
       </div>
       <DayPanel key={day} day={day} data={data} actions={actions} disabled={disabled} />
     </div>
@@ -35,7 +39,8 @@ export default function StoreCountEmail({ data, actions, disabled }: { data: Sto
 }
 
 function DayPanel({ day, data, actions, disabled }: { day: string; data: StoreCountData; actions: CsmActions; disabled: boolean }) {
-  const rows = useMemo(() => countRows(data.counts, data.tenants, day), [data.counts, data.tenants, day])
+  const rows = useMemo(() => countRows(data.counts, data.tenants, day, data.linked, data.changes), [data.counts, data.tenants, day, data.linked, data.changes])
+  const [opened, setOpened] = useState<string | null>(null)
   const draft = data.emails.find(e => e.snapshot_date === day) ?? null
   const fallback = defaultEmail(day)
   const [leftOut, setLeftOut] = useState<Set<string>>(() => new Set(draft?.left_out ?? []))
@@ -63,7 +68,7 @@ function DayPanel({ day, data, actions, disabled }: { day: string; data: StoreCo
       <div className={card}>
         <div className={head}>
           <p className="text-sm font-semibold text-gray-900">Accounts</p>
-          <span className="text-[11px] text-gray-500">Tick the accounts that go in this email. The portal keeps churned accounts, so remove them from the list; they stay removed for later emails and can be put back.</span>
+          <span className="text-[11px] text-gray-500">Tick the accounts that go in this email. The portal keeps churned accounts, so remove them from the list; they stay removed for later emails and can be put back. Store changes: {changesHeading(day).replace(/^Stores added or deleted /, '')}; click one to see the stores.</span>
         </div>
         <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-gray-100">
           <div className="flex items-center gap-0.5 rounded-lg bg-gray-100 p-0.5">
@@ -89,18 +94,29 @@ function DayPanel({ day, data, actions, disabled }: { day: string; data: StoreCo
           <thead className="bg-gray-50 sticky top-0"><tr>
             {tab === 'list' && <th className={th}><span className="sr-only">In this email</span></th>}
             <th className={th}>Name in the email</th><th className={th}>Portal account</th>
-            <th className={`${th} text-right`}>Functional</th><th className={`${th} text-right`}>Non-functional</th><th className={`${th} text-right`}>Total</th><th className={`${th} text-right`}>Functional last time</th>
+            <th className={`${th} text-right`}>Functional</th><th className={`${th} text-right`}>Non-functional</th><th className={`${th} text-right`}>Total</th><th className={`${th} text-right`}>Functional last time</th><th className={th}>Store changes</th>
             {tab === 'removed' && <th className={th}></th>}
           </tr></thead>
           <tbody>{shown.map(r => (
             <tr key={r.key} className={`border-t border-gray-100 ${tab === 'list' && leftOut.has(r.key) ? 'text-gray-400' : ''}`}>
               {tab === 'list' && <td className="px-3 py-1"><input type="checkbox" aria-label={`Put ${r.name} in this email`} checked={!leftOut.has(r.key)} onChange={e => tick([r.key], e.target.checked)} /></td>}
               <td className="px-3 py-1"><NameCell r={r} actions={actions} disabled={disabled} /></td>
-              <td className="px-3 py-1 text-gray-500 whitespace-nowrap">{r.tenant} · {r.cluster}</td>
+              <td className="px-3 py-1 text-gray-500 whitespace-nowrap">{r.tenant} · {r.cluster}
+                {!r.accounts.length
+                  ? <span className="ml-1.5 rounded border border-dashed border-gray-300 px-1 text-[10px] text-gray-500" title="No account in the CSM book is linked to this URL. Link it from the account's page, under Portal URLs.">Not linked</span>
+                  : r.accounts.every(x => x.status === 'churned') && <span className="ml-1.5 rounded border border-red-200 bg-red-50 px-1 text-[10px] text-red-700" title={`Churned in the book: ${r.accounts.map(x => x.name).join(', ')}`}>Churned in the book</span>}
+                {r.accounts.length > 1 && <span className="block text-[10px] text-indigo-700">{r.accounts.length} accounts: {r.accounts.map(x => x.name).join(', ')}</span>}
+              </td>
               <td className="px-3 py-1 text-right font-medium">{r.functional.toLocaleString('en-IN')}</td>
               <td className="px-3 py-1 text-right">{r.non_functional.toLocaleString('en-IN')}</td>
               <td className="px-3 py-1 text-right">{r.total.toLocaleString('en-IN')}</td>
               <td className="px-3 py-1 text-right text-gray-500">{r.previous === null ? '—' : r.previous.toLocaleString('en-IN')}</td>
+              <td className="px-3 py-1 whitespace-nowrap">{r.changes.length
+                ? <>
+                  <button type="button" aria-expanded={opened === r.key} onClick={() => setOpened(o => o === r.key ? null : r.key)} className="text-blue-700 hover:underline">{summaryWords(changeSummary(r.changes))}</button>
+                  {opened === r.key && <div className="mt-1 whitespace-normal min-w-64"><ChangeList changes={r.changes.map(c => ({ date: c.change_date, name: c.store_name, change: c.change, stores: c.stores }))} /></div>}
+                </>
+                : <span className="text-gray-400">No changes</span>}</td>
               {tab === 'removed' && <td className="px-3 py-1 text-right"><button type="button" disabled={disabled || list.pending} onClick={() => list.run(() => actions.saveTenants({ keys: [r.key], removed: false }))} className="text-blue-700 hover:underline disabled:opacity-50">Put back</button></td>}
             </tr>
           ))}</tbody>
@@ -117,7 +133,7 @@ function DayPanel({ day, data, actions, disabled }: { day: string; data: StoreCo
           <label className="block"><span className={label}>To</span><input value={to} onChange={e => setTo(e.target.value)} disabled={disabled} className={`${input} mt-1`} /></label>
           <label className="block"><span className={label}>Subject</span><input value={subject} onChange={e => setSubject(e.target.value)} disabled={disabled} className={`${input} mt-1`} /></label>
           <label className="block"><span className={label}>Message</span><textarea value={intro} onChange={e => setIntro(e.target.value)} disabled={disabled} rows={6} className={`${input} mt-1`} /></label>
-          <p className="text-[11px] text-gray-500">The ticked accounts follow the message as a table with their functional, non-functional and total stores, and the total. {data.sender ? `Sent from ${data.sender}; replies come to you.` : 'Sending needs the app’s email settings.'}</p>
+          <p className="text-[11px] text-gray-500">The ticked accounts follow the message as a table with their functional, non-functional and total stores, and the total. Then each account&apos;s stores added, deleted or switched from {changesHeading(day).replace(/^Stores added or deleted from /, '')}, by name and date. {data.sender ? `Sent from ${data.sender}; replies come to you.` : 'Sending needs the app’s email settings.'}</p>
           <div className="flex flex-wrap items-center gap-2">
             <button type="submit" disabled={disabled || s.pending} className={secondaryButton}>{s.pending ? 'Saving…' : 'Save draft'}</button>
             {!confirmSend
@@ -143,7 +159,7 @@ function NameCell({ r, actions, disabled }: { r: CountRow; actions: CsmActions; 
   return (
     <span className="flex items-center gap-1">
       <input value={v} onChange={e => setV(e.target.value)} onBlur={save} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); save() } }}
-        disabled={disabled} placeholder={r.tenant} aria-label={`Name for ${r.tenant} in the email`} className="w-48 text-xs border border-transparent hover:border-gray-200 focus:border-gray-300 rounded px-1.5 py-0.5 bg-transparent" />
+        disabled={disabled} placeholder={r.name} title={r.named ? undefined : r.accounts.length === 1 ? 'The account’s name in the CSM book. Type to give finance a different name.' : 'The portal URL. Type the name finance knows it by.'} aria-label={`Name for ${r.tenant} in the email`} className="w-48 text-xs border border-transparent hover:border-gray-200 focus:border-gray-300 rounded px-1.5 py-0.5 bg-transparent" />
       {s.pending && <span className="text-[10px] text-gray-400">Saving…</span>}
       {s.error && <span role="alert" className="text-[10px] text-red-700">{s.error}</span>}
     </span>
@@ -163,7 +179,20 @@ function SentEmail({ draft }: { draft: NonNullable<StoreCountData['emails'][numb
           <tbody>{lines.map(l => <tr key={`${l.cluster}/${l.tenant}`} className="border-t border-gray-100"><td className="px-3 py-1">{l.name}</td><td className="px-3 py-1 text-right font-medium">{l.functional}</td><td className="px-3 py-1 text-right">{l.non_functional}</td><td className="px-3 py-1 text-right">{l.total}</td></tr>)}</tbody>
         </table>
         <p className="text-gray-600">{plural(lines.length, 'account')}, {lines.reduce((n, l) => n + l.functional, 0).toLocaleString('en-IN')} functional stores.</p>
+        {lines.some(l => l.changes) && <div className="space-y-2 pt-1">
+          <p className="font-medium text-gray-900">{changesHeading(draft.snapshot_date)}</p>
+          {lines.filter(l => l.changes?.length).map(l => <div key={`${l.cluster}/${l.tenant}`}><p className="text-gray-800">{l.name}: {summaryWords(changeSummary(l.changes!))}</p><ChangeList changes={l.changes!} /></div>)}
+          {!lines.some(l => l.changes?.length) && <p className="text-gray-600">No store was added, deleted or switched in any account above.</p>}
+        </div>}
       </div>
     </div>
+  )
+}
+
+function ChangeList({ changes }: { changes: SentChange[] }) {
+  return (
+    <ul className="text-[11px] text-gray-700 space-y-0.5">
+      {changes.map(c => <li key={`${c.date}/${c.name}/${c.change}`}><span className="text-gray-500">{longDay(c.date)}</span> · <span className={c.change === 'removed' ? 'text-red-700' : c.change.startsWith('added') ? 'text-emerald-700' : 'text-amber-700'}>{CHANGE_WORDS[c.change]}</span> · {c.name}{c.stores > 1 ? ` (${c.stores} stores)` : ''}</li>)}
+    </ul>
   )
 }

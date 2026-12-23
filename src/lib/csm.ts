@@ -93,7 +93,14 @@ export type CsmCountRow = {
   updated_by_name: string | null
   verified_by_name: string | null
   invoiced: boolean
+  /** 'portal' when the count came from the operations portal; null or missing when someone typed it. */
+  start_source?: 'portal' | null
+  mid_source?: 'portal' | null
 }
+/** An account's operations-portal URL: https://{tenant}.taqtics.co on its cluster. */
+export type CsmPortalLink = { account_id: string; cluster: string; tenant: string }
+/** A portal URL's store count on a day (written by the store-count job). */
+export type CsmPortalCount = { cluster: string; tenant: string; snapshot_date: string; functional: number }
 // Implementation (tracker) data, used only for accounts linked to one.
 export type CsmClientRow = {
   id: string
@@ -134,17 +141,22 @@ export type CsmRaw = {
   icuSteps?: CsmIcuStep[]
   /** Daily store counts from the operations portal's store-status download. */
   platformDays?: CsmPlatformDay[]
+  /** Which portal URL(s) each account is, and the portal's counts for them. */
+  portalLinks?: CsmPortalLink[]
+  portalCounts?: CsmPortalCount[]
 }
 
 /** One day of an account's stores on the live platform, from the operations portal (Tenant statistics download). */
 export type CsmPlatformDay = { account_id: string; day: string; functional: number; non_functional: number; added: number; removed: number; file_name: string | null }
 
 export type RiskKey = 'health_poor' | 'count_missing' | 'billed_drop' | 'low_adoption' | 'no_contact' | 'unpaid' | 'hold' | 'flagged' | 'open_blocker' | 'renewal_soon' | 'owner_not_current' | 'overdue_invoice'
+export type AccountPortal = { cluster: string; tenant: string; sharedWith: string[]; counts: { date: string; functional: number }[] }
+
 /** Something that needs attention: a fact, with its figures in `detail`. */
 export type Risk = { key: RiskKey; label: string; detail: string }
 
 export type CsmLine = CsmLineRow & {
-  months: { month: string; start: number | null; mid: number | null; note: string | null; updatedBy: string | null; verifiedBy: string | null; invoiced: boolean }[]
+  months: { month: string; start: number | null; mid: number | null; note: string | null; updatedBy: string | null; verifiedBy: string | null; invoiced: boolean; startSource: 'portal' | null; midSource: 'portal' | null }[]
   latest: { month: string; count: number | null; note: string | null } | null
 }
 
@@ -168,6 +180,8 @@ export type CsmAccount = {
   billedUsers: number | null
   functional: number | null
   storeSeries: { date: string; functional: number }[]
+  /** The account's operations-portal URLs, the other accounts that share each one, and its counts (oldest first). */
+  portals: AccountPortal[]
   countMissing: number
   liveSince: string | null
   /** The renewal date, only when someone entered it. */
@@ -287,6 +301,11 @@ export function buildCsmAccounts(raw: CsmRaw, today: string): CsmAccount[] {
   const countsBy = groupBy(raw.counts, c => c.line_id)
   const clients = new Map(raw.clients.map(c => [c.id, c]))
   const jobCounts = groupBy(raw.storeCounts, s => s.client_id)
+  const portalKey = (p: { cluster: string; tenant: string }) => `${p.cluster}/${p.tenant}`
+  const portalLinksBy = groupBy(raw.portalLinks ?? [], p => p.account_id)
+  const accountsOnPortal = groupBy(raw.portalLinks ?? [], portalKey)
+  const accountName = new Map(raw.accounts.map(a => [a.id, a.name]))
+  const portalCountsBy = groupBy(raw.portalCounts ?? [], portalKey)
   const docs = groupBy(raw.documents, d => d.client_id)
   const markers = groupBy(raw.markers, m => m.client_id)
   const notes = groupBy(raw.notes, n => n.client_id)
@@ -305,6 +324,7 @@ export function buildCsmAccounts(raw: CsmRaw, today: string): CsmAccount[] {
       const months = (countsBy.get(line.id) ?? []).map(c => ({
         month: dateOnly(c.month), start: c.start_count, mid: c.mid_count, note: c.start_note ?? c.mid_note,
         updatedBy: c.updated_by_name, verifiedBy: c.verified_by_name, invoiced: c.invoiced,
+        startSource: c.start_source ?? null, midSource: c.mid_source ?? null,
       })).sort((a, b) => a.month.localeCompare(b.month))
       const withValue = months.filter(m => m.start !== null || m.mid !== null || m.note)
       const last = withValue.at(-1)
@@ -380,6 +400,11 @@ export function buildCsmAccounts(raw: CsmRaw, today: string): CsmAccount[] {
       billedUsers: lastBilled && lines.some(l => l.billing_type === 'user') ? lastBilled.users : row.user_count,
       functional: latestJob?.functional ?? null,
       storeSeries: series,
+      portals: (portalLinksBy.get(row.id) ?? []).map(p => ({
+        cluster: p.cluster, tenant: p.tenant,
+        sharedWith: (accountsOnPortal.get(portalKey(p)) ?? []).filter(o => o.account_id !== row.id).map(o => accountName.get(o.account_id) ?? 'Another account').sort(),
+        counts: (portalCountsBy.get(portalKey(p)) ?? []).map(c => ({ date: dateOnly(c.snapshot_date), functional: c.functional })).sort((a, b) => a.date.localeCompare(b.date)),
+      })).sort((a, b) => a.tenant.localeCompare(b.tenant) || a.cluster.localeCompare(b.cluster)),
       countMissing,
       liveSince: liveSince ? dateOnly(liveSince) : null,
       renewal,

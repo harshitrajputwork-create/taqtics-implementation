@@ -14,6 +14,7 @@ import MyAccounts from './MyAccounts'
 import QuarterReport from './QuarterReport'
 import StoreCountEmail from './StoreCountEmail'
 import { AccountPage, type TrackerOption } from './AccountDetail'
+import type { PortalOption } from './PortalLinks'
 
 export type { TrackerOption } from './AccountDetail'
 
@@ -156,7 +157,8 @@ function Workspace({ accounts, trackerOptions, today, inputsReady, actions, me, 
     if (push) window.history.pushState(null, '', url); else window.history.replaceState(null, '', url)
     window.scrollTo(0, 0)
   }
-  const show = (csm: string) => { try { localStorage.setItem(SHOWING_KEY, csm) } catch { /* private mode */ } setStored(csm); go({ as: csm, view: 'mine', account: null }) }
+  // From Team overview a name opens that CSM's accounts; the picker keeps you on the page you are on.
+  const show = (csm: string, stay = false) => { try { localStorage.setItem(SHOWING_KEY, csm) } catch { /* private mode */ } setStored(csm); go(stay ? { as: csm } : { as: csm, view: 'mine', account: null }) }
   const open = (id: string) => go({ account: id })
 
   const owners = useMemo(() => [...CURRENT_CSMS, ...[...new Set(accounts.map(a => a.owner))].filter(o => !CURRENT_CSMS.includes(o)).sort()], [accounts])
@@ -170,6 +172,21 @@ function Workspace({ accounts, trackerOptions, today, inputsReady, actions, me, 
   // Team overview is always the whole team (the region filter still applies), so it compares every CSM.
   const team = accounts.filter(a => !a.archived && (region === 'all' || (a.region?.trim() || '') === region))
   const account = openId ? accounts.find(a => a.id === openId) : null
+  // Every portal URL the store-count job has counted (its latest count) and the accounts linked to it.
+  const portalOptions = useMemo<PortalOption[]>(() => {
+    const latest = new Map<string, PortalOption>()
+    for (const c of storeCounts.counts) {
+      const key = `${c.cluster}/${c.tenant}`, had = latest.get(key)
+      if (!had || c.snapshot_date > had.date) latest.set(key, { key, cluster: c.cluster, tenant: c.tenant, functional: c.functional, date: c.snapshot_date, accounts: [] })
+    }
+    for (const a of accounts) if (!a.archived) for (const p of a.portals) latest.get(`${p.cluster}/${p.tenant}`)?.accounts.push({ id: a.id, name: a.name })
+    return [...latest.values()].sort((x, y) => x.tenant.localeCompare(y.tenant) || x.cluster.localeCompare(y.cluster))
+  }, [storeCounts.counts, accounts])
+  const latestPortal = useMemo(() => storeCounts.counts.reduce<string | null>((m, c) => (!m || c.snapshot_date > m ? c.snapshot_date : m), null), [storeCounts.counts])
+  // The person and region pickers only show where they change what is on screen: Team overview always compares
+  // every CSM, Store counts to finance lists the portal's accounts, and an account page is one account.
+  const pickPerson = !account && !openId && view !== 'team' && view !== 'storecounts'
+  const pickRegion = !account && !openId && view !== 'storecounts'
 
   const title = showing === 'all' ? 'All accounts' : showing === me ? 'My accounts' : `${showing}'s accounts`
   return (
@@ -181,15 +198,15 @@ function Workspace({ accounts, trackerOptions, today, inputsReady, actions, me, 
             <h1 className="csm-display mt-1 text-2xl sm:text-[28px] font-semibold leading-tight text-white">CSM workspace</h1>
             <p className="mt-1.5 text-sm text-[#c9cdf0]">Accounts, billing, renewals and churn for the CSM team, in one place.</p>
           </div>
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <Select aria-label="Whose accounts" value={showing} onChange={e => show(e.target.value)} className="text-xs border px-3 py-1.5">
+          {(pickPerson || pickRegion) && <div className="ml-auto flex flex-wrap items-center gap-2">
+            {pickPerson && <Select aria-label="Whose accounts" value={showing} onChange={e => show(e.target.value, true)} className="text-xs border px-3 py-1.5">
               <option value="all">Whole team</option>{CURRENT_CSMS.map(o => <option key={o} value={o}>{o === me ? `${o} (you)` : o}</option>)}
               {former.map(o => <option key={o} value={o}>{o} (not current)</option>)}
-            </Select>
-            <Select aria-label="Region" value={region} onChange={e => setRegion(e.target.value)} className="text-xs border px-3 py-1.5">
+            </Select>}
+            {pickRegion && <Select aria-label="Region" value={region} onChange={e => setRegion(e.target.value)} className="text-xs border px-3 py-1.5">
               <option value="all">All regions</option>{regions.map(o => <option key={o} value={o}>{o}</option>)}
-            </Select>
-          </div>
+            </Select>}
+          </div>}
         </div>
       </header>
 
@@ -208,7 +225,7 @@ function Workspace({ accounts, trackerOptions, today, inputsReady, actions, me, 
 
       {account ? (
         <AccountPage a={account} today={today} actions={actions} inputsReady={inputsReady} onBack={() => window.history.length > 1 ? window.history.back() : go({ account: null })}
-          trackerOptions={trackerOptions.filter(t => t.id === account.linked?.id || !linkedIds.has(t.id))} owners={owners} regions={regions} />
+          trackerOptions={trackerOptions.filter(t => t.id === account.linked?.id || !linkedIds.has(t.id))} owners={owners} regions={regions} portalOptions={portalOptions} storeChanges={storeCounts.changes} />
       ) : openId ? (
         <div className={`${card} px-4 py-6 text-xs text-gray-500`}>This account is not in the book. <button type="button" onClick={() => go({ account: null })} className="text-blue-700 hover:underline">Back to the list</button></div>
       ) : <>
@@ -216,11 +233,15 @@ function Workspace({ accounts, trackerOptions, today, inputsReady, actions, me, 
         {view === 'mine' && (showing === 'all' && !me && !stored
           ? <p className="text-[11px] text-gray-500">Showing the whole team. Choose a name at the top right to see only that CSM&apos;s accounts; this browser remembers the choice.</p>
           : null)}
+        {view !== 'mine' && pickPerson && showing !== 'all' && (
+          <p className="text-[11px] text-gray-600">Showing {showing === me ? 'your' : `${showing}'s`} accounts only. <button type="button" onClick={() => show('all', true)} className="font-medium text-blue-700 hover:underline">Show the whole team</button></p>
+        )}
+        {view === 'team' && region !== 'all' && <p className="text-[11px] text-gray-600">Showing {region} only. <button type="button" onClick={() => setRegion('all')} className="font-medium text-blue-700 hover:underline">Show all regions</button></p>}
         {view === 'mine' && <MyAccounts accounts={inScope} showing={showing} today={today} actions={actions} inputsReady={inputsReady} trackerOptions={unlinkedTracker} regions={regions} onOpen={open} />}
         {view === 'team' && <TeamOverview accounts={team} today={today} unlinkedTracker={unlinkedTracker} onShow={show} onOpen={open} />}
         {view === 'quarter' && <QuarterReport accounts={scoped} today={today} onOpen={open} />}
         {view === 'churn' && <ChurnSection accounts={scoped} today={today} onOpen={open} />}
-        {view === 'counts' && <BillingGrid accounts={scoped} today={today} actions={actions} disabled={!inputsReady} />}
+        {view === 'counts' && <BillingGrid accounts={scoped} today={today} actions={actions} disabled={!inputsReady} portal={{ latest: latestPortal, canFetch: storeCounts.canFetch }} />}
         {view === 'storecounts' && <StoreCountEmail data={storeCounts} actions={actions} disabled={!inputsReady} />}
         {view === 'invoices' && <InvoicesView accounts={scoped} today={today} actions={actions} disabled={!inputsReady} />}
         {view === 'adjustments' && <AdjustmentsView accounts={scoped} today={today} actions={actions} disabled={!inputsReady} />}

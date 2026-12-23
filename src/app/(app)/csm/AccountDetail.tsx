@@ -20,6 +20,9 @@ import { AccountAdjustments } from './Adjustments'
 import { AccountSavePlans } from './SavePlans'
 import { AccountsMasterDetails, HealthBadge, IcuLog } from './AccountsMaster'
 import { PlatformStores } from './PlatformStores'
+import PortalLinks, { type PortalOption } from './PortalLinks'
+import StoreChanges from './StoreChanges'
+import type { OpsStoreChange } from '@/lib/csm-counts'
 
 type SaveAccount = CsmActions['saveAccount']
 export type TrackerOption = { id: string; name: string }
@@ -195,8 +198,8 @@ function BillingLines({ accountId, lines, today, saveLine, disabled }: { account
 }
 
 /** One account on its own page: the details, the CSM team's notes and ICU log, billing, invoices and adjustments. */
-export function AccountPage({ a, today, actions, inputsReady, trackerOptions, owners, regions, onBack }: {
-  a: CsmAccount; today: string; actions: CsmActions; inputsReady: boolean; trackerOptions: TrackerOption[]; owners: string[]; regions: string[]; onBack: () => void
+export function AccountPage({ a, today, actions, inputsReady, trackerOptions, owners, regions, portalOptions, storeChanges, onBack }: {
+  a: CsmAccount; today: string; actions: CsmActions; inputsReady: boolean; trackerOptions: TrackerOption[]; owners: string[]; regions: string[]; portalOptions: PortalOption[]; storeChanges: OpsStoreChange[]; onBack: () => void
 }) {
   const [editing, setEditing] = useState(false)
   const present = new Set(a.documents.map(d => d.type))
@@ -260,6 +263,7 @@ export function AccountPage({ a, today, actions, inputsReady, trackerOptions, ow
             </div>}
           </div>
           <div className="space-y-3">
+            <PortalLinks a={a} options={portalOptions} savePortalLinks={actions.savePortalLinks} disabled={!inputsReady} />
             {a.linked ? (
               <div className="space-y-2 text-xs">
                 <p className={label}>From the tracker</p>
@@ -278,6 +282,7 @@ export function AccountPage({ a, today, actions, inputsReady, trackerOptions, ow
             ) : <p className="text-[11px] text-gray-500">Not linked to a tracker account. Link one under Edit details to see its documents, notes and functional stores.</p>}
           </div>
         </div>
+        <StoreChanges a={a} changes={storeChanges} today={today} loadStoreList={actions.loadStoreList} />
         <div className="grid gap-4 grid-cols-1 lg:grid-cols-2 xl:grid-cols-3">
           <AccountsMasterDetails a={a} />
           <IcuLog a={a} actions={actions} today={today} disabled={!inputsReady} />

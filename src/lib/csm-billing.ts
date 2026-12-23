@@ -189,7 +189,16 @@ export type GridLine = {
   status: 'active' | 'hold' | 'churned'
   rate: number | string | null
   rate_note: string | null
-  months: { month: string; start: number | null; mid: number | null; note: string | null; updatedBy: string | null; verifiedBy: string | null; invoiced: boolean }[]
+  months: { month: string; start: number | null; mid: number | null; note: string | null; updatedBy: string | null; verifiedBy: string | null; invoiced: boolean; startSource?: 'portal' | null; midSource?: 'portal' | null }[]
+}
+/** What the operations portal says for a line's month (see portalLineOf for which lines it fills). */
+export type GridPortal = {
+  start: number | null
+  mid: number | null
+  /** line: the portal fills this line; account: the number is the whole account's (several store lines); shared: the URL is shared with other accounts. */
+  scope: 'line' | 'account' | 'shared'
+  tenants: string[]
+  sharedWith: string[]
 }
 export type GridRow = {
   line: GridLine
@@ -202,6 +211,8 @@ export type GridRow = {
   change: number | null
   /** Suggested counts from the billing job for accounts linked to the tracker (functional stores on the 1st and the 15th). */
   suggestion: { start: number | null; mid: number | null } | null
+  /** The portal's count for this month, for accounts linked to portal URLs; null otherwise. */
+  portal: GridPortal | null
   state: 'missing' | 'entered' | 'verified'
   selfVerified: boolean
 }
@@ -218,10 +229,50 @@ export function jobCountNear(series: { date: string; functional: number }[], day
   return best?.value ?? null
 }
 
-export function gridRows(accounts: { id: string; name: string; owner: string; status: string; lines: GridLine[]; storeSeries: { date: string; functional: number }[]; linked: unknown }[], month: string): GridRow[] {
+type PortalOf = { tenant: string; sharedWith: string[]; counts: { date: string; functional: number }[] }
+const nextMonth = (month: string) => { const d = new Date(`${month.slice(0, 7)}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + 1); return d.toISOString().slice(0, 10) }
+
+/**
+ * The portal's count for the 1st (each URL's first count from the 1st to the 14th) or the 15th (its first from
+ * the 15th to the month's end), summed over the account's URLs; null unless every URL has one. The same rule as
+ * public.csm_fill_counts_from_portal.
+ */
+export function portalCount(portals: PortalOf[], month: string, half: 'start' | 'mid'): number | null {
+  if (!portals.length) return null
+  const from = half === 'start' ? month : `${month.slice(0, 8)}15`
+  const to = half === 'start' ? `${month.slice(0, 8)}15` : nextMonth(month)
+  let sum = 0
+  for (const p of portals) {
+    const c = p.counts.find(x => x.date >= from && x.date < to)
+    if (!c) return null
+    sum += c.functional
+  }
+  return sum
+}
+
+/**
+ * The line the store-count job fills from the portal, or null: an active account linked to portal URLs no other
+ * account shares, with exactly one store line that is not churned, and that line active. Mirrors
+ * public.csm_fill_counts_from_portal, which does the filling.
+ */
+export function portalLineOf(a: { status: string; archived?: boolean; lines: GridLine[]; portals?: PortalOf[] }): string | null {
+  const portals = a.portals ?? []
+  if (a.status !== 'active' || a.archived || !portals.length || portals.some(p => p.sharedWith.length)) return null
+  // A line with no billing type may be a store line too, so it counts here and blocks the fill.
+  const store = a.lines.filter(l => (l.billing_type ?? 'store') === 'store' && l.status !== 'churned')
+  return store.length === 1 && store[0].billing_type === 'store' && store[0].status === 'active' ? store[0].id : null
+}
+
+export function gridRows(accounts: { id: string; name: string; owner: string; status: string; archived?: boolean; lines: GridLine[]; storeSeries: { date: string; functional: number }[]; linked: unknown; portals?: PortalOf[] }[], month: string): GridRow[] {
   const rows: GridRow[] = []
   for (const a of accounts) {
     if (a.status === 'churned') continue
+    const portals = a.portals ?? []
+    const fills = portalLineOf(a)
+    const portalBase = portals.length ? {
+      start: portalCount(portals, month, 'start'), mid: portalCount(portals, month, 'mid'),
+      tenants: portals.map(p => p.tenant), sharedWith: [...new Set(portals.flatMap(p => p.sharedWith))].sort(),
+    } : null
     for (const line of a.lines) {
       if (line.status === 'churned') continue
       const entry = line.months.find(m => m.month === month) ?? null
@@ -235,6 +286,9 @@ export function gridRows(accounts: { id: string; name: string; owner: string; st
         line, accountId: a.id, accountName: a.name, owner: a.owner, entry, billable: value, previous,
         change: value !== null && previous !== null ? value - previous : null,
         suggestion: suggestion && (suggestion.start !== null || suggestion.mid !== null) ? suggestion : null,
+        portal: portalBase && (line.billing_type ?? 'store') === 'store'
+          ? { ...portalBase, scope: fills === line.id ? 'line' : portalBase.sharedWith.length ? 'shared' : 'account' }
+          : null,
         state: !entry || (value === null && !entry.note) ? 'missing' : entry.verifiedBy ? 'verified' : 'entered',
         selfVerified: !!entry?.verifiedBy && !!entry.updatedBy && entry.verifiedBy.trim().toLowerCase() === entry.updatedBy.trim().toLowerCase(),
       })

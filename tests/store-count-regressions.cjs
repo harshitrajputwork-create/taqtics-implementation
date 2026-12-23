@@ -68,6 +68,41 @@ const pass = name => { console.log(`PASS ${name}`); passed++ }
   assert.equal(ops.countStoreStatus(status, 'besta', '2026-12-16'), null, 'a day the portal has not filled yet is not counted as zero')
   pass('counts are for that exact day; a store with no status was not there; Head Office is left out')
 
+  const at = (d, s) => ({ date: `${d}T00:00:00.000Z`, status: s })
+  const history = [
+    { storeName: 'Mall', storeStatus: [at('2026-12-01', 'Functional'), at('2026-12-02', 'Functional'), at('2026-12-03', 'Non-Functional')] },
+    { storeName: 'New', storeStatus: [at('2026-12-03', 'Functional')] },
+    { storeName: 'Gone', storeStatus: [at('2026-12-01', 'Functional')] },
+    { storeName: 'Twin', storeStatus: [at('2026-12-01', 'Functional'), at('2026-12-02', 'Functional'), at('2026-12-03', 'Functional')] },
+    { storeName: 'Twin', storeStatus: [at('2026-12-03', 'Non-Functional')] },
+    { storeName: ' ', storeStatus: [at('2026-12-02', 'Functional'), at('2026-12-03', 'Functional')] },
+    { storeName: 'besta- Head Office', storeStatus: [at('2026-12-01', 'Functional'), at('2026-12-02', 'Functional'), at('2026-12-03', 'Functional')] },
+  ]
+  assert.deepEqual(ops.storeChanges(history, 'besta'), [
+    { date: '2026-12-02', name: 'Gone', change: 'removed', stores: 1 },
+    { date: '2026-12-02', name: 'Store with no name', change: 'added_functional', stores: 1 },
+    { date: '2026-12-03', name: 'Mall', change: 'to_non_functional', stores: 1 },
+    { date: '2026-12-03', name: 'New', change: 'added_functional', stores: 1 },
+    { date: '2026-12-03', name: 'Twin', change: 'added_non_functional', stores: 1 },
+  ])
+  assert.deepEqual(ops.storeList(history, 'besta', '2026-12-03').map(s => `${s.name}:${s.status}`), ['Mall:non_functional', 'New:functional', 'Store with no name:functional', 'Twin:functional', 'Twin:non_functional'])
+  // A day the portal skipped is not read as every store deleted: the change is dated the next day it has.
+  const gap = [{ storeName: 'A', storeStatus: [at('2026-12-01', 'Functional'), at('2026-12-04', 'Functional')] }, { storeName: 'B', storeStatus: [at('2026-12-04', 'Functional')] }]
+  assert.deepEqual(ops.storeChanges(gap, 'x'), [{ date: '2026-12-04', name: 'B', change: 'added_functional', stores: 1 }])
+  // Two stores with one name: one deleted and the other switched.
+  const pair = [{ storeName: 'Kiosk', storeStatus: [at('2026-12-01', 'Functional'), at('2026-12-02', 'Non-Functional')] }, { storeName: 'Kiosk', storeStatus: [at('2026-12-01', 'Functional')] }]
+  assert.deepEqual(ops.storeChanges(pair, 'x'), [{ date: '2026-12-02', name: 'Kiosk', change: 'removed', stores: 1 }, { date: '2026-12-02', name: 'Kiosk', change: 'to_non_functional', stores: 1 }])
+  // The portal can list a store twice on one day (seen live on ~50 tenants): read once, like the counts, so a day
+  // with one entry is not read as half the stores deleted.
+  const doubled = [{ storeName: 'A', storeStatus: [at('2026-12-01', 'Functional'), at('2026-12-01', 'Functional'), at('2026-12-02', 'Functional'), at('2026-12-03', 'Functional'), at('2026-12-03', 'Functional')] }]
+  assert.deepEqual(ops.storeChanges(doubled, 'x'), [], 'one store listed twice some days is no change')
+  assert.deepEqual(ops.storeList(doubled, 'x', '2026-12-03'), [{ name: 'A', status: 'functional' }])
+  assert.deepEqual(ops.countStoreStatus(doubled, 'x', '2026-12-03'), { total: 1, functional: 1, nonFunctional: 0 }, 'the list and the count agree')
+  // Every store deleted is still a change: the Head Office keeps the day.
+  const emptied = [{ storeName: 'A', storeStatus: [at('2026-12-01', 'Functional')] }, { storeName: 'x- Head Office', storeStatus: [at('2026-12-01', 'Functional'), at('2026-12-02', 'Functional')] }]
+  assert.deepEqual(ops.storeChanges(emptied, 'x'), [{ date: '2026-12-02', name: 'A', change: 'removed', stores: 1 }])
+  pass('store changes: added, deleted and switched by name and day; skipped days and shared names are handled; Head Office is left out')
+
   const seen = []
   let signIns = 0
   global.fetch = async (url, init = {}) => {
@@ -81,7 +116,7 @@ const pass = name => { console.log(`PASS ${name}`); passed++ }
     assert.equal(init.headers['access-token'], `t-${u.hostname}`, 'each cluster uses its own token')
     if (u.pathname.endsWith('/tenant-stats')) return new Response(JSON.stringify({ data: u.hostname.startsWith('operation2') ? [{ companyId: 'besta' }] : [{ companyId: 'other' }] }), { status: 200 })
     if (u.pathname.endsWith('/tenant-store-status')) {
-      assert.equal(u.searchParams.get('companyId'), 'besta'); assert.equal(u.searchParams.get('endDate'), day); assert.equal(u.searchParams.get('startDate'), '2026-12-09')
+      assert.equal(u.searchParams.get('companyId'), 'besta'); assert.equal(u.searchParams.get('endDate'), day); assert.equal(u.searchParams.get('startDate'), '2026-11-11', '35 days up to the day, so the changes since the last count are all there')
       return new Response(JSON.stringify({ data: status }), { status: 200 })
     }
     return new Response('{}', { status: 404 })
@@ -103,7 +138,8 @@ const pass = name => { console.log(`PASS ${name}`); passed++ }
 
   // Every tenant is recorded for the CSM workspace; already-recorded ones are skipped; nothing is emailed.
   const queries = []
-  const db = { query: async (sql, params) => { queries.push({ sql, params }); return { rows: sql.includes('FROM public.ops_tenant_counts') ? [{ cluster: 'operation1', tenant: 'other' }] : [] } } }
+  let changesTable = false
+  const db = { query: async (sql, params) => { queries.push({ sql, params }); return { rows: sql.includes('FROM public.ops_tenant_counts') ? [{ cluster: 'operation1', tenant: 'other' }] : sql.includes('to_regclass') ? [{ ok: changesTable }] : [] } } }
   process.env.OPS_PORTAL_CLUSTERS = 'operation1,operation2'
   global.fetch = async (url, init = {}) => {
     const u = new URL(url)
@@ -114,7 +150,15 @@ const pass = name => { console.log(`PASS ${name}`); passed++ }
   }
   await ops.recordAllTenants(db, ops.opsDirectory({ email: 'ops@taqtics.co', password: 'right' }, day, ['operation1', 'operation2']), day)
   const inserts = queries.filter(q => q.sql.includes('INSERT INTO public.ops_tenant_counts'))
-  assert.deepEqual(inserts.map(q => q.params), [['operation2', 'besta', day, 1, 1, 2]], 'only the tenant not yet recorded, with its counts')
+  assert.deepEqual(inserts.map(q => q.params), [['operation2', 'besta', day, 1, 1, 2]], 'only the tenant not yet recorded, with its counts (no store names before the store-changes SQL)')
+  assert.ok(!queries.some(q => q.sql.includes('ops_store_changes (')), 'no store changes before the store-changes SQL')
+  queries.length = 0; changesTable = true
+  await ops.recordAllTenants(db, ops.opsDirectory({ email: 'ops@taqtics.co', password: 'right' }, day, ['operation1', 'operation2']), day)
+  const withNames = queries.find(q => q.sql.includes('INSERT INTO public.ops_tenant_counts'))
+  assert.deepEqual(JSON.parse(withNames.params[6]), [{ name: 'Mall', status: 'functional' }, { name: 'Street', status: 'non_functional' }], 'the day\'s stores by name go with the count')
+  const saved = queries.find(q => q.sql.includes('INSERT INTO public.ops_store_changes'))
+  assert.match(saved.sql, /ON CONFLICT \(cluster, tenant, change_date, store_name, change\) DO NOTHING/, 'a change read again is saved once')
+  assert.deepEqual(saved.params.slice(0, 5), ['operation2', 'besta', [day, day], ['Closed', 'Street'], ['removed', 'added_non_functional']])
   const run = queries.find(q => q.sql.includes('system_runs'))
   assert.equal(run.params[0], 'ops-tenant-counts'); assert.match(run.params[2], /2 of 3 portal tenants recorded/)
   assert.ok(!process.exitCode, 'one tenant the portal refuses does not fail the job')
@@ -134,5 +178,14 @@ const pass = name => { console.log(`PASS ${name}`); passed++ }
   assert.match(wf, /OPS_PORTAL_PASSWORD: \$\{\{ secrets\.OPS_PORTAL_PASSWORD \}\}/)
   assert.match(wf, /cron: '30 0 2,16 \* \*'/)
   pass('the sign-in lives in a git-ignored local file or GitHub secrets only')
+
+  const fills = []
+  await ops.fillMonthlyCounts({ query: async (sql, params) => { fills.push({ sql, params }); return { rows: [{ n: 3 }] } } }, '2027-01-15')
+  assert.equal(fills.length, 1); assert.match(fills[0].sql, /csm_fill_counts_from_portal/); assert.deepEqual(fills[0].params, ['2027-01-01'], 'fills the snapshot day\'s month')
+  await ops.fillMonthlyCounts({ query: async () => { throw new Error('function does not exist') } }, '2027-01-15')
+  assert.ok(!process.exitCode, 'a missing fill function never fails the job')
+  assert.match(fs.readFileSync('scripts/store-counts.cjs', 'utf8'), /await recordAllTenants\(db, dir, date\); await fillMonthlyCounts\(db, date\)/, 'fills right after recording every tenant')
+  assert.match(wf, /send_finance_email:[\s\S]*?default: false/, 'Fetch now (a run with no inputs) never emails finance')
+  pass('monthly counts are filled from the portal after each fetch; Fetch now sends no email')
   console.log(`\n${passed} store count checks passed.`)
 })().catch(e => { console.error('FAIL', e.message); process.exit(1) })
