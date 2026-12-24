@@ -91,5 +91,19 @@ const phase = (id, extra = {}) => ({ id, client_id: 'c', position: 1, actual_sta
   }
   pass('splitting a paid account into phases gives the first phase its start date')
 
+  {
+    const { MARKERS, plannedOn } = loadTs('src/lib/implementations.ts')
+    const days = period => Object.fromEntries(MARKERS.map(m => [m.key, m.at(period) + 1]))
+    assert.deepEqual(days(30), { paid: 1, requested: 1, received: 5, configured: 11, approved: 12, trained: 15, adopted: 29, onboarded: 30, handed_over: 30 })
+    for (const period of [7, 10, 15, 21, 45, 60, 90, 120]) {
+      const d = days(period), order = MARKERS.map(m => d[m.key])
+      assert.ok(order.every((day, i) => day >= 1 && day <= period && (!i || day >= order[i - 1])), `${period} days: every marker inside the period, in order`)
+      assert.equal(d.onboarded, period); assert.equal(d.handed_over, period); assert.equal(d.adopted, period - 1)
+    }
+    assert.equal(plannedOn({ tentative_start: '2026-12-01', kickoff_date: null, onboarding_period_days: 30 }, 'configured'), '2026-12-11', 'Day 1 is the start date')
+    assert.equal(plannedOn({ tentative_start: '2026-12-01', kickoff_date: null, onboarding_period_days: 30 }, 'handed_over'), '2026-12-30')
+  }
+  pass('markers are due on Day 1, 1, 5, 11, 12, 15, 29, 30 and 30 of a 30-day onboarding, scaled for other periods')
+
   console.log(`\n${passed} paid start checks passed.`)
 })().catch(e => { console.error(e); process.exit(1) })

@@ -23,21 +23,21 @@ export const PLAN_TEMPLATE: TemplateStep[] = [
   {
     step_order: 3,
     step_name: 'Platform configuration',
-    ideated_day_range: 'D6–D10',
+    ideated_day_range: 'D6–D11',
     description:
       'Configure platform with a feedback loop to the client as work progresses.',
   },
   {
     step_order: 4,
     step_name: 'Configuration sign-off',
-    ideated_day_range: 'D11',
+    ideated_day_range: 'D12',
     description:
       'Show configured platform to client SPOC and get written confirmation.',
   },
   {
     step_order: 5,
     step_name: 'Admin & store user training',
-    ideated_day_range: 'D12–D15',
+    ideated_day_range: 'D13–D15',
     description:
       'Training for admins and store users; guide materials shared.',
   },

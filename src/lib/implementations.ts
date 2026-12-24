@@ -1,20 +1,32 @@
 import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
 import type { Client, ClientMarker, ClientMarkerKey, ClientPhase, ScopeRowType } from '@/lib/types'
 
+/** Day of a 30-day onboarding where each marker is due (Day 1 is the start date). */
+const DUE_DAY_OF_30 = { paid: 1, requested: 1, received: 5, configured: 11, approved: 12, trained: 15 } as const
+
+/** Days after the start for a marker due on `day` of 30, scaled to the account's period and kept inside it. */
+const dueAt = (day: number) => (period: number) => Math.min(Math.max(0, period - 1), Math.round(((day - 1) * period) / 30))
+/** The period's last day, or the day before it, whatever the period's length. */
+const lastDay = (period: number) => Math.max(0, period - 1)
+const dayBeforeLast = (period: number) => Math.max(0, period - 2)
+
 /**
- * The nine markers every implementation follows, in order. Each is planned at a share of the
- * onboarding period from the start date; they are ticked in any order.
+ * The nine markers every implementation follows, in order. Each is due on a set day of a 30-day onboarding
+ * (Payment and Data requested on Day 1, Data received Day 5, Configured Day 11, Approved Day 12, Training
+ * Day 15), scaled for other periods; Adoption good is due the day before the period ends, and Onboarding
+ * completed and Handed over on its last day.
+ * They are ticked in any order.
  */
 export const MARKERS: { key: ClientMarkerKey; short: string; label: string; at: (period: number) => number }[] = [
-  { key: 'paid', short: 'Paid', label: 'Payment received', at: () => 0 },
-  { key: 'requested', short: 'Req', label: 'Data requested from client', at: p => Math.round(p * 0.03) },
-  { key: 'received', short: 'Rcvd', label: 'Data received from client', at: p => Math.round(p * 0.15) },
-  { key: 'configured', short: 'Conf', label: 'Platform configured as per scope', at: p => Math.round(p * 0.47) },
-  { key: 'approved', short: 'Appr', label: 'Configuration approved by client', at: p => Math.round(p * 0.55) },
-  { key: 'trained', short: 'Train', label: 'User training completed', at: p => Math.round(p * 0.73) },
-  { key: 'adopted', short: 'Adopt', label: 'Adoption levels good', at: p => Math.round(p * 0.87) },
-  { key: 'onboarded', short: 'Onb', label: 'Onboarding period completed', at: p => Math.max(0, p - 1) },
-  { key: 'handed_over', short: 'CSM', label: 'Handed over to Customer Success Manager', at: p => p },
+  { key: 'paid', short: 'Paid', label: 'Payment received', at: dueAt(DUE_DAY_OF_30.paid) },
+  { key: 'requested', short: 'Req', label: 'Data requested from client', at: dueAt(DUE_DAY_OF_30.requested) },
+  { key: 'received', short: 'Rcvd', label: 'Data received from client', at: dueAt(DUE_DAY_OF_30.received) },
+  { key: 'configured', short: 'Conf', label: 'Platform configured as per scope', at: dueAt(DUE_DAY_OF_30.configured) },
+  { key: 'approved', short: 'Appr', label: 'Configuration approved by client', at: dueAt(DUE_DAY_OF_30.approved) },
+  { key: 'trained', short: 'Train', label: 'User training completed', at: dueAt(DUE_DAY_OF_30.trained) },
+  { key: 'adopted', short: 'Adopt', label: 'Adoption levels good', at: dayBeforeLast },
+  { key: 'onboarded', short: 'Onb', label: 'Onboarding period completed', at: lastDay },
+  { key: 'handed_over', short: 'CSM', label: 'Handed over to Customer Success Manager', at: lastDay },
 ]
 
 /** A phase's markers: the same plan, ending at Onboarding complete. Handover is the account's, once every phase is done. */

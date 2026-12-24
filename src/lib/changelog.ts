@@ -6,6 +6,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-24',
+    version: 'v1.46',
+    changes: [
+      "Implementations: the nine markers now fall due on these days of a 30-day onboarding: Payment received and Data requested Day 1, Data received Day 5, Platform configured Day 11, Configuration approved Day 12, User training Day 15, Adoption levels good Day 29, Onboarding period completed and Handed over to CSM Day 30. Shorter or longer periods scale the same way, with the last three at the end of the period. Due dates on existing accounts move to match, so some markers may turn red or stop being late.",
+    ],
+  },
+  {
     date: '2026-12-17',
     version: 'v1.45',
     changes: [
