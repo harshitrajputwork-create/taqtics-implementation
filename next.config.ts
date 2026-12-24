@@ -28,6 +28,22 @@ const contentSecurityPolicy = [
   ...(isDev ? [] : ['upgrade-insecure-requests']),
 ].join('; ')
 
+// A client's onboarding page reads files and answers from outside Taqtics. The sandbox gives it an origin of its own, so
+// nothing in them could use a teammate's sign-in; it reaches only its own link's routes and the file storage.
+const clientPagePolicy = [
+  'sandbox allow-scripts allow-downloads allow-modals allow-popups allow-forms',
+  "default-src 'none'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  'font-src https://fonts.gstatic.com',
+  "img-src 'self' data: blob:",
+  `connect-src 'self' ${supabaseOrigins()}`,
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'none'",
+  ...(isDev ? [] : ['upgrade-insecure-requests']),
+].join('; ')
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   allowedDevOrigins: ['127.0.0.1'],
@@ -53,6 +69,14 @@ const nextConfig: NextConfig = {
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=()' },
           // Browsers that have seen the site once refuse plain HTTP for two years; local http dev is left alone.
           ...(isDev ? [] : [{ key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains' }]),
+        ],
+      },
+      {
+        source: '/start/:token',
+        headers: [
+          { key: 'Content-Security-Policy', value: clientPagePolicy },
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'X-Robots-Tag', value: 'noindex' },
         ],
       },
       {

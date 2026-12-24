@@ -62,8 +62,8 @@ const PLANNER_STEP: TourStep = {
 const ADMIN_STEP: TourStep = {
   path: '/planner',
   selector: '[data-tour="admin-links"]',
-  title: 'Use cases and settings',
-  description: 'Manage the use case library, team roles, dropdown options and default onboarding plan.',
+  title: 'Settings',
+  description: 'Manage team roles, the use case library, dropdown options and default onboarding plan.',
 }
 
 export function getTourSteps(role: Role): TourStep[] {

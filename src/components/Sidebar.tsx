@@ -9,8 +9,8 @@ import type { Profile } from '@/lib/types'
 import { cn, getInitials } from '@/lib/utils'
 import { CHANGELOG } from '@/lib/changelog'
 import NotificationBell from './NotificationBell'
-import { CirclePlus, LogOut, ChevronDown, PanelLeftClose, PanelLeftOpen, ChevronRight, Menu, Moon, Search, Sun, X, BarChart3, Mail, HeartPulse } from 'lucide-react'
-import { OverviewIcon, ImplementationIcon, UseCasesIcon, ChangelogIcon, SettingsIcon, PlannerIcon, TrialIcon, TourIcon, ClientIcon } from '@/components/icons'
+import { CirclePlus, LogOut, ChevronDown, PanelLeftClose, PanelLeftOpen, ChevronRight, Menu, Moon, Search, Sun, X, BarChart3, ClipboardPen, Mail, HeartPulse } from 'lucide-react'
+import { OverviewIcon, ImplementationIcon, ChangelogIcon, SettingsIcon, PlannerIcon, TrialIcon, TourIcon, ClientIcon } from '@/components/icons'
 
 interface SidebarClient { id: string; name: string; status: string }
 interface SidebarProps {
@@ -170,10 +170,10 @@ export default function Sidebar({ user, clients: allClients, rail: initialRail, 
 
   const isAdmin = user.role === 'admin'
 
-  function NavLink({ href, label, icon: Icon, badge }: {
-    href: string; label: string; icon: React.ElementType; badge?: number
+  function NavLink({ href, also, label, icon: Icon, badge }: {
+    href: string; also?: string; label: string; icon: React.ElementType; badge?: number
   }) {
-    const isActive = pathname === href || (href !== '/dashboard' && pathname.startsWith(href))
+    const isActive = pathname === href || (href !== '/dashboard' && pathname.startsWith(href)) || (!!also && pathname.startsWith(also))
     return (
       <Link
         href={href}
@@ -199,11 +199,6 @@ export default function Sidebar({ user, clients: allClients, rail: initialRail, 
       </Link>
     )
   }
-
-  const adminLinks = [
-    { href: '/library',  label: 'Use cases', icon: UseCasesIcon },
-    { href: '/settings', label: 'Settings',  icon: SettingsIcon },
-  ]
 
   return (
     <>
@@ -385,34 +380,16 @@ export default function Sidebar({ user, clients: allClients, rail: initialRail, 
         )}
       </nav>
 
-      {/* Tools — Planner, Notifications and (admin) Use cases and Settings sit together at the bottom,
+      {/* Tools — Planner, the workspaces, Notifications and (admin) Settings sit together at the bottom,
           so the client list above keeps the space. */}
       <div className={cn('border-t py-1.5 flex-shrink-0 space-y-0.5', R.line, expanded ? 'px-3' : 'px-2')}>
-        <NavLink href="/planner" label="Planner" icon={PlannerIcon} />
         <NavLink href="/analytics" label="Analytics" icon={BarChart3} />
+        <NavLink href="/planner" label="Planner" icon={PlannerIcon} />
+        <NavLink href="/onboarding" label="Onboarding" icon={ClipboardPen} />
         {showCsm && <NavLink href="/csm" label="Customer success" icon={HeartPulse} />}
         {user.role !== 'visitor' && <NavLink href="/templates" label="Templates" icon={Mail} />}
         <NotificationBell expanded={expanded} itemClass={R.item} />
-        {isAdmin && <div data-tour="admin-links" className="space-y-0.5">{adminLinks.map(({ href, label, icon: Icon }) => {
-          const isActive = pathname.startsWith(href)
-          return (
-            <Link
-              key={href}
-              href={href}
-              aria-label={label}
-              aria-current={isActive ? 'page' : undefined}
-              title={!expanded ? label : undefined}
-              className={cn(
-                'flex items-center gap-3 rounded-lg text-sm font-medium transition-colors',
-                expanded ? 'px-3 py-1.5' : 'px-2 py-1.5 justify-center',
-                isActive ? activeItem : ITEM,
-              )}
-            >
-              <Icon className="w-4 h-4 flex-shrink-0" />
-              {expanded && <span className="whitespace-nowrap overflow-hidden">{label}</span>}
-            </Link>
-          )
-        })}</div>}
+        {isAdmin && <div data-tour="admin-links"><NavLink href="/settings" also="/library" label="Settings" icon={SettingsIcon} /></div>}
       </div>
 
       {/* Pin toggle */}

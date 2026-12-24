@@ -71,11 +71,11 @@ export default async function LibraryPage() {
   return (
     <div className="tracker-page tracker-page--3xl p-4 sm:p-6 lg:p-8 w-full" data-tour="library-list">
       <Link
-        href="/dashboard"
+        href="/settings"
         className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 mb-6 w-fit"
       >
         <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-        Overview
+        Settings
       </Link>
 
       <div className="flex items-start justify-between mb-8">

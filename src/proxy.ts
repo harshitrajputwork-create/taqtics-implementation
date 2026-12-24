@@ -15,6 +15,9 @@ export async function proxy(request: NextRequest) {
   // The MCP endpoint signs in with its own personal access tokens.
   if (request.nextUrl.pathname === '/api/mcp') return NextResponse.next({ request })
 
+  // A client's onboarding link needs no sign-in: its long random token is checked by the routes under /start.
+  if (/^\/start(-app)?\//.test(request.nextUrl.pathname)) return NextResponse.next({ request })
+
   let supabaseResponse = NextResponse.next({ request })
 
   const supabase = createServerClient(

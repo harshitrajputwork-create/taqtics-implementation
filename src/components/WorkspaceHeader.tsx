@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { ChevronRight, Search, X, ArrowRight, CirclePlus, KeyRound } from 'lucide-react'
+import { ChevronRight, Search, X, ArrowRight, CirclePlus, ClipboardPen, KeyRound } from 'lucide-react'
 import { OverviewIcon, PlannerIcon, TrialIcon, UseCasesIcon, SettingsIcon } from '@/components/icons'
 import type { Profile } from '@/lib/types'
 import { getInitials } from '@/lib/utils'
@@ -11,7 +11,7 @@ import { accountHref, matchAccounts, type SearchAccount } from '@/lib/search'
 /** Most accounts listed at once; typing narrows them. */
 const MAX_RESULTS = 40
 
-const titles: Record<string, string> = { dashboard: 'Overview', clients: 'Clients', trial: 'Free trials', planner: 'Planner', library: 'Use case library', settings: 'Settings', changelog: 'What’s new' }
+const titles: Record<string, string> = { dashboard: 'Overview', clients: 'Clients', trial: 'Free trials', planner: 'Planner', onboarding: 'Onboarding', library: 'Use case library', settings: 'Settings', changelog: 'What’s new' }
 export default function WorkspaceHeader({ user, clients, accounts }: { user: Profile; clients: { id: string; name: string }[]; accounts: SearchAccount[] }) {
   const pathname = usePathname()
   const router = useRouter()
@@ -28,6 +28,7 @@ export default function WorkspaceHeader({ user, clients, accounts }: { user: Pro
     { name: 'Overview', href: '/dashboard', icon: OverviewIcon },
     { name: 'Free trials', href: '/trial', icon: TrialIcon },
     { name: 'Planner', href: '/planner', icon: PlannerIcon },
+    { name: 'Onboarding', href: '/onboarding', icon: ClipboardPen },
     ...(user.role !== 'visitor' ? [{ name: 'New client', href: '/clients/new', icon: CirclePlus }, { name: 'Connect Claude', href: '/settings/mcp', icon: KeyRound }] : []),
     ...(user.role === 'admin' ? [{ name: 'Use case library', href: '/library', icon: UseCasesIcon }, { name: 'Settings', href: '/settings', icon: SettingsIcon }] : []),
   ]

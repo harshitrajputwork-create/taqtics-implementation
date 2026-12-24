@@ -6,6 +6,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-24',
+    version: 'v1.47',
+    changes: [
+      "New Onboarding workspace: make one private link for any company, on a free trial, in implementation or not in the tracker yet. The client opens it without signing in, uploads the files they already have, answers what is missing and submits. Everything saves as they go.",
+      "Onboarding: each company's page shows what the client has given, what is still to fix, when they opened and submitted, and their original files to download. Open client page shows exactly what they see. Close the link when you are done.",
+      "The menu is now Planner, Onboarding, Customer success, Templates, Notifications, Settings. Use cases moved inside Settings.",
+    ],
+  },
+  {
     date: '2026-12-17',
     version: 'v1.45',
     changes: [
