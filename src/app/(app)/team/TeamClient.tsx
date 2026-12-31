@@ -124,7 +124,7 @@ export default function TeamClient({
           Pre-assign a role
         </h2>
         <p className="text-sm text-gray-500 mb-4">
-          Set a role for a @taqtics.co Google account before its first sign-in. No email is sent. Accounts without a pre-assigned role get Visitor access.
+          Set a role for a Google account before its first sign-in. No email is sent. Accounts without a pre-assigned role get Visitor access.
         </p>
         <form onSubmit={event => { event.preventDefault(); sendInvite() }} className="flex items-center gap-3 flex-wrap">
           <input
@@ -133,7 +133,7 @@ export default function TeamClient({
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="name@taqtics.co"
+            placeholder="name@example.com"
             className="flex-1 min-w-0 px-3 py-2 border border-gray-300 rounded-xl text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
           <Select

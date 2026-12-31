@@ -25,7 +25,7 @@ function LoginForm() {
   const error = searchParams.get('error')
   // Fixed text only: the query string is user-controlled.
   const errorMessage = !error ? null
-    : error === 'domain' ? 'Sign in with your @taqtics.co Google account.'
+    : error === 'domain' ? 'Sign in with your Google account.'
     : 'Sign-in failed. Try again.'
 
   async function signInWithGoogle() {
@@ -54,7 +54,7 @@ function LoginForm() {
           </div>
           <h1 className="text-2xl font-semibold text-gray-900">Implementation Tracker</h1>
           <p className="text-gray-500 mt-1.5 text-sm">
-            Sign in with your @taqtics.co Google account.
+            Sign in with your Google account.
           </p>
         </div>
 

@@ -13,7 +13,7 @@ export async function inviteUserAction(email: string, role: Role): Promise<{ err
     const { supabase, user } = await requireMutation('admin')
     validRole(role)
     const trimmed = email.trim().toLowerCase()
-    if (!/^[^\s@]+@taqtics\.co$/.test(trimmed)) throw new Error('Enter a valid @taqtics.co email address.')
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) throw new Error('Enter a valid email address.')
     const { data: existing, error } = await supabase.from('profiles').select('id').ilike('email', trimmed).maybeSingle()
     if (error) throw new Error('Could not check team membership. Try again.')
     if (existing) throw new Error('This person is already a member. Change their role in the members list.')

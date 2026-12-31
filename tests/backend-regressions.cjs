@@ -262,19 +262,19 @@ async function main() {
     })
     await test('auth trigger functions reject direct application-role execution',async()=>{
       for (const role of ['anon','authenticated']) {
-        for (const fn of ['handle_new_user','accept_invitation_on_login','enforce_taqtics_domain']) {
+        for (const fn of ['handle_new_user','accept_invitation_on_login']) {
           assert.equal(await scalar('SELECT has_function_privilege($1,$2,\'EXECUTE\')',[role,`public.${fn}()`]),false)
         }
       }
     })
-    await test('restricted auth triggers still create profiles, accept invitations and reject outside domains',async()=>{
+    await test('restricted auth triggers still create profiles and accept invitations; any email domain may sign up',async()=>{
       const invitedId='10000000-0000-4000-8000-000000000006'
       await db.query('INSERT INTO public.invitations(email,role) VALUES ($1,$2)',['invited@taqtics.co','admin'])
       await db.query('INSERT INTO auth.users(id,email) VALUES ($1,$2)',[invitedId,'invited@taqtics.co'])
       assert.equal(await scalar('SELECT role FROM public.profiles WHERE id=$1',[invitedId]),'admin')
       assert.equal(await scalar('SELECT accepted FROM public.invitations WHERE email=$1',['invited@taqtics.co']),true)
-      await assert.rejects(db.query('INSERT INTO auth.users(id,email) VALUES ($1,$2)',['10000000-0000-4000-8000-000000000007','outside@example.com']),/Access is restricted/)
-      assert.equal(Number(await scalar('SELECT count(*) FROM auth.users WHERE email=$1',['outside@example.com'])),0)
+      await db.query('INSERT INTO auth.users(id,email) VALUES ($1,$2)',['10000000-0000-4000-8000-000000000007','outside@example.com'])
+      assert.equal(Number(await scalar('SELECT count(*) FROM auth.users WHERE email=$1',['outside@example.com'])),1)
     })
     await test('only confirmed Google sign-ins receive a profile or claim a pending invitation',async()=>{
       const emailUser='10000000-0000-4000-8000-000000000008', googleUser='10000000-0000-4000-8000-000000000009'
@@ -291,9 +291,10 @@ async function main() {
       await db.query('UPDATE auth.users SET last_sign_in_at=now() WHERE id=$1',[googleUser])
       assert.equal(Number(await scalar('SELECT count(*) FROM public.profiles WHERE id=$1',[googleUser])),0)
     })
-    await test('existing users cannot move their account to an outside email domain',async()=>{
-      await assert.rejects(db.query('UPDATE auth.users SET email=$1 WHERE id=$2',['member@gmail.com',ids.member]),/Access is restricted/)
-      assert.equal(await scalar('SELECT email FROM auth.users WHERE id=$1',[ids.member]),'member@taqtics.co')
+    await test('sign-in is open: an account may use any email domain',async()=>{
+      await db.query('UPDATE auth.users SET email=$1 WHERE id=$2',['member@gmail.com',ids.member])
+      assert.equal(await scalar('SELECT email FROM auth.users WHERE id=$1',[ids.member]),'member@gmail.com')
+      await db.query('UPDATE auth.users SET email=$1 WHERE id=$2',['member@taqtics.co',ids.member])
     })
     const createFields = {name:'Atomic client',owner_id:ids.member,kickoff_date:'2026-10-01',modules:[]}
     await as('visitor')
